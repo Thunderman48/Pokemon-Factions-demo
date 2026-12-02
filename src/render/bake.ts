@@ -154,7 +154,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     const [sx, sy] = proj.p(b.x, b.y, b.level);
     buildings.push({ id: b.id, x: Math.round(sx - spr.ax), y: Math.round(sy - spr.ay), w: spr.w, h: spr.h, data: spr.data, key: b.x + b.y + (b.w + b.h) / 2 + b.level });
     casters.push({ kind: 'rect', x0: b.x + 0.1, y0: b.y + 0.1, x1: b.x + b.w - 0.1, y1: b.y + b.h - 0.1, base: b.level, height: buildingHeight(spec) });
-    if (b.kind === 'campfire') {
+    if (b.kind === 'campfire' && !b.construction) {
       const frames = [0, 1, 2, 3].map((f) => sprite(`flame:${f}`, () => from2d(pack.flame(T, f))));
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
       addInst('flame', frames[0], cx, cy, b.level + 0.12, cx + cy + b.level + 0.2, map.idx(b.x, b.y), frames);

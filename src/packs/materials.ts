@@ -78,6 +78,8 @@ export const BASE_RAMPS = makeRamps({
   [M.Unown]: ['#2a2a32', '#3a3a46', '#50505e', '#6a6a78', '#8a8a98'],
   [M.Rope]: ['#6a5030', '#8e7044', '#b2925c', '#d0b27a'],
   [M.Berry]: ['#2a3a8a', '#3a5ad0', '#6a8af0', '#b0c8ff'],
+  [M.Sand]: ['#9a7a48', '#bc9a62', '#d6b67c', '#ead096'],
+  [M.Dirt]: ['#6a4a2a', '#8a643a', '#a88050', '#c49c6a'],
 });
 
 const BERRY: string[][] = [

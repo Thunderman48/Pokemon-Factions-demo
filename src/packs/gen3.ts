@@ -30,7 +30,7 @@ const C = {
   flowers: [hex('#f05a5a'), hex('#fafafa'), hex('#f8d048'), hex('#f290c8')],
 };
 
-const STYLE: Style = { amb: 0.4, diff: 0.62, shadowK: 0.5, aoK: 0.35, dither: 0, pattern: 1 };
+const STYLE: Style = { amb: 0.26, diff: 0.56, shadowK: 0.5, aoK: 0.35, dither: 0, pattern: 1 };
 
 const RAMPS = makeRamps({
   [M.Leaves]: ['#1c4a32', '#2a6842', '#3a8650', '#55a862', '#86cc7e'],
