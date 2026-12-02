@@ -1,4 +1,4 @@
-// The hand-made 40×40 test scene, the same in every view style.
+// The hand-made 40×40 test scene.
 import { CONFIG } from '../config';
 import { GameMap, Ground, Prop, RampPart } from './map';
 import { mulberry32 } from './rng';

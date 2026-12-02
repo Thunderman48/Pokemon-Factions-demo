@@ -1,12 +1,12 @@
-// Styles 1–3 (top-down flat, top-down with height, isometric with height), drawn with PixiJS.
+// The isometric view (diamond tiles with height), drawn with PixiJS.
 // Static art (ground, cliff blocks, props, buildings) is baked once per tile size / building look;
 // units are pooled sprites sorted by depth every frame; fog is drawn into a render texture and
 // multiplied over the scene.
 import {
   Application, Container, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
 } from 'pixi.js';
-import { CONFIG, type ViewStyleId } from '../config';
-import { Projection, pmdRow, type ProjKind } from '../geo/projection';
+import { CONFIG } from '../config';
+import { Projection, pmdRow } from '../geo/projection';
 import { buildingPolys, terrainPolys, type Poly } from '../geo/polys';
 import { rasterize, texFromCanvas, type TexData } from '../geo/raster';
 import { makeCanvas } from '../art/pixel';
@@ -35,9 +35,7 @@ function canvasFromImage(img: ImageData): HTMLCanvasElement {
 
 interface UnitSprites { body: Sprite; ring: Sprite; member: Member }
 
-export class PixiView implements View {
-  readonly id: ViewStyleId;
-  readonly kind: ProjKind;
+export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
   private proj!: Projection;
   private root = new Container();
@@ -60,9 +58,7 @@ export class PixiView implements View {
   private sw = 0;
   private sh = 0;
 
-  constructor(private app: Application, private ctx: ViewCtx, id: ViewStyleId, kind: ProjKind) {
-    this.id = id;
-    this.kind = kind;
+  constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
     this.worldLayer.addChild(this.objects);
@@ -88,7 +84,7 @@ export class PixiView implements View {
     if (key === this.builtFor) return;
     const center = this.builtFor ? this.getCenter() : null;
     this.builtFor = key;
-    this.proj = new Projection(this.kind, this.ctx.tileSize);
+    this.proj = new Projection(this.ctx.tileSize);
     this.bakeStatic();
     this.fogVersion = -1;
     if (center) this.setCenter(center.x, center.y);
@@ -114,48 +110,42 @@ export class PixiView implements View {
     // 1. tile tops into one atlas (top-down squares)
     const atlas = makeCanvas(n * T, n * T);
     const actx = atlas.getContext('2d', { willReadFrequently: true })!;
-    const mode = this.kind === 'flat' ? 'flat' : 'raised';
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) actx.putImageData(pack.tileTop(map, i, j, T, mode), i * T, j * T);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) actx.putImageData(pack.tileTop(map, i, j, T), i * T, j * T);
 
     const p = (x: number, y: number, z: number) => this.proj.p(x, y, z);
     const facePx = Math.max(1, Math.round(this.proj.H));
     const terrain = terrainPolys(map, T, facePx);
     const tex: Record<string, TexData> = { atlas: texFromCanvas(atlas), face: texFromCanvas(pack.cliffFace(T, facePx)) };
-    const cam = this.proj.camVec(false);
+    const cam = this.proj.camVec();
     const facing = (q: Poly, c: [number, number, number]) => q.n[0] * c[0] + q.n[1] * c[1] + q.n[2] * c[2] > 1e-6;
 
-    // 2. ground
+    // 2. ground (low tiles)
     const fogPolys: Poly[] = [];
-    if (this.kind === 'flat') {
-      const s = new Sprite(mk(atlas));
-      this.worldLayer.addChild(s);
-      fogPolys.push(...terrain.tops);
-    } else {
-      const low = terrain.tops.filter((q) => q.owner < 0);
-      const g = rasterize(low, p, tex, smooth, 1);
-      const s = new Sprite(mk(canvasFromImage(g.img)));
-      s.position.set(g.ox, g.oy);
-      this.worldLayer.addChild(s);
-      fogPolys.push(...low);
-      // 3. raised blocks (plateau and ramp tiles with their visible cliff faces)
-      const facesBy = new Map<number, Poly[]>();
-      for (const f of terrain.faces) {
-        if (!facing(f, cam)) continue;
-        if (!facesBy.has(f.owner)) facesBy.set(f.owner, []);
-        facesBy.get(f.owner)!.push(f);
-      }
-      const blocks: { k: number; key: number }[] = [];
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (map.raised(i, j)) blocks.push({ k: map.idx(i, j), key: this.proj.keyBlock(i, j) });
-      blocks.sort((a, b) => a.key - b.key);
-      for (const b of blocks) {
-        const polys = [...(facesBy.get(b.k) ?? []), terrain.tops[b.k]];
-        const r = rasterize(polys, p, tex, smooth, 1);
-        const s = new Sprite(mk(canvasFromImage(r.img)));
-        s.position.set(r.ox, r.oy);
-        s.zIndex = b.key;
-        this.objects.addChild(s);
-        fogPolys.push(...polys);
-      }
+    const low = terrain.tops.filter((q) => q.owner < 0);
+    const g = rasterize(low, p, tex, smooth, 1);
+    const ground = new Sprite(mk(canvasFromImage(g.img)));
+    ground.position.set(g.ox, g.oy);
+    this.worldLayer.addChild(ground);
+    fogPolys.push(...low);
+
+    // 3. raised blocks (plateau and ramp tiles with their visible cliff faces)
+    const facesBy = new Map<number, Poly[]>();
+    for (const f of terrain.faces) {
+      if (!facing(f, cam)) continue;
+      if (!facesBy.has(f.owner)) facesBy.set(f.owner, []);
+      facesBy.get(f.owner)!.push(f);
+    }
+    const blocks: { k: number; key: number }[] = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (map.raised(i, j)) blocks.push({ k: map.idx(i, j), key: this.proj.keyBlock(i, j) });
+    blocks.sort((a, b) => a.key - b.key);
+    for (const b of blocks) {
+      const polys = [...(facesBy.get(b.k) ?? []), terrain.tops[b.k]];
+      const r = rasterize(polys, p, tex, smooth, 1);
+      const s = new Sprite(mk(canvasFromImage(r.img)));
+      s.position.set(r.ox, r.oy);
+      s.zIndex = b.key;
+      this.objects.addChild(s);
+      fogPolys.push(...polys);
     }
     this.worldLayer.addChild(this.objects);
 
@@ -183,16 +173,15 @@ export class PixiView implements View {
       }
 
     // 5. buildings
-    const camObj = this.proj.camVec(true);
     for (const b of map.buildings) {
       const art = pack.building(b.kind, this.ctx.look, b.w, b.h, T);
       const btex: Record<string, TexData> = { front: texFromCanvas(art.front), side: texFromCanvas(art.side), roof: texFromCanvas(art.roofTex) };
       const polys = buildingPolys(b, art, T)
-        .filter((q) => facing(q, camObj))
-        .map((q) => ({ q, d: q.pts.reduce((s, v) => s + v[0] * camObj[0] + v[1] * camObj[1] + v[2] * camObj[2], 0) / q.pts.length }))
+        .filter((q) => facing(q, cam))
+        .map((q) => ({ q, d: q.pts.reduce((s, v) => s + v[0] * cam[0] + v[1] * cam[1] + v[2] * cam[2], 0) / q.pts.length }))
         .sort((a, c) => a.d - c.d)
         .map((e) => e.q);
-      const r = rasterize(polys, (x, y, z) => this.proj.pObj(x, y, z), btex, smooth, 1);
+      const r = rasterize(polys, p, btex, smooth, 1);
       const s = new Sprite(mk(canvasFromImage(r.img)));
       s.position.set(r.ox, r.oy);
       s.zIndex = this.proj.keyBuilding(b);
@@ -411,10 +400,6 @@ export class PixiView implements View {
   screenToGround(sx: number, sy: number) {
     const map = this.ctx.world.map;
     const [wx, wy] = this.toWorldPx(sx, sy);
-    if (this.proj.H === 0) {
-      const [x, y] = this.proj.unproject(wx, wy, 0);
-      return { x, y };
-    }
     for (const z of [1, 0]) {
       const [x, y] = this.proj.unproject(wx, wy, z);
       if (map.inside(Math.floor(x), Math.floor(y)) && Math.abs(map.heightAt(x, y) - z) < 0.01) return { x, y };

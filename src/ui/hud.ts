@@ -1,13 +1,12 @@
-// On-screen controls: view style, tile size, building look, fog, spawn, FPS, selection, minimap.
+// On-screen controls: tile size, building look, fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
-import { CONFIG, type BuildingLook, type ViewStyleId } from '../config';
+import { CONFIG, type BuildingLook } from '../config';
 import type { Controls } from '../input/controls';
 import type { ViewCtx } from '../views/View';
 import { Minimap } from './minimap';
 import { TEXT } from './strings';
 
 export interface HudActions {
-  setStyle(id: ViewStyleId): void;
   setTileSize(t: number): void;
   setLook(l: BuildingLook): void;
   toggleFog(): void;
@@ -22,7 +21,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 
 export class Hud {
-  private styleBtns = new Map<number, HTMLButtonElement>();
   private tileBtns = new Map<number, HTMLButtonElement>();
   private lookBtns = new Map<string, HTMLButtonElement>();
   private fogBtn: HTMLButtonElement;
@@ -59,9 +57,6 @@ export class Hud {
       return b;
     };
 
-    const rs = row(TEXT.view);
-    for (const id of [1, 2, 3, 4] as ViewStyleId[])
-      this.styleBtns.set(id, opt(rs, `${id} ${TEXT.styles[id]}`, () => actions.setStyle(id), TEXT.styleLong[id]));
     const rt = row(TEXT.tile);
     for (const t of CONFIG.tileSizes) this.tileBtns.set(t, opt(rt, `${t}`, () => actions.setTileSize(t)));
     const rb = row(TEXT.buildings);
@@ -108,8 +103,7 @@ export class Hud {
     if (text) this.status.textContent = text;
   }
 
-  refresh(style: ViewStyleId) {
-    for (const [id, b] of this.styleBtns) b.classList.toggle('active', id === style);
+  refresh() {
     for (const [t, b] of this.tileBtns) b.classList.toggle('active', t === this.ctx.tileSize);
     for (const [l, b] of this.lookBtns) b.classList.toggle('active', l === this.ctx.look);
     this.fogBtn.textContent = this.ctx.fog.enabled ? TEXT.on : TEXT.off;

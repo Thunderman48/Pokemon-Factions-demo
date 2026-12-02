@@ -23,7 +23,7 @@ export const pixelPack: ArtPack = {
   id: 'pixel-placeholder',
   smoothTerrain: false,
 
-  tileTop(map, i, j, T, mode) {
+  tileTop(map, i, j, T) {
     const p = new Pix(T, T);
     const k = map.idx(i, j);
     const g = map.ground[k];
@@ -45,8 +45,7 @@ export const pixelPack: ArtPack = {
         return !map.raised(ni, nj) || (map.ramp[map.idx(ni, nj)] !== RampPart.None && dj !== -1);
       };
       const edges = { n: lower(0, -1), s: lower(0, 1), w: lower(-1, 0), e: lower(1, 0) };
-      if (mode === 'flat') drawFlatWalls(p, T, gx, gy, edges);
-      else drawLip(p, T, edges);
+      drawLip(p, T, edges);
     }
     return p.img;
   },
@@ -185,28 +184,6 @@ function drawLip(p: Pix, T: number, e: { n: boolean; s: boolean; w: boolean; e: 
     if (e.w) { p.set(0, s, HIGH.deep); }
     if (e.e) { p.set(T - 1, s, HIGH.light); }
   }
-}
-
-/** Style 1: cliffs drawn flat, like the rock walls of Mystery Dungeon. */
-function drawFlatWalls(p: Pix, T: number, gx: number, gy: number, e: { n: boolean; s: boolean; w: boolean; e: boolean }) {
-  const thin = Math.max(2, Math.round(T * 0.3));
-  const thick = Math.max(4, Math.round(T * 0.6));
-  for (let y = 0; y < T; y++)
-    for (let x = 0; x < T; x++) {
-      let d = 99, band = 0;
-      if (e.s && T - 1 - y < thick) { d = T - 1 - y; band = thick; }
-      if (e.n && y < thin && y < d) { d = y; band = thin; }
-      if (e.w && x < thin && x < d) { d = x; band = thin; }
-      if (e.e && T - 1 - x < thin && T - 1 - x < d) { d = T - 1 - x; band = thin; }
-      if (d === 99) continue;
-      const crack = hash2(gx + x, 7, 6) < 0.12;
-      let c = ROCKWALL.base;
-      if (d === band - 1) c = ROCKWALL.light; // rim at the top of the wall
-      else if (d === 0) c = ROCKWALL.line;
-      else if (crack) c = ROCKWALL.dark;
-      else if (hash2(gx + x, gy + y, 8) < 0.08) c = ROCKWALL.dark;
-      p.set(x, y, c);
-    }
 }
 
 function drawCliffFace(T: number, facePx: number): HTMLCanvasElement {

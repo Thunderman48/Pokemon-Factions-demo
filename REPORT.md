@@ -1,5 +1,7 @@
 # View style comparison
 
+**Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
+
 My first impressions from building the test. Your own play on a real PC and phone should decide.
 
 **About performance numbers:** I could only test in a headless browser with a software-emulated GPU, so the FPS numbers here are much lower than a real device will show. They are useful only for comparing the styles with each other. Please check the on-screen FPS on your PC and phone.

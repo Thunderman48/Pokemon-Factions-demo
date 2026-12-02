@@ -1,6 +1,7 @@
-// What every view style provides. The input, HUD and minimap only talk to views through this.
+// What a view provides. The input, HUD and minimap only talk to the view through this,
+// so a different renderer (e.g. a future 3D one) could be swapped in.
 import type { ArtPack } from '../art/ArtPack';
-import type { BuildingLook, ViewStyleId } from '../config';
+import type { BuildingLook } from '../config';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
 import type { SpeciesSprites } from '../sprites/pmd';
@@ -20,7 +21,6 @@ export interface ViewCtx {
 }
 
 export interface View {
-  readonly id: ViewStyleId;
   readonly canvas: HTMLCanvasElement;
   /** Show the view (rebuilds art if the tile size or building look changed). */
   activate(): Promise<void>;

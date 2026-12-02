@@ -3,7 +3,8 @@
 // can replace the pixel placeholder pack without touching game logic, cameras or renderers.
 //
 // All textures are square-on (top-down tile tops, flat wall/roof textures, front-facing props).
-// The renderers map them onto each view's geometry (square tiles, iso diamonds, 3D meshes).
+// The renderer maps them onto the view's geometry (iso diamonds and cliff faces), so an art pack
+// could also feed a future 3D renderer unchanged.
 import type { BuildingKind, GameMap } from '../sim/map';
 import type { BuildingLook } from '../config';
 
@@ -32,24 +33,21 @@ export interface BuildingArt {
   roofTex: HTMLCanvasElement;
 }
 
-export type TileMode = 'flat' | 'raised';
-
 export interface ArtPack {
   id: string;
   /** false = nearest-neighbour (pixel art); true = smooth filtering for painted/HD packs. */
   smoothTerrain: boolean;
 
   /**
-   * The top surface of tile (i, j), T × T px.
-   * 'flat' (style 1): show cliffs as flat walls and the ramp as stairs inside the tile.
-   * 'raised' (styles 2–4): height is shown by geometry; just add a lip on cliff edges.
+   * The top surface of tile (i, j), T × T px, seen from straight above.
+   * Height is shown by geometry (cliff faces), so cliff edges only need a lip.
    */
-  tileTop(map: GameMap, i: number, j: number, T: number, mode: TileMode): ImageData;
+  tileTop(map: GameMap, i: number, j: number, T: number): ImageData;
 
   /** Cliff face texture for one height level: T px wide per tile (tiled horizontally), facePx tall. */
   cliffFace(T: number, facePx: number): HTMLCanvasElement;
 
-  /** Tree, rock or Berry bush, drawn front-on (used by every view, and as billboards in 3D). */
+  /** Tree, rock or Berry bush, drawn front-on (also usable as billboards by a future 3D renderer). */
   prop(kind: 'tree' | 'rock' | 'bush', variant: number, T: number): PropArt;
 
   building(kind: BuildingKind, look: BuildingLook, w: number, h: number, T: number): BuildingArt;

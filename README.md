@@ -1,13 +1,8 @@
-# PokeWar view-style test
+# PokeWar view test
 
-A throwaway test page for comparing camera and map styles for PokeWar. It shows one 40 × 40 test scene in four styles, and you can switch between them instantly.
+A throwaway test page for PokeWar's camera and map style: **isometric with height** (diamond tiles, cliffs, a plateau and a ramp, like StarCraft 1 and Age of Empires II), drawn with PixiJS. It shows one 40 × 40 test scene.
 
-| Key | Style | Renderer |
-| --- | --- | --- |
-| 1 | Top-down, flat (cliffs drawn as flat walls, like Mystery Dungeon) | PixiJS |
-| 2 | Top-down with height (cliff faces and ledges, like the Gen 3 games) | PixiJS |
-| 3 | Isometric with height (like StarCraft 1 and Age of Empires II) | PixiJS |
-| 4 | 3D ground, 2D sprites (like Octopath Traveler) | Three.js, loaded the first time you open it |
+Four styles were compared at first; the owner chose isometric on 2026-12-02 and the others were removed. See `REPORT.md` for the comparison.
 
 The menu also has: tile size 16 / 24 / 32 px, two building looks (Pokémon town / PMD base), a fog-of-war toggle, and **+100 squads** for stress testing. FPS and unit counts are shown in the top right.
 
@@ -17,7 +12,6 @@ The menu also has: tile size 16 / 24 / 32 px, two building looks (Pokémon town 
 - Left click a Pokémon: select its squad. Left drag: box select. Shift adds to the selection.
 - Right click on the ground: move. Right click on an enemy: attack.
 - Pan with the screen edge, the arrow keys, or a middle-mouse drag. Zoom with the mouse wheel.
-- Keys 1–4: switch view style.
 
 **Phone / tablet**
 - Tap your squad: select it. Tap the ground: move. Tap an enemy: attack. **Deselect** button: clear the selection.
@@ -50,12 +44,12 @@ After changing code, run `npm run build` and commit the updated `docs/` folder a
 | `src/sim/` | Renderer-free logic: map and scene, A* pathfinding (the ramp is the only way up), squads and orders, fog of war |
 | `src/art/ArtPack.ts` | The art pack interface. All terrain, prop and building art comes from it |
 | `src/art/pixelPack.ts` | The placeholder pixel art pack (drawn in code) |
-| `src/geo/` | Projections, plus the shared terrain/building geometry. The 2D views turn it into pixel art and the 3D view turns it into meshes |
-| `src/views/` | `pixiView.ts` (styles 1–3), `threeView.ts` (style 4), shared picking |
+| `src/geo/` | The isometric projection, and terrain/building geometry that the view rasterises into pixel art |
+| `src/views/` | `isoView.ts` (the isometric renderer), shared picking, team rings |
 | `src/input/controls.ts` | Mouse, keyboard and touch |
 | `src/ui/` | HUD, minimap, all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |
 
 ### Trying another art style later
 
-Views never draw art themselves. They ask the active `ArtPack` for square tile tops, a cliff-face texture, front-on prop images and building textures (walls and roof). The renderers then map these onto squares, iso diamonds or 3D meshes. To try a non-pixel style, write a new pack, for example painted or HD textures, and set `smoothTerrain: true` so its textures are filtered smoothly. Then pass it to `ctx.pack` in `src/main.ts`. No game logic, camera or renderer code changes, and the PMD sprites stay pixel-filtered.
+Views never draw art themselves. They ask the active `ArtPack` for square tile tops, a cliff-face texture, front-on prop images and building textures (walls and roof). The renderer then maps these onto iso diamonds and cliff faces. To try a non-pixel style, write a new pack, for example painted or HD textures, and set `smoothTerrain: true` so its textures are filtered smoothly. Then pass it to `ctx.pack` in `src/main.ts`. No game logic, camera or renderer code changes, and the PMD sprites stay pixel-filtered.

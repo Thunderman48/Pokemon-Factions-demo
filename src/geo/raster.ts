@@ -1,5 +1,5 @@
 // Software rasteriser: draws textured polygons into a canvas at native resolution with
-// nearest-neighbour sampling, so terrain and buildings stay pixel-crisp in every 2D view.
+// nearest-neighbour sampling, so terrain and buildings stay pixel-crisp in the isometric view.
 // (A smooth art pack can turn on bilinear sampling.)
 import type { Poly, TexRef } from './polys';
 

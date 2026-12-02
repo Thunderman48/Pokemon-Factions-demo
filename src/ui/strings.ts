@@ -1,18 +1,5 @@
 // All display text for the test page (English only for now; the real game will use per-language files).
 export const TEXT = {
-  view: 'VIEW',
-  styles: {
-    1: 'Flat',
-    2: 'Height',
-    3: 'Iso',
-    4: '3D',
-  } as Record<number, string>,
-  styleLong: {
-    1: 'Top-down, flat',
-    2: 'Top-down with height',
-    3: 'Isometric with height',
-    4: '3D ground, 2D sprites',
-  } as Record<number, string>,
   tile: 'TILE',
   buildings: 'BUILDINGS',
   looks: { town: 'Town', pmd: 'PMD' } as Record<string, string>,
@@ -28,14 +15,12 @@ export const TEXT = {
   squadOf: (name: string, n: number) => `${name} ×${n}`,
   more: (n: number) => `+${n} more`,
   loading: 'Loading…',
-  loading3d: 'Loading 3D view…',
   help: '?',
   menu: 'MENU',
   helpPc: [
     'Left click: select a squad · Left drag: box select (Shift adds)',
     'Right click: move / attack an enemy',
     'Pan: screen edge, arrow keys or middle-drag · Zoom: wheel',
-    'Keys 1–4: switch view',
   ],
   helpTouch: [
     'Tap your squad: select · Tap ground: move · Tap enemy: attack',

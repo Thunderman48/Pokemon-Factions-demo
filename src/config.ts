@@ -1,4 +1,4 @@
-// Every tunable number for the view-style test lives here.
+// Every tunable number for the view test lives here.
 // Distances are in tiles unless the name says px. Times are in seconds unless the name says ms.
 
 export const CONFIG = {
@@ -10,13 +10,8 @@ export const CONFIG = {
   tileSizes: [16, 24, 32] as const,
   defaultTileSize: 24,
 
-  /** How tall one height level (the plateau) is, in tiles of screen height. */
-  heightLevelTiles: {
-    topDown: 1.0, // style 2: cliff face is one tile tall
-    iso: 1.0, // style 3: cliff face height = this × tile size px
-    objectsInFlatStyle: 1.0, // style 1 has flat terrain, but buildings still show their front wall
-    world3d: 1.0, // style 4: plateau height in tile units
-  },
+  /** How tall one height level (the plateau's cliffs) is on screen, in tile heights (× tile size px). */
+  cliffHeightTiles: 1.0,
 
   camera: {
     startZoom: 2,
@@ -26,19 +21,6 @@ export const CONFIG = {
     panSpeedPx: 900, // screen px per second for arrow keys and edge pan
     edgeMarginPx: 14, // mouse within this many px of the window edge pans
     edgePanEnabled: true,
-  },
-
-  view3d: {
-    fovDeg: 24,
-    pitchDeg: 52, // camera tilt down from horizontal
-    /** Camera distance (tiles) at zoom 1; divided by zoom. */
-    distanceAtZoom1: 88,
-    /**
-     * 'camera': sprites always face the camera and stay straight on screen (Octopath-like, no lean).
-     * 'upright': sprites stand vertical in the world (they lean near screen edges) and are stretched
-     * to keep their 2D proportions under the tilted camera.
-     */
-    spriteFacing: 'camera' as 'camera' | 'upright',
   },
 
   units: {
@@ -107,5 +89,4 @@ export const CONFIG = {
   pmdFrameSeconds: 1 / 60,
 };
 
-export type ViewStyleId = 1 | 2 | 3 | 4;
 export type BuildingLook = 'town' | 'pmd';

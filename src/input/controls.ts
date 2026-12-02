@@ -26,7 +26,6 @@ export class Controls {
     surface: HTMLElement,
     private ctx: ViewCtx,
     private getView: () => View | null,
-    private onStyleKey: (n: number) => void,
   ) {
     this.boxEl = document.createElement('div');
     this.boxEl.className = 'select-box';
@@ -42,7 +41,6 @@ export class Controls {
     document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
     window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('keydown', (e) => {
-      if (['1', '2', '3', '4'].includes(e.key)) { this.onStyleKey(+e.key); return; }
       if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key));

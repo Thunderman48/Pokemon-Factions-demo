@@ -1,6 +1,6 @@
 // World-space textured polygons for terrain (tile tops, cliff faces, ramp) and buildings.
-// The same polygons are rasterised into pixel art by the 2D views and turned into meshes by the 3D view,
-// so every style shows the same geometry with the same art.
+// The isometric view rasterises these into pixel art; a future 3D renderer could turn the same
+// polygons into meshes without new art.
 import type { BuildingArt } from '../art/ArtPack';
 import type { Building, GameMap } from '../sim/map';
 
@@ -22,7 +22,7 @@ const L = (() => {
   return v.map((c) => c / len) as [number, number, number];
 })();
 
-/** Simple baked lighting from the upper left-front, so faces read in every view. */
+/** Simple baked lighting from the upper left-front, so cliff faces and walls read clearly. */
 export function shadeFor(n: [number, number, number]): number {
   const d = n[0] * L[0] + n[1] * L[1] + n[2] * L[2];
   return 0.55 + (0.45 * Math.max(0, d)) / L[2];
