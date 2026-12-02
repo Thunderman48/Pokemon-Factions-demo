@@ -1,0 +1,306 @@
+{
+ "eevee": {
+  "name": "Eevee",
+  "id": "0133",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 40,
+    "fh": 48,
+    "durations": [
+     4,
+     4,
+     4,
+     4,
+     6,
+     2,
+     2
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 24,
+    "fh": 32,
+    "durations": [
+     16,
+     16
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 64,
+    "fh": 72,
+    "hit": 3,
+    "durations": [
+     4,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     4,
+     4,
+     4
+    ]
+   }
+  }
+ },
+ "zigzagoon": {
+  "name": "Zigzagoon",
+  "id": "0263",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 40,
+    "fh": 40,
+    "durations": [
+     6,
+     4,
+     4,
+     2,
+     4,
+     4,
+     4
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 32,
+    "fh": 40,
+    "durations": [
+     40,
+     2,
+     4,
+     4,
+     4,
+     2
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 64,
+    "fh": 72,
+    "hit": 6,
+    "durations": [
+     2,
+     2,
+     4,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  }
+ },
+ "snorlax": {
+  "name": "Snorlax",
+  "id": "0143",
+  "shadow": 2,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 32,
+    "fh": 48,
+    "durations": [
+     8,
+     10,
+     8,
+     10
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 32,
+    "fh": 64,
+    "durations": [
+     40,
+     1,
+     3,
+     4,
+     3,
+     1
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 64,
+    "fh": 88,
+    "hit": 3,
+    "durations": [
+     2,
+     8,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  }
+ },
+ "rattata": {
+  "name": "Rattata",
+  "id": "0019",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 48,
+    "fh": 40,
+    "durations": [
+     6,
+     4,
+     4,
+     4,
+     4,
+     4,
+     4
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 32,
+    "fh": 32,
+    "durations": [
+     40,
+     2,
+     2,
+     2,
+     4,
+     2,
+     2,
+     2
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 64,
+    "fh": 72,
+    "hit": 3,
+    "durations": [
+     2,
+     4,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  }
+ },
+ "bidoof": {
+  "name": "Bidoof",
+  "id": "0399",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 32,
+    "fh": 32,
+    "durations": [
+     8,
+     10,
+     8,
+     10
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 32,
+    "fh": 32,
+    "durations": [
+     20,
+     14,
+     20,
+     14
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 64,
+    "fh": 64,
+    "hit": 1,
+    "durations": [
+     2,
+     6,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  }
+ },
+ "kangaskhan": {
+  "name": "Kangaskhan",
+  "id": "0115",
+  "shadow": 2,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "fw": 40,
+    "fh": 56,
+    "durations": [
+     16,
+     10,
+     16,
+     10
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "fw": 40,
+    "fh": 56,
+    "durations": [
+     30,
+     3,
+     4,
+     3,
+     20
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "fw": 72,
+    "fh": 96,
+    "hit": 6,
+    "durations": [
+     1,
+     2,
+     3,
+     2,
+     1,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  }
+ }
+}

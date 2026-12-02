@@ -1,0 +1,104 @@
+// Downloads the PMD Collab sprites used by the test into public/sprites/
+// and writes public/sprites/manifest.json + CREDITS.md.
+// Run: npm run sprites
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const BASE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master';
+const SPECIES = [
+  { key: 'eevee', name: 'Eevee', id: '0133' },
+  { key: 'zigzagoon', name: 'Zigzagoon', id: '0263' },
+  { key: 'snorlax', name: 'Snorlax', id: '0143' },
+  { key: 'rattata', name: 'Rattata', id: '0019' },
+  { key: 'bidoof', name: 'Bidoof', id: '0399' },
+  { key: 'kangaskhan', name: 'Kangaskhan', id: '0115' },
+];
+const WANT = ['Walk', 'Idle', 'Attack'];
+
+async function get(url, binary = false) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return binary ? Buffer.from(await r.arrayBuffer()) : r.text();
+}
+
+function parseAnims(xml) {
+  const anims = {};
+  for (const m of xml.matchAll(/<Anim>([\s\S]*?)<\/Anim>/g)) {
+    const b = m[1];
+    const tag = (t) => (b.match(new RegExp(`<${t}>([^<]*)</${t}>`)) || [])[1];
+    const name = tag('Name');
+    anims[name] = {
+      copyOf: tag('CopyOf'),
+      fw: +tag('FrameWidth') || 0,
+      fh: +tag('FrameHeight') || 0,
+      hit: tag('HitFrame') !== undefined ? +tag('HitFrame') : undefined,
+      durations: [...b.matchAll(/<Duration>(\d+)<\/Duration>/g)].map((d) => +d[1]),
+    };
+  }
+  return anims;
+}
+
+const names = {};
+for (const line of (await get(`${BASE}/credit_names.txt`)).split('\n')) {
+  const [name, id, contact] = line.split('\t');
+  if (id) names[id.trim()] = { name: name.trim(), contact: (contact || '').trim() };
+}
+
+const manifest = {};
+const credits = [];
+for (const s of SPECIES) {
+  const dir = `public/sprites/${s.key}`;
+  await mkdir(dir, { recursive: true });
+  const xml = await get(`${BASE}/sprite/${s.id}/AnimData.xml`);
+  const shadow = +(xml.match(/<ShadowSize>(\d+)<\/ShadowSize>/) || [0, 1])[1];
+  const all = parseAnims(xml);
+  const entry = { name: s.name, id: s.id, shadow, anims: {} };
+  for (const want of WANT) {
+    let a = all[want];
+    let src = want;
+    while (a && a.copyOf) { src = a.copyOf; a = all[src]; }
+    if (!a) throw new Error(`${s.name} has no ${want}`);
+    const file = `${src}-Anim.png`;
+    await writeFile(`${dir}/${file}`, await get(`${BASE}/sprite/${s.id}/${file}`, true));
+    entry.anims[want.toLowerCase()] = { file, fw: a.fw, fh: a.fh, hit: a.hit, durations: a.durations };
+  }
+  manifest[s.key] = entry;
+  // credits.txt: date \t author \t CUR|OLD \t license \t anims
+  const rows = (await get(`${BASE}/sprite/${s.id}/credits.txt`)).trim().split('\n').map((l) => l.split('\t'));
+  const used = {};
+  for (const r of rows) {
+    if (r[2] !== 'CUR') continue;
+    const anims = (r[4] || '').split(',');
+    for (const w of WANT) if (anims.includes(w)) used[w] = { author: r[1], license: r[3] };
+  }
+  credits.push({ s, used, rows });
+}
+await writeFile('public/sprites/manifest.json', JSON.stringify(manifest, null, 1));
+
+const who = (id) => {
+  if (id === 'CHUNSOFT') return 'Spike Chunsoft';
+  const n = names[id];
+  return n ? `${n.name}${n.contact ? ` (${n.contact})` : ''}` : id;
+};
+const lic = (l) => ({
+  Unspecified: 'Official game sprite (see note)',
+  CC_BY_NC_4: 'CC BY-NC 4.0',
+  PMDCollab_1: 'PMD Collab license (CC BY-NC 4.0 terms: credit, non-commercial)',
+  PMDCollab_2: 'PMD Collab license (CC BY-NC 4.0 terms: credit, non-commercial)',
+}[l] || l);
+
+let md = `# Credits\n\nPokémon sprites come from the [PMD Collab SpriteCollab](https://github.com/PMDCollab/SpriteCollab) repository ([sprites.pmdcollab.org](https://sprites.pmdcollab.org/)). The PMD Collab asks that every artist is credited. Fan-made sprites there are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial only). Sprites marked as official are ripped from the Pokémon Mystery Dungeon games and belong to their owners.\n\nPokémon and all related names and characters belong to Nintendo, The Pokémon Company and GAME FREAK. This is a personal, non-commercial fan test.\n\n## Sprites used\n\n| Pokémon | SpriteCollab ID | Animation | Artist | License |\n| --- | --- | --- | --- | --- |\n`;
+for (const { s, used } of credits) {
+  for (const w of WANT) {
+    const u = used[w] || { author: 'unknown', license: 'unknown' };
+    md += `| ${s.name} | ${s.id} | ${w} | ${who(u.author)} | ${lic(u.license)} |\n`;
+  }
+}
+md += `\n**Note on official sprites:** every animation used in this test is an original Pokémon Mystery Dungeon sprite (credited in SpriteCollab to CHUNSOFT, license "Unspecified"). These are © Nintendo / Creatures / GAME FREAK / Spike Chunsoft, not CC-licensed, and are used here only for a personal, non-commercial fan test. Fan-made animations on the same sheets that this test does not use are listed below with their artists.\n`;
+md += `\n## Full credit history of each sprite sheet\n\nCopied from each sprite's \`credits.txt\` in SpriteCollab (date, artist, current/old, license, animations).\n`;
+for (const { s, rows } of credits) {
+  md += `\n### ${s.name} (${s.id})\n\n`;
+  for (const r of rows) md += `- ${r[0].slice(0, 10)}: ${who(r[1])}, ${r[2]}, ${lic(r[3])}: ${r[4]}\n`;
+}
+md += `\n## Other art\n\nTerrain, buildings and UI are placeholder art drawn in code for this test (\`src/art/pixelPack.ts\`).\n`;
+await writeFile('CREDITS.md', md);
+console.log('ok', Object.keys(manifest).join(', '));

@@ -1,0 +1,21 @@
+{
+  "name": "pokewar-art-test",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "sprites": "node scripts/fetch-sprites.mjs"
+  },
+  "dependencies": {
+    "pixi.js": "^8.23.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1"
+  }
+}
