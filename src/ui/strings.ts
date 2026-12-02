@@ -1,8 +1,23 @@
 // All display text for the test page (English only for now; the real game will use per-language files).
 export const TEXT = {
+  art: 'ART',
+  packs: { gen3: 'Gen 3', lush: 'Lush', painterly: 'Painterly', painted: 'Painted' } as Record<string, string>,
+  packLong: {
+    gen3: 'Gen 3 Route: Emerald / FireRed overworld look',
+    lush: 'Lush Ruins: dense, outlined, mossy pixel art',
+    painterly: 'Painterly Light: soft light and shadow, dithered',
+    painted: 'Hand-painted: smooth, non-pixel',
+  } as Record<string, string>,
   tile: 'TILE',
   buildings: 'BUILDINGS',
-  looks: { town: 'Town', pmd: 'PMD' } as Record<string, string>,
+  looks: { medieval: 'Medieval', pokemon: 'Pokémon' } as Record<string, string>,
+  tier: 'CC TIER',
+  build: 'BUILD',
+  finished: 'Finished',
+  construction: 'Construction',
+  scene: 'SCENE',
+  sceneMap: 'Map',
+  sceneGallery: 'Gallery',
   fog: 'FOG',
   on: 'ON',
   off: 'OFF',
@@ -15,6 +30,7 @@ export const TEXT = {
   squadOf: (name: string, n: number) => `${name} ×${n}`,
   more: (n: number) => `+${n} more`,
   loading: 'Loading…',
+  painting: (label: string, pct: number) => `${label}… ${pct}%`,
   help: '?',
   menu: 'MENU',
   helpPc: [

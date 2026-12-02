@@ -1,7 +1,6 @@
 // What a view provides. The input, HUD and minimap only talk to the view through this,
 // so a different renderer (e.g. a future 3D one) could be swapped in.
-import type { ArtPack } from '../art/ArtPack';
-import type { BuildingLook } from '../config';
+import type { BuildingLook, PackId } from '../packs/types';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
 import type { SpeciesSprites } from '../sprites/pmd';
@@ -9,24 +8,32 @@ import type { SpeciesSprites } from '../sprites/pmd';
 /** A short-lived move/attack marker on the ground. */
 export interface Marker { x: number; y: number; age: number; color: number }
 
-/** Shared state handed to every view. */
+/** Shared state handed to the view. */
 export interface ViewCtx {
   world: World;
   fog: Fog;
   sprites: Record<string, SpeciesSprites>;
-  pack: ArtPack;
-  tileSize: number;
+  /** Which test scene is shown: the 64×64 map or the building gallery. */
+  scene: 'map' | 'gallery';
+  packId: PackId;
   look: BuildingLook;
+  /** Command Center tier shown on the map (1–6). */
+  tier: number;
+  /** Show map buildings under construction. */
+  construction: boolean;
+  tileSize: number;
   markers: Marker[];
+  /** Per-tile minimap colours from the last art bake. */
+  minimap: Uint8ClampedArray | null;
 }
 
 export interface View {
   readonly canvas: HTMLCanvasElement;
   /** Show the view (rebuilds art if the tile size or building look changed). */
-  activate(): Promise<void>;
+  activate(progress?: (fraction: number, label: string) => void): Promise<void>;
   deactivate(): void;
-  /** Rebuild static art after a tile size or building look change. */
-  rebuild(): void;
+  /** Rebuild static art after any art setting changes (resolves when the new art is shown). */
+  rebuild(progress?: (fraction: number, label: string) => void): Promise<void>;
   render(dt: number): void;
 
   // camera

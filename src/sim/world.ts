@@ -132,13 +132,13 @@ export class World {
     const theirs = ['rattata', 'bidoof', 'kangaskhan'];
     const occupied = new Set<number>();
     for (const sq of this.squads) occupied.add(Math.floor(sq.y) * this.map.n + Math.floor(sq.x));
-    const baseMask = reachable(this.map, 15, 28);
+    const baseMask = reachable(this.map, 19, 47);
     for (let k = 0; k < count; k++) {
       const team = k % 2 === 0 ? PLAYER : ENEMY;
       const list = team === PLAYER ? mine : theirs;
       const species = list[Math.floor(this.rnd() * list.length)];
-      const cx = team === PLAYER ? 16 : 33;
-      const cy = team === PLAYER ? 30 : 27;
+      const cx = team === PLAYER ? 20 : 50;
+      const cy = team === PLAYER ? 48 : 50;
       const spot = nearestReachable(this.map, baseMask, cx + (this.rnd() - 0.5) * 6, cy + (this.rnd() - 0.5) * 6, occupied);
       if (!spot) break;
       occupied.add(spot.j * this.map.n + spot.i);

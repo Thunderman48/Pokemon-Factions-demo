@@ -1,14 +1,21 @@
-// On-screen controls: tile size, building look, fog, spawn, FPS, selection, minimap.
+// On-screen controls: art pack, building look, Command Center tier, construction, tile size, scene,
+// fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
-import { CONFIG, type BuildingLook } from '../config';
+import { CONFIG } from '../config';
+import { hasPack, PACK_IDS } from '../packs';
+import type { BuildingLook, PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
 import type { ViewCtx } from '../views/View';
 import { Minimap } from './minimap';
 import { TEXT } from './strings';
 
 export interface HudActions {
+  setPack(p: PackId): void;
   setTileSize(t: number): void;
   setLook(l: BuildingLook): void;
+  setTier(t: number): void;
+  setConstruction(c: boolean): void;
+  setScene(s: 'map' | 'gallery'): void;
   toggleFog(): void;
   spawn(): void;
 }
@@ -23,6 +30,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 export class Hud {
   private tileBtns = new Map<number, HTMLButtonElement>();
   private lookBtns = new Map<string, HTMLButtonElement>();
+  private packBtns = new Map<string, HTMLButtonElement>();
+  private tierBtns = new Map<number, HTMLButtonElement>();
+  private buildBtns = new Map<string, HTMLButtonElement>();
+  private sceneBtns = new Map<string, HTMLButtonElement>();
   private fogBtn: HTMLButtonElement;
   private stats: HTMLDivElement;
   private selPanel: HTMLDivElement;
@@ -57,10 +68,24 @@ export class Hud {
       return b;
     };
 
+    const ra = row(TEXT.art);
+    for (const p of PACK_IDS) {
+      const b = opt(ra, TEXT.packs[p], () => actions.setPack(p), TEXT.packLong[p]);
+      if (!hasPack(p)) { b.disabled = true; b.title += ' (coming next)'; b.classList.add('soon'); }
+      this.packBtns.set(p, b);
+    }
+    const rb = row(TEXT.buildings);
+    for (const l of ['medieval', 'pokemon'] as BuildingLook[]) this.lookBtns.set(l, opt(rb, TEXT.looks[l], () => actions.setLook(l)));
+    const rtier = row(TEXT.tier);
+    for (let t = 1; t <= 6; t++) this.tierBtns.set(t, opt(rtier, `${t}`, () => actions.setTier(t)));
+    const rbuild = row(TEXT.build);
+    this.buildBtns.set('f', opt(rbuild, TEXT.finished, () => actions.setConstruction(false)));
+    this.buildBtns.set('c', opt(rbuild, TEXT.construction, () => actions.setConstruction(true)));
+    const rs = row(TEXT.scene);
+    this.sceneBtns.set('map', opt(rs, TEXT.sceneMap, () => actions.setScene('map')));
+    this.sceneBtns.set('gallery', opt(rs, TEXT.sceneGallery, () => actions.setScene('gallery')));
     const rt = row(TEXT.tile);
     for (const t of CONFIG.tileSizes) this.tileBtns.set(t, opt(rt, `${t}`, () => actions.setTileSize(t)));
-    const rb = row(TEXT.buildings);
-    for (const l of ['town', 'pmd'] as BuildingLook[]) this.lookBtns.set(l, opt(rb, TEXT.looks[l], () => actions.setLook(l)));
     const rf = row(TEXT.fog);
     this.fogBtn = opt(rf, '', () => actions.toggleFog());
     const spawn = el('button', 'opt spawn', TEXT.spawn);
@@ -106,6 +131,11 @@ export class Hud {
   refresh() {
     for (const [t, b] of this.tileBtns) b.classList.toggle('active', t === this.ctx.tileSize);
     for (const [l, b] of this.lookBtns) b.classList.toggle('active', l === this.ctx.look);
+    for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
+    for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
+    this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction);
+    this.buildBtns.get('c')!.classList.toggle('active', this.ctx.construction);
+    for (const [sc, b] of this.sceneBtns) b.classList.toggle('active', sc === this.ctx.scene);
     this.fogBtn.textContent = this.ctx.fog.enabled ? TEXT.on : TEXT.off;
     this.fogBtn.classList.toggle('active', this.ctx.fog.enabled);
   }

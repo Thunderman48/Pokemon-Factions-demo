@@ -8,6 +8,7 @@ export class Minimap {
   readonly el: HTMLCanvasElement;
   private base: HTMLCanvasElement;
   private acc = 1;
+  private baseFrom: Uint8ClampedArray | null = null;
 
   constructor(private ctx: ViewCtx, private getView: () => View | null) {
     const size = CONFIG.minimap.sizePx;
@@ -15,23 +16,14 @@ export class Minimap {
     this.el.className = 'minimap';
     this.el.width = size;
     this.el.height = size;
-    const map = ctx.world.map;
     this.base = document.createElement('canvas');
-    this.base.width = this.base.height = map.n;
-    const bctx = this.base.getContext('2d')!;
-    const img = bctx.createImageData(map.n, map.n);
-    for (let j = 0; j < map.n; j++)
-      for (let i = 0; i < map.n; i++) {
-        const c = ctx.pack.minimapColor(map, i, j);
-        const k = (j * map.n + i) * 4;
-        img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
-      }
-    bctx.putImageData(img, 0, 0);
+    this.base.width = this.base.height = CONFIG.map.size;
 
     const jump = (e: PointerEvent) => {
       const r = this.el.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / r.width) * map.n;
-      const y = ((e.clientY - r.top) / r.height) * map.n;
+      const n = this.ctx.world.map.n;
+      const x = ((e.clientX - r.left) / r.width) * n;
+      const y = ((e.clientY - r.top) / r.height) * n;
       this.getView()?.setCenter(x, y);
     };
     let down = false;
@@ -46,6 +38,12 @@ export class Minimap {
     if (this.acc < 0.1) return;
     this.acc = 0;
     const { world, fog } = this.ctx;
+    if (this.ctx.minimap && this.ctx.minimap !== this.baseFrom) {
+      this.baseFrom = this.ctx.minimap;
+      const n = world.map.n;
+      const bctx = this.base.getContext('2d')!;
+      bctx.putImageData(new ImageData(new Uint8ClampedArray(this.ctx.minimap), n, n), 0, 0);
+    }
     const n = world.map.n;
     const size = this.el.width;
     const s = size / n;

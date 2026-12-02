@@ -1,6 +1,6 @@
-// The hand-made 40×40 test scene.
+// The hand-made 64×64 test map, and the flat gallery scene for reviewing building and prop designs.
 import { CONFIG } from '../config';
-import { GameMap, Ground, Prop, RampPart } from './map';
+import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKind } from './map';
 import { mulberry32 } from './rng';
 
 export const PLAYER = 0;
@@ -14,88 +14,266 @@ export interface SquadSpawn {
 }
 
 export interface SceneDef {
+  name: 'map' | 'gallery';
   map: GameMap;
   squads: SquadSpawn[];
   /** Where the camera starts (tile coords). */
   start: { x: number; y: number };
 }
 
+/** Footprint (tiles) of every building kind. */
+export const FOOTPRINT: Record<BuildingKind, [number, number]> = {
+  command: [5, 5],
+  center: [4, 3],
+  storehouse: [3, 3],
+  training: [5, 4],
+  lab: [3, 3],
+  altar: [3, 3],
+  mine: [3, 3],
+  watchtower: [2, 2],
+  safehouse: [3, 2],
+  campfire: [2, 2],
+  converter: [3, 3],
+};
+
+type Rect = [number, number, number, number]; // x0, y0, x1, y1 inclusive
+
+function fill(m: GameMap, [x0, y0, x1, y1]: Rect, f: (k: number, i: number, j: number) => void) {
+  for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) if (m.inside(i, j)) f(m.idx(i, j), i, j);
+}
+
+function setLevel(m: GameMap, rects: Rect[], level: number, holes: [number, number][] = []) {
+  for (const r of rects) fill(m, r, (k) => { m.level[k] = level; });
+  for (const [i, j] of holes) m.level[m.idx(i, j)] = level - 1;
+}
+
 export function buildScene(): SceneDef {
   const n = CONFIG.map.size;
   const m = new GameMap(n);
-  const rnd = mulberry32(1234);
-
+  const rnd = mulberry32(2024);
   for (let k = 0; k < n * n; k++) m.variant[k] = Math.floor(rnd() * 256);
 
-  // --- Plateau: cliffs on every side, one ramp on the south side ---
-  const px0 = 24, px1 = 36, py0 = 4, py1 = 15;
-  const notch = new Set(['24,4', '25,4', '36,4', '36,5', '24,15', '36,15', '36,14', '35,4']);
-  for (let j = py0; j <= py1; j++)
-    for (let i = px0; i <= px1; i++) if (!notch.has(`${i},${j}`)) m.level[m.idx(i, j)] = 1;
-  const ramp = { x0: 29, x1: 30, y0: 16, y1: 17 };
-  m.ramps.push(ramp);
-  for (let i = ramp.x0; i <= ramp.x1; i++) {
-    m.ramp[m.idx(i, 16)] = RampPart.High;
-    m.ramp[m.idx(i, 17)] = RampPart.Low;
-  }
+  // ---------------- heights ----------------
+  // North-west hill: level 1 with a level 2 top (ruins up there).
+  setLevel(m, [[4, 5, 21, 20], [7, 3, 18, 4], [3, 8, 3, 16], [22, 7, 22, 9]], 1,
+    [[4, 5], [21, 5], [4, 20], [21, 20], [3, 8], [3, 16], [5, 20], [20, 20]]);
+  setLevel(m, [[8, 6, 16, 13], [10, 5, 14, 5]], 2, [[8, 6], [16, 6], [8, 13], [16, 13]]);
+  // Middle plateau east of the river (the captured point with the Mega Stone Mine).
+  setLevel(m, [[42, 20, 55, 36], [44, 18, 53, 19], [56, 24, 56, 32]], 1,
+    [[42, 20], [55, 20], [42, 36], [55, 36], [44, 18], [53, 18], [56, 24], [56, 32]]);
 
-  // --- Strip of water (a stream) running in from the west edge ---
-  for (let i = 0; i <= 17; i++) {
-    const wob = i > 12 ? 1 : 0;
-    for (let j = 19 + wob; j <= 20 + wob; j++) m.ground[m.idx(i, j)] = Ground.Water;
-  }
-  m.ground[m.idx(18, 21)] = Ground.Water;
+  // Ramps (stairs = stone steps).
+  m.addRamp({ x0: 11, x1: 12, y0: 14, y1: 15, dir: 'S', high: 2, low: 1, stairs: true }); // hill top → hill
+  m.addRamp({ x0: 11, x1: 12, y0: 21, y1: 22, dir: 'S', high: 1, low: 0, stairs: true }); // hill → base
+  m.addRamp({ x0: 22, x1: 23, y0: 11, y1: 12, dir: 'E', high: 1, low: 0, stairs: false }); // hill east side
+  m.addRamp({ x0: 40, x1: 41, y0: 27, y1: 28, dir: 'W', high: 1, low: 0, stairs: false }); // plateau west
+  m.addRamp({ x0: 48, x1: 49, y0: 37, y1: 38, dir: 'S', high: 1, low: 0, stairs: true }); // plateau south
 
-  // --- Dirt path from the base toward the ramp ---
-  for (let i = 9; i <= 30; i++) m.ground[m.idx(i, 31)] = Ground.Path;
-  for (let j = 18; j <= 31; j++) for (let i = 29; i <= 30; i++) m.ground[m.idx(i, j)] = Ground.Path;
-
-  // --- Flower patches (decoration only) ---
-  for (const [i, j] of [[15, 26], [16, 26], [15, 27], [33, 33], [34, 33], [34, 34], [2, 37], [3, 37], [21, 36], [27, 10], [28, 10]])
-    m.ground[m.idx(i, j)] = Ground.Flowers;
-
-  // --- Buildings ---
-  m.addBuilding('main', 2, 29, 5, 4, PLAYER);
-  m.addBuilding('small', 10, 33, 2, 2, PLAYER);
-
-  const free = (i: number, j: number) =>
-    m.inside(i, j) &&
-    m.ground[m.idx(i, j)] !== Ground.Water &&
-    m.ground[m.idx(i, j)] !== Ground.Path &&
-    m.prop[m.idx(i, j)] === Prop.None &&
-    m.building[m.idx(i, j)] < 0 &&
-    m.ramp[m.idx(i, j)] === RampPart.None;
-
-  // --- Forest of single trees (north-west) ---
-  for (let j = 1; j <= 15; j++)
-    for (let i = 0; i <= 16; i++) {
-      const edge = i > 13 || j > 13 ? 0.18 : 0.36;
-      if (free(i, j) && rnd() < edge) m.prop[m.idx(i, j)] = Prop.Tree;
+  // ---------------- river ----------------
+  const cx = (y: number) => 33 + 2.6 * Math.sin(y / 8.5) + 0.8 * Math.sin(y / 3.1);
+  for (let j = 0; j < n; j++)
+    for (let i = 26; i < 42; i++) {
+      const k = m.idx(i, j);
+      if (m.level[k] !== 0 || m.ramp[k] >= 0) continue;
+      const d = Math.abs(i + 0.5 - cx(j + 0.5));
+      const ford = j >= 54 && j <= 57;
+      if (d < 1.7) m.ground[k] = ford ? Ground.Shallow : Ground.Water;
+      else if (d < 2.7) m.ground[k] = Ground.Shallow;
+      else if (d < 3.6 + (m.variant[k] % 3) * 0.3) m.ground[k] = Ground.Sand;
     }
-  // keep a clearing in the forest for the enemy Bidoof squad
-  for (let j = 8; j <= 11; j++) for (let i = 6; i <= 10; i++) m.prop[m.idx(i, j)] = Prop.None;
-  // a few trees elsewhere, including on the plateau
-  for (const [i, j] of [[33, 7], [34, 11], [26, 13], [22, 26], [38, 31], [1, 26], [0, 33], [17, 37], [37, 19], [38, 20]])
-    if (free(i, j)) m.prop[m.idx(i, j)] = Prop.Tree;
+  // Bridge across the river (2 tiles wide).
+  for (let j = 28; j <= 29; j++)
+    for (let i = 26; i < 42; i++) {
+      const k = m.idx(i, j);
+      if (m.ground[k] === Ground.Water || m.ground[k] === Ground.Shallow) m.ground[k] = Ground.Bridge;
+    }
 
-  // --- Rock outcrops ---
-  for (const [i, j] of [[19, 24], [20, 24], [20, 25], [37, 23], [38, 23], [37, 24], [21, 9], [22, 10], [33, 5], [13, 36], [26, 37], [27, 37]])
-    if (free(i, j)) m.prop[m.idx(i, j)] = Prop.Rock;
+  // ---------------- paths ----------------
+  const paint = (rects: Rect[], g: Ground, onlyLand = true) =>
+    rects.forEach((r) => fill(m, r, (k, i, j) => { if (!onlyLand || (!m.isWater(i, j) && m.ground[k] !== Ground.Bridge)) m.ground[k] = g; }));
+  // Paved road: base → bridge → plateau.
+  paint([[14, 44, 27, 45], [26, 28, 27, 43], [26, 28, 29, 29], [36, 28, 39, 29]], Ground.Paved);
+  // Dirt paths: base → hill stairs, base → south ford, east side.
+  paint([[11, 23, 12, 43], [18, 50, 19, 60], [20, 59, 27, 60], [26, 55, 28, 58], [40, 40, 41, 58], [42, 39, 49, 40]], Ground.Dirt);
+  // Sand beach patch at the ford's east bank.
+  paint([[39, 52, 41, 54]], Ground.Sand);
 
-  // --- Grove of Berry bushes near the water ---
-  for (const [i, j] of [[4, 23], [6, 22], [8, 23], [10, 22], [6, 24], [9, 25]])
-    if (free(i, j)) m.prop[m.idx(i, j)] = Prop.Bush;
+  // ---------------- ruins on the hilltop ----------------
+  fill(m, [9, 7, 15, 12], (k) => { if (m.level[k] === 2 && m.ramp[k] < 0 && rnd() < 0.82) m.ground[k] = Ground.Paved; });
+  const place = (i: number, j: number, p: Prop, sub = 0) => {
+    const k = m.idx(i, j);
+    if (m.ramp[k] >= 0 || m.isWater(i, j) || m.ground[k] === Ground.Bridge) return;
+    m.prop[k] = p; m.sub[k] = sub;
+  };
+  for (const [i, j] of [[9, 7], [15, 7], [9, 12], [15, 12], [12, 6]]) place(i, j, Prop.Pillar, rnd() < 0.5 ? 0 : 1);
+  place(12, 9, Prop.Statue);
+  for (const [i, j] of [[10, 6], [14, 6], [16, 9], [16, 10]]) place(i, j, Prop.RuinWall, Math.floor(rnd() * 3));
+  for (const [i, j] of [[10, 11], [14, 8], [13, 12]]) m.decor[m.idx(i, j)] = Decor.Rubble;
+  // A few old pillars by the ford.
+  paint([[37, 57, 40, 60]], Ground.Paved);
+  for (const [i, j] of [[37, 57], [40, 57], [40, 60]]) place(i, j, Prop.Pillar, 1);
+  place(38, 60, Prop.RuinWall, 1);
+
+  // ---------------- buildings (player base on low ground) ----------------
+  const B = (kind: BuildingKind, x: number, y: number, variant = 0, level = 0) => {
+    const [w, h] = FOOTPRINT[kind];
+    return m.addBuilding({ kind, x, y, w, h, team: PLAYER, level, tier: 1, construction: false, variant });
+  };
+  B('command', 6, 44);
+  B('center', 15, 38);
+  B('storehouse', 13, 50);
+  B('training', 2, 51);
+  B('lab', 8, 56);
+  B('altar', 21, 52, 0);
+  B('altar', 21, 56, 1);
+  B('watchtower', 24, 35);
+  B('safehouse', 2, 39);
+  B('campfire', 14, 47);
+  B('converter', 14, 56);
+  B('mine', 47, 26, 0, 1);
+
+  // ---------------- tall grass and flowers ----------------
+  const blob = (x: number, y: number, rx: number, ry: number, g: Ground) =>
+    fill(m, [Math.floor(x - rx - 1), Math.floor(y - ry - 1), Math.ceil(x + rx + 1), Math.ceil(y + ry + 1)], (k, i, j) => {
+      const d = ((i + 0.5 - x) / rx) ** 2 + ((j + 0.5 - y) / ry) ** 2;
+      if (d < 1 - (m.variant[k] % 5) * 0.06 && m.ground[k] === Ground.Grass && m.building[k] < 0 && m.ramp[k] < 0) m.ground[k] = g;
+    });
+  blob(22, 26, 3.6, 3, Ground.TallGrass);
+  blob(19, 31, 2.2, 1.8, Ground.TallGrass);
+  blob(48, 51, 4, 3, Ground.TallGrass);
+  blob(57, 43, 2.5, 3.5, Ground.TallGrass);
+  blob(50, 24, 2.5, 2, Ground.TallGrass);
+  blob(5, 35, 2.5, 1.6, Ground.Flowers);
+  blob(18, 17, 2.2, 2, Ground.Flowers);
+  blob(28, 52, 2.5, 2, Ground.Flowers);
+  blob(53, 57, 2.6, 2.2, Ground.Flowers);
+  blob(45, 33, 2, 1.6, Ground.Flowers);
+
+  // ---------------- forests ----------------
+  const freeForTree = (i: number, j: number) => {
+    if (!m.inside(i, j)) return false;
+    const k = m.idx(i, j);
+    return m.ground[k] === Ground.Grass && m.prop[k] === Prop.None && m.building[k] < 0 && m.ramp[k] < 0;
+  };
+  const forest = (r: Rect, density: number, kinds: TreeKind[]) =>
+    fill(m, r, (k, i, j) => {
+      if (freeForTree(i, j) && rnd() < density) { m.prop[k] = Prop.Tree; m.sub[k] = kinds[Math.floor(rnd() * kinds.length)]; }
+    });
+  forest([23, 0, 29, 9], 0.45, [TreeKind.Round, TreeKind.Autumn, TreeKind.Autumn]); // autumn grove north of the bridge
+  forest([0, 0, 22, 2], 0.5, [TreeKind.Pine, TreeKind.Round]);
+  forest([0, 21, 3, 33], 0.4, [TreeKind.Pine]);
+  forest([40, 0, 63, 16], 0.42, [TreeKind.Pine, TreeKind.Pine, TreeKind.Round]);
+  forest([57, 17, 63, 40], 0.38, [TreeKind.Pine, TreeKind.Round]);
+  forest([56, 47, 63, 63], 0.3, [TreeKind.Round, TreeKind.Autumn]);
+  forest([0, 61, 12, 63], 0.35, [TreeKind.Round]);
+  forest([4, 5, 7, 19], 0.3, [TreeKind.Pine, TreeKind.Round]); // on the hill
+  forest([17, 4, 21, 13], 0.3, [TreeKind.Pine, TreeKind.Autumn]);
+  forest([43, 30, 55, 35], 0.12, [TreeKind.Round]);
+  for (const [i, j, t] of [[20, 47, 0], [25, 41, 2], [12, 36, 0], [7, 33, 0], [27, 54, 2], [44, 44, 0], [52, 45, 1], [38, 45, 0]] as const)
+    if (freeForTree(i, j)) { const k = m.idx(i, j); m.prop[k] = Prop.Tree; m.sub[k] = t; }
+
+  // ---------------- resources: Berry groves and rock outcrops ----------------
+  const bushes = (pts: [number, number][], color: number) =>
+    pts.forEach(([i, j]) => { if (freeForTree(i, j) || m.ground[m.idx(i, j)] === Ground.Flowers) place(i, j, Prop.Bush, color); });
+  bushes([[3, 45], [4, 47], [2, 46], [4, 43], [2, 44]], 0); // grove 1 (Oran) by the Command Center
+  bushes([[19, 42], [21, 41], [20, 44], [22, 43]], 1); // grove 2 (Pecha)
+  bushes([[50, 58], [52, 59], [51, 61], [49, 60]], 2);
+  bushes([[45, 22], [46, 23]], 3);
+  place(21, 44, Prop.Bush, 4); // a picked-empty bush
+  const rocks = (pts: [number, number, number][]) => pts.forEach(([i, j, s]) => { if (freeForTree(i, j) || m.ground[m.idx(i, j)] === Ground.Dirt) place(i, j, Prop.Rock, s); });
+  rocks([[2, 42, 2], [3, 41, 1], [13, 42, 2], [14, 41, 0]]); // starting outcrops
+  rocks([[52, 22, 2], [53, 23, 1], [44, 34, 1], [6, 6, 2], [19, 6, 1], [58, 44, 2], [60, 50, 1], [36, 50, 0], [28, 18, 2], [29, 19, 1]]);
+
+  // ---------------- decor ----------------
+  for (let k = 0; k < n * n; k++) {
+    if (m.prop[k] !== Prop.None || m.building[k] >= 0 || m.decor[k] !== Decor.None) continue;
+    const g = m.ground[k];
+    if (g !== Ground.Grass && g !== Ground.Dirt) continue;
+    const i = k % n, j = Math.floor(k / n);
+    const nearTree = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => m.inside(i + a, j + b) && m.prop[m.idx(i + a, j + b)] === Prop.Tree);
+    const r = rnd();
+    if (nearTree && r < 0.1) m.decor[k] = Decor.Mushrooms;
+    else if (nearTree && r < 0.16) m.decor[k] = Decor.Stump;
+    else if (r < 0.025) m.decor[k] = Decor.Stones;
+  }
+  fill(m, [23, 0, 30, 11], (k) => { if (m.prop[k] === Prop.None && m.ground[k] === Ground.Grass && rnd() < 0.5) m.decor[k] = Decor.Leaves; });
 
   const squads: SquadSpawn[] = [
-    { species: 'eevee', team: PLAYER, x: 14.5, y: 28.5 },
-    { species: 'zigzagoon', team: PLAYER, x: 17.5, y: 32.5 },
-    { species: 'snorlax', team: PLAYER, x: 11.5, y: 29.5 },
-    // enemy dummies: two on the plateau (to test high-ground vision), one in the forest, one in the east
-    { species: 'kangaskhan', team: ENEMY, x: 31.5, y: 9.5 },
-    { species: 'rattata', team: ENEMY, x: 27.5, y: 7.5 },
-    { species: 'bidoof', team: ENEMY, x: 8.5, y: 9.5 },
-    { species: 'rattata', team: ENEMY, x: 34.5, y: 28.5 },
+    { species: 'eevee', team: PLAYER, x: 19.5, y: 47.5 },
+    { species: 'zigzagoon', team: PLAYER, x: 22.5, y: 49.5 },
+    { species: 'snorlax', team: PLAYER, x: 17.5, y: 45.5 },
+    { species: 'kangaskhan', team: ENEMY, x: 51.5, y: 29.5 },
+    { species: 'rattata', team: ENEMY, x: 12.5, y: 10.5 },
+    { species: 'bidoof', team: ENEMY, x: 48.5, y: 47.5 },
+    { species: 'rattata', team: ENEMY, x: 55.5, y: 55.5 },
+    { species: 'bidoof', team: ENEMY, x: 45.5, y: 9.5 },
   ];
+  for (const s of squads) {
+    // keep the spawn area clear
+    fill(m, [Math.floor(s.x) - 1, Math.floor(s.y) - 1, Math.floor(s.x) + 1, Math.floor(s.y) + 1], (k) => { if (m.prop[k] === Prop.Tree) m.prop[k] = Prop.None; });
+    const k = m.idx(Math.floor(s.x), Math.floor(s.y));
+    if (!m.walkable(Math.floor(s.x), Math.floor(s.y))) throw new Error(`Squad ${s.species} placed on a blocked tile ${s.x},${s.y} (${m.ground[k]})`);
+  }
+  return { name: 'map', map: m, squads, start: { x: 16, y: 44 } };
+}
 
-  return { map: m, squads, start: { x: 15, y: 27 } };
+/** A flat showcase: every building (all Command Center tiers, finished and under construction) and every prop. */
+export function buildGallery(): SceneDef {
+  const n = CONFIG.map.size;
+  const m = new GameMap(n);
+  const rnd = mulberry32(7);
+  for (let k = 0; k < n * n; k++) m.variant[k] = Math.floor(rnd() * 256);
+  const add = (kind: BuildingKind, x: number, y: number, extra: Partial<Building> = {}) => {
+    const [w, h] = FOOTPRINT[kind];
+    m.addBuilding({ kind, x, y, w, h, team: PLAYER, level: 0, tier: 1, construction: false, variant: 0, ...extra });
+    return w;
+  };
+  // Row 1: Command Center tiers 1–6.
+  for (let t = 1; t <= 6; t++) add('command', 3 + (t - 1) * 8, 3, { tier: t });
+  // Row 2: the other buildings; row 3: the same under construction.
+  const kinds: [BuildingKind, number][] = [
+    ['center', 0], ['storehouse', 0], ['training', 0], ['lab', 0], ['altar', 0], ['altar', 1],
+    ['mine', 0], ['watchtower', 0], ['safehouse', 0], ['campfire', 0], ['converter', 0],
+  ];
+  let x = 3;
+  for (const [kind, variant] of kinds) x += add(kind, x, 13, { variant }) + 2;
+  x = 3;
+  for (const [kind, variant] of kinds) x += add(kind, x, 21, { variant, construction: true }) + 2;
+  add('command', 3, 28, { tier: 3, construction: true });
+  // Row 4: props.
+  const prop = (i: number, j: number, p: Prop, sub: number, v: number) => {
+    const k = m.idx(i, j);
+    m.prop[k] = p; m.sub[k] = sub; m.variant[k] = v;
+  };
+  let px = 11;
+  for (const kind of [TreeKind.Round, TreeKind.Pine, TreeKind.Autumn]) for (let v = 0; v < 4; v++) { prop(px, 30, Prop.Tree, kind, v); px += 2; }
+  px = 11;
+  for (let s = 0; s < 3; s++) for (let v = 0; v < 2; v++) { prop(px, 33, Prop.Rock, s, v); px += 2; }
+  for (let c = 0; c < 5; c++) { prop(px, 33, Prop.Bush, c, c); px += 2; }
+  prop(px, 33, Prop.Pillar, 0, 0); prop(px + 2, 33, Prop.Pillar, 1, 0);
+  prop(px + 4, 33, Prop.RuinWall, 0, 0); prop(px + 6, 33, Prop.RuinWall, 1, 0); prop(px + 8, 33, Prop.Statue, 0, 0);
+  // Row 5: terrain samples.
+  fill(m, [3, 37, 8, 40], (k) => { m.ground[k] = Ground.TallGrass; });
+  fill(m, [10, 37, 14, 40], (k) => { m.ground[k] = Ground.Flowers; });
+  fill(m, [16, 37, 19, 40], (k) => { m.ground[k] = Ground.Dirt; });
+  fill(m, [21, 37, 24, 40], (k) => { m.ground[k] = Ground.Paved; });
+  fill(m, [26, 37, 29, 40], (k) => { m.ground[k] = Ground.Sand; });
+  fill(m, [31, 36, 40, 41], (k, i, j) => { m.ground[k] = i === 31 || i === 40 || j === 36 || j === 41 ? Ground.Shallow : Ground.Water; });
+  fill(m, [31, 38, 40, 39], (k) => { m.ground[k] = Ground.Bridge; });
+  setLevel(m, [[44, 35, 54, 42]], 1);
+  setLevel(m, [[47, 36, 52, 39]], 2);
+  m.addRamp({ x0: 49, x1: 50, y0: 40, y1: 41, dir: 'S', high: 2, low: 1, stairs: true });
+  m.addRamp({ x0: 49, x1: 50, y0: 43, y1: 44, dir: 'S', high: 1, low: 0, stairs: false });
+  m.addRamp({ x0: 42, x1: 43, y0: 38, y1: 39, dir: 'W', high: 1, low: 0, stairs: true });
+  for (const [i, j, d] of [[4, 44, Decor.Stones], [6, 44, Decor.Mushrooms], [8, 44, Decor.Stump], [10, 44, Decor.Leaves], [12, 44, Decor.Rubble]] as const)
+    m.decor[m.idx(i, j)] = d;
+  return {
+    name: 'gallery', map: m,
+    squads: [
+      { species: 'eevee', team: PLAYER, x: 9.5, y: 10.5 },
+      { species: 'snorlax', team: PLAYER, x: 25.5, y: 10.5 },
+      { species: 'zigzagoon', team: PLAYER, x: 6.5, y: 38.5 },
+    ],
+    start: { x: 18, y: 12 },
+  };
 }

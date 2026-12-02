@@ -1,12 +1,17 @@
-// The tile map: ground, height levels, the ramp, props and building footprints.
-// Pure data + rules; no rendering.
+// The tile map: ground, height levels (0–2), ramps, props, decor and building footprints.
+// Pure data + rules; no rendering. Also used inside the art bake worker (see toData / fromData).
 
-export enum Ground { Grass = 0, Flowers = 1, Path = 2, Water = 3 }
-export enum Prop { None = 0, Tree = 1, Rock = 2, Bush = 3 }
-/** Ramp part of a tile: none, the low half (joins low ground) or the high half (joins the plateau). */
-export enum RampPart { None = 0, Low = 1, High = 2 }
+export enum Ground { Grass = 0, TallGrass = 1, Flowers = 2, Dirt = 3, Paved = 4, Sand = 5, Shallow = 6, Water = 7, Bridge = 8 }
+/** Blocking objects standing on a tile. */
+export enum Prop { None = 0, Tree = 1, Rock = 2, Bush = 3, Pillar = 4, RuinWall = 5, Statue = 6 }
+/** Non-blocking ground decoration. */
+export enum Decor { None = 0, Stones = 1, Mushrooms = 2, Stump = 3, Leaves = 4, Rubble = 5 }
+/** Tree kinds (stored in `sub` for Prop.Tree). */
+export enum TreeKind { Round = 0, Pine = 1, Autumn = 2 }
 
-export type BuildingKind = 'main' | 'small';
+export type BuildingKind =
+  | 'command' | 'center' | 'storehouse' | 'training' | 'lab' | 'altar'
+  | 'mine' | 'watchtower' | 'safehouse' | 'campfire' | 'converter';
 
 export interface Building {
   id: number;
@@ -16,41 +21,84 @@ export interface Building {
   w: number;
   h: number;
   team: number;
+  /** Ground level the building stands on. */
+  level: number;
+  /** Command Center tier 1–6 (other buildings ignore it). */
+  tier: number;
+  construction: boolean;
+  /** Design variant, e.g. the Altar: 0 = Regigigas, 1 = Arceus. */
+  variant: number;
 }
 
-/** A ramp going down from the plateau toward +y (south). */
+export type RampDir = 'N' | 'E' | 'S' | 'W';
+
+/** A ramp (or stone stairs) going down in direction `dir` from level `high` to level `low`. */
 export interface Ramp {
   x0: number;
   x1: number; // inclusive
-  y0: number; // first ramp row (high end)
-  y1: number; // last ramp row (low end), inclusive
+  y0: number;
+  y1: number; // inclusive
+  dir: RampDir;
+  high: number;
+  low: number;
+  stairs: boolean;
 }
 
-// Connection groups used for movement between neighbouring tiles.
-const LOW = 1;
-const HIGH = 2;
-const RAMP = 4;
+/** Height of the water surface (a little below the ground, so banks show). */
+export const WATER_Z = -0.14;
+
+export interface MapData {
+  n: number;
+  ground: Uint8Array;
+  level: Uint8Array;
+  ramp: Int8Array;
+  prop: Uint8Array;
+  sub: Uint8Array;
+  variant: Uint8Array;
+  decor: Uint8Array;
+  building: Int16Array;
+  ramps: Ramp[];
+  buildings: Building[];
+}
 
 export class GameMap {
   readonly n: number;
   readonly ground: Uint8Array;
-  readonly level: Uint8Array; // 0 low ground, 1 plateau
-  readonly ramp: Uint8Array; // RampPart
-  readonly prop: Uint8Array; // Prop
-  readonly variant: Uint8Array; // art variation
-  readonly building: Int16Array; // building id or -1
-  readonly buildings: Building[] = [];
+  readonly level: Uint8Array;
+  /** Index into `ramps`, or -1. */
+  readonly ramp: Int8Array;
+  readonly prop: Uint8Array;
+  /** Prop sub-type: tree kind, rock size, bush Berry colour. */
+  readonly sub: Uint8Array;
+  readonly variant: Uint8Array;
+  readonly decor: Uint8Array;
+  readonly building: Int16Array;
   readonly ramps: Ramp[] = [];
+  readonly buildings: Building[] = [];
 
-  constructor(n: number) {
+  constructor(n: number, data?: MapData) {
     this.n = n;
     const c = n * n;
-    this.ground = new Uint8Array(c);
-    this.level = new Uint8Array(c);
-    this.ramp = new Uint8Array(c);
-    this.prop = new Uint8Array(c);
-    this.variant = new Uint8Array(c);
-    this.building = new Int16Array(c).fill(-1);
+    this.ground = data?.ground ?? new Uint8Array(c);
+    this.level = data?.level ?? new Uint8Array(c);
+    this.ramp = data?.ramp ?? new Int8Array(c).fill(-1);
+    this.prop = data?.prop ?? new Uint8Array(c);
+    this.sub = data?.sub ?? new Uint8Array(c);
+    this.variant = data?.variant ?? new Uint8Array(c);
+    this.decor = data?.decor ?? new Uint8Array(c);
+    this.building = data?.building ?? new Int16Array(c).fill(-1);
+    if (data) { this.ramps.push(...data.ramps); this.buildings.push(...data.buildings); }
+  }
+
+  static fromData(d: MapData): GameMap {
+    return new GameMap(d.n, d);
+  }
+
+  toData(): MapData {
+    return {
+      n: this.n, ground: this.ground, level: this.level, ramp: this.ramp, prop: this.prop, sub: this.sub,
+      variant: this.variant, decor: this.decor, building: this.building, ramps: this.ramps, buildings: this.buildings,
+    };
   }
 
   idx(i: number, j: number): number {
@@ -61,20 +109,45 @@ export class GameMap {
     return i >= 0 && j >= 0 && i < this.n && j < this.n;
   }
 
-  /** Can a unit stand on this tile at all? */
+  isWater(i: number, j: number): boolean {
+    const g = this.ground[this.idx(i, j)];
+    return g === Ground.Water || g === Ground.Shallow;
+  }
+
+  /** Can a unit stand on this tile at all? (Shallows and the bridge are walkable; deep water is not.) */
   walkable(i: number, j: number): boolean {
     if (!this.inside(i, j)) return false;
     const k = this.idx(i, j);
     return this.ground[k] !== Ground.Water && this.prop[k] === Prop.None && this.building[k] < 0;
   }
 
-  /** Height groups this tile connects to. */
+  /** Height groups this tile connects to: one bit per level, plus one bit per ramp. */
   conn(i: number, j: number): number {
     const k = this.idx(i, j);
-    const r = this.ramp[k];
-    if (r === RampPart.High) return HIGH | RAMP;
-    if (r === RampPart.Low) return LOW | RAMP;
-    return this.level[k] ? HIGH : LOW;
+    const ri = this.ramp[k];
+    if (ri < 0) return 1 << this.level[k];
+    const r = this.ramps[ri];
+    const bit = 1 << (8 + ri);
+    const pos = this.rampRow(r, i, j);
+    const len = this.rampLen(r);
+    let c = bit;
+    if (pos === 0) c |= 1 << r.high;
+    if (pos === len - 1) c |= 1 << r.low;
+    return c;
+  }
+
+  private rampLen(r: Ramp): number {
+    return r.dir === 'N' || r.dir === 'S' ? r.y1 - r.y0 + 1 : r.x1 - r.x0 + 1;
+  }
+
+  /** 0 at the high end of the ramp, len-1 at the low end. */
+  private rampRow(r: Ramp, i: number, j: number): number {
+    switch (r.dir) {
+      case 'S': return j - r.y0;
+      case 'N': return r.y1 - j;
+      case 'E': return i - r.x0;
+      case 'W': return r.x1 - i;
+    }
   }
 
   /** Can a unit step directly from tile a to neighbouring tile b (8 directions, no corner cutting)? */
@@ -82,7 +155,6 @@ export class GameMap {
     if (!this.walkable(bi, bj)) return false;
     if ((this.conn(ai, aj) & this.conn(bi, bj)) === 0) return false;
     if (ai !== bi && aj !== bj) {
-      // diagonal: both side tiles must be passable from a, and reach b
       if (!this.walkable(bi, aj) || !this.walkable(ai, bj)) return false;
       const ca = this.conn(ai, aj);
       const cb = this.conn(bi, bj);
@@ -91,59 +163,85 @@ export class GameMap {
     return true;
   }
 
-  rampAt(i: number, j: number): Ramp | undefined {
-    for (const r of this.ramps) if (i >= r.x0 && i <= r.x1 && j >= r.y0 && j <= r.y1) return r;
-    return undefined;
+  /** Height of ramp r at world point (x, y). */
+  private rampHeight(r: Ramp, x: number, y: number): number {
+    let t: number;
+    switch (r.dir) {
+      case 'S': t = (y - r.y0) / (r.y1 + 1 - r.y0); break;
+      case 'N': t = (r.y1 + 1 - y) / (r.y1 + 1 - r.y0); break;
+      case 'E': t = (x - r.x0) / (r.x1 + 1 - r.x0); break;
+      case 'W': t = (r.x1 + 1 - x) / (r.x1 + 1 - r.x0); break;
+    }
+    t = Math.max(0, Math.min(1, t));
+    return r.high - (r.high - r.low) * t;
   }
 
-  /** Ground height (in levels) at a world point. Ramps slope smoothly. */
+  /** Ground height (in levels) at a world point. Ramps slope smoothly; water sits a little lower. */
   heightAt(x: number, y: number): number {
     const i = Math.floor(x);
     const j = Math.floor(y);
     if (!this.inside(i, j)) return 0;
     const k = this.idx(i, j);
-    if (this.ramp[k] !== RampPart.None) {
-      const r = this.rampAt(i, j)!;
-      const t = (y - r.y0) / (r.y1 + 1 - r.y0);
-      return Math.max(0, Math.min(1, 1 - t));
-    }
+    const ri = this.ramp[k];
+    if (ri >= 0) return this.rampHeight(this.ramps[ri], x, y);
+    const g = this.ground[k];
+    if (g === Ground.Water || g === Ground.Shallow) return this.level[k] + WATER_Z;
     return this.level[k];
   }
 
   /** Heights of a tile's 4 corners: NW, NE, SE, SW. */
   cornerHeights(i: number, j: number): [number, number, number, number] {
     const k = this.idx(i, j);
-    if (this.ramp[k] !== RampPart.None) {
-      const r = this.rampAt(i, j)!;
-      const len = r.y1 + 1 - r.y0;
-      const top = 1 - (j - r.y0) / len;
-      const bot = 1 - (j + 1 - r.y0) / len;
-      return [top, top, bot, bot];
+    const ri = this.ramp[k];
+    if (ri >= 0) {
+      const r = this.ramps[ri];
+      return [this.rampHeight(r, i, j), this.rampHeight(r, i + 1, j), this.rampHeight(r, i + 1, j + 1), this.rampHeight(r, i, j + 1)];
     }
-    const h = this.level[k];
+    const h = this.heightAt(i + 0.5, j + 0.5);
     return [h, h, h, h];
   }
 
-  /** Vision level of a tile: low ground and the low half of the ramp are 0, plateau and high half are 1. */
+  /** Vision level: each level sees its own level and below, never up. */
   visionLevel(i: number, j: number): number {
     const k = this.idx(i, j);
-    const r = this.ramp[k];
-    if (r === RampPart.High) return 1;
-    if (r === RampPart.Low) return 0;
+    if (this.ramp[k] >= 0) return Math.round(this.heightAt(i + 0.5, j + 0.5) - 0.01);
     return this.level[k];
   }
 
-  /** Is this tile raised above low ground (plateau or ramp)? Renderers draw these as blocks. */
+  /** Is this tile raised above low ground (level ≥ 1 or a ramp)? */
   raised(i: number, j: number): boolean {
     if (!this.inside(i, j)) return false;
     const k = this.idx(i, j);
-    return this.level[k] === 1 || this.ramp[k] !== RampPart.None;
+    return this.level[k] > 0 || this.ramp[k] >= 0;
   }
 
-  addBuilding(kind: BuildingKind, x: number, y: number, w: number, h: number, team: number): Building {
-    const b: Building = { id: this.buildings.length, kind, x, y, w, h, team };
-    this.buildings.push(b);
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.building[this.idx(i, j)] = b.id;
-    return b;
+  /** Highest corner of a tile. */
+  topHeight(i: number, j: number): number {
+    return Math.max(...this.cornerHeights(i, j));
+  }
+
+  addBuilding(b: Omit<Building, 'id'>): Building {
+    const nb: Building = { ...b, id: this.buildings.length };
+    for (let j = b.y; j < b.y + b.h; j++)
+      for (let i = b.x; i < b.x + b.w; i++) {
+        const k = this.idx(i, j);
+        if (this.building[k] >= 0 || this.prop[k] !== Prop.None || this.isWater(i, j) || this.ramp[k] >= 0 || this.level[k] !== b.level)
+          throw new Error(`Building ${b.kind} at ${b.x},${b.y} overlaps something at ${i},${j}`);
+        this.building[k] = nb.id;
+      }
+    this.buildings.push(nb);
+    return nb;
+  }
+
+  addRamp(r: Ramp) {
+    const ri = this.ramps.length;
+    this.ramps.push(r);
+    for (let j = r.y0; j <= r.y1; j++) for (let i = r.x0; i <= r.x1; i++) {
+      const k = this.idx(i, j);
+      this.ramp[k] = ri;
+      this.level[k] = r.low;
+      this.prop[k] = Prop.None;
+      if (r.stairs) this.ground[k] = Ground.Paved;
+    }
   }
 }

@@ -1,19 +1,21 @@
-// The isometric view (diamond tiles with height), drawn with PixiJS.
-// Static art (ground, cliff blocks, props, buildings) is baked once per tile size / building look;
-// units are pooled sprites sorted by depth every frame; fog is drawn into a render texture and
-// multiplied over the scene.
+// The isometric view, drawn with PixiJS. Static art (terrain, water, cliff occluders, props,
+// buildings) comes pre-baked from the art worker; units are pooled sprites sorted by depth every
+// frame; fog is drawn into a render texture and multiplied over the scene; runtime shaders animate
+// water and colour-grade the world per art pack.
 import {
-  Application, Container, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
+  Application, BufferImageSource, Container, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
 } from 'pixi.js';
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
-import { buildingPolys, terrainPolys, type Poly } from '../geo/polys';
-import { rasterize, texFromCanvas, type TexData } from '../geo/raster';
 import { makeCanvas } from '../art/pixel';
+import { getPixelPack } from '../packs';
+import type { BakeResult } from '../render/bake';
+import { BakeClient } from '../render/client';
+import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, VISIBLE } from '../sim/fog';
-import { Prop } from '../sim/map';
 import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
+import { GradeFilter, WaterFilter } from './filters';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
 import type { View, ViewCtx } from './View';
@@ -22,24 +24,29 @@ const frameCache = new Map<string, Texture>();
 const sheetCache = new Map<HTMLImageElement, Texture>();
 const ringCache = new Map<string, { tex: Texture; ax: number; ay: number }>();
 
-function nearest(tex: Texture, smooth = false): Texture {
-  tex.source.scaleMode = smooth ? 'linear' : 'nearest';
+function nearest(tex: Texture): Texture {
+  tex.source.scaleMode = 'nearest';
   return tex;
 }
 
-function canvasFromImage(img: ImageData): HTMLCanvasElement {
-  const c = makeCanvas(img.width, img.height);
-  c.getContext('2d')!.putImageData(img, 0, 0);
-  return c;
+function bufTex(w: number, h: number, data: Uint8ClampedArray): Texture {
+  const source = new BufferImageSource({
+    resource: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width: w, height: h, scaleMode: 'nearest',
+  });
+  return new Texture({ source });
 }
 
 interface UnitSprites { body: Sprite; ring: Sprite; member: Member }
+interface Sway { s: Sprite; phase: number; amp: number }
+interface Anim { s: Sprite; frames: Texture[]; phase: number }
 
 export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
   private proj!: Projection;
   private root = new Container();
   private worldLayer = new Container();
+  private waterLayer = new Container();
+  private groundLayer = new Container();
   private objects = new Container();
   private fogRoot = new Container();
   private fogWorld = new Container();
@@ -52,166 +59,167 @@ export class IsoView implements View {
   private units = new Map<number, UnitSprites>();
   private markers: Sprite[] = [];
   private staticTextures: Texture[] = [];
+  private staticSprites: Container[] = [];
+  private sway: Sway[] = [];
+  private anims: Anim[] = [];
   private builtFor = '';
+  private cache = new Map<string, BakeResult>();
+  private client = new BakeClient();
+  private water = new WaterFilter();
+  private grade = new GradeFilter();
+  private time = 0;
   private cam = { x: 0, y: 0 }; // world px at screen centre
   zoom = CONFIG.camera.startZoom;
   private sw = 0;
   private sh = 0;
+  /** Last bake time in ms (shown for performance checks). */
+  lastBakeMs = 0;
 
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.objects);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
-    const n = ctx.world.map.n;
-    this.fogCanvas = makeCanvas(n, n);
+    this.fogCanvas = makeCanvas(CONFIG.map.size, CONFIG.map.size);
     this.fogTex = Texture.from(this.fogCanvas);
     this.fogTex.source.scaleMode = 'linear';
+    this.waterLayer.filters = [this.water];
+    this.proj = new Projection(ctx.tileSize);
   }
 
-  async activate() {
+  async activate(progress?: (fraction: number, label: string) => void) {
     this.app.stage.addChild(this.root);
-    this.rebuild();
+    await this.rebuild(progress);
   }
 
   deactivate() {
     this.app.stage.removeChild(this.root);
   }
 
-  rebuild() {
-    const key = `${this.ctx.tileSize}:${this.ctx.look}`;
+  private artKey(): string {
+    const c = this.ctx;
+    return `${c.scene}:${c.packId}:${c.tileSize}:${c.look}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
+  }
+
+  async rebuild(progress?: (fraction: number, label: string) => void) {
+    const key = this.artKey();
     if (key === this.builtFor) return;
     const center = this.builtFor ? this.getCenter() : null;
+    const map = this.ctx.world.map;
+    if (this.ctx.scene === 'map')
+      for (const b of map.buildings) {
+        if (b.kind === 'command') b.tier = this.ctx.tier;
+        b.construction = this.ctx.construction;
+      }
+    let result = this.cache.get(key);
+    if (!result) {
+      result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, look: this.ctx.look, map: map.toData() }, progress ?? (() => {}));
+      this.cache.set(key, result);
+      while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
+    }
+    this.lastBakeMs = result.ms;
     this.builtFor = key;
     this.proj = new Projection(this.ctx.tileSize);
-    this.bakeStatic();
+    this.applyBake(result);
     this.fogVersion = -1;
     if (center) this.setCenter(center.x, center.y);
   }
 
   // ---------------- static art ----------------
 
-  private bakeStatic() {
+  private clearStatic() {
+    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); }
     this.units.clear();
+    for (const m of this.markers) m.destroy();
     this.markers = [];
-    this.worldLayer.removeChildren();
-    this.objects.removeChildren().forEach((c) => c.destroy());
+    for (const s of this.staticSprites) s.destroy();
+    this.staticSprites = [];
+    this.waterLayer.removeChildren();
+    this.groundLayer.removeChildren();
+    this.objects.removeChildren();
     for (const t of this.staticTextures) t.destroy(true);
     this.staticTextures = [];
+    this.sway = [];
+    this.anims = [];
     this.fogWorld.removeChildren().forEach((c) => c.destroy());
-
-    const { world, pack } = this.ctx;
-    const map = world.map;
-    const T = this.proj.T, n = map.n;
-    const smooth = pack.smoothTerrain;
-    const mk = (c: HTMLCanvasElement) => { const t = nearest(Texture.from(c), smooth); this.staticTextures.push(t); return t; };
-
-    // 1. tile tops into one atlas (top-down squares)
-    const atlas = makeCanvas(n * T, n * T);
-    const actx = atlas.getContext('2d', { willReadFrequently: true })!;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) actx.putImageData(pack.tileTop(map, i, j, T), i * T, j * T);
-
-    const p = (x: number, y: number, z: number) => this.proj.p(x, y, z);
-    const facePx = Math.max(1, Math.round(this.proj.H));
-    const terrain = terrainPolys(map, T, facePx);
-    const tex: Record<string, TexData> = { atlas: texFromCanvas(atlas), face: texFromCanvas(pack.cliffFace(T, facePx)) };
-    const cam = this.proj.camVec();
-    const facing = (q: Poly, c: [number, number, number]) => q.n[0] * c[0] + q.n[1] * c[1] + q.n[2] * c[2] > 1e-6;
-
-    // 2. ground (low tiles)
-    const fogPolys: Poly[] = [];
-    const low = terrain.tops.filter((q) => q.owner < 0);
-    const g = rasterize(low, p, tex, smooth, 1);
-    const ground = new Sprite(mk(canvasFromImage(g.img)));
-    ground.position.set(g.ox, g.oy);
-    this.worldLayer.addChild(ground);
-    fogPolys.push(...low);
-
-    // 3. raised blocks (plateau and ramp tiles with their visible cliff faces)
-    const facesBy = new Map<number, Poly[]>();
-    for (const f of terrain.faces) {
-      if (!facing(f, cam)) continue;
-      if (!facesBy.has(f.owner)) facesBy.set(f.owner, []);
-      facesBy.get(f.owner)!.push(f);
-    }
-    const blocks: { k: number; key: number }[] = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (map.raised(i, j)) blocks.push({ k: map.idx(i, j), key: this.proj.keyBlock(i, j) });
-    blocks.sort((a, b) => a.key - b.key);
-    for (const b of blocks) {
-      const polys = [...(facesBy.get(b.k) ?? []), terrain.tops[b.k]];
-      const r = rasterize(polys, p, tex, smooth, 1);
-      const s = new Sprite(mk(canvasFromImage(r.img)));
-      s.position.set(r.ox, r.oy);
-      s.zIndex = b.key;
-      this.objects.addChild(s);
-      fogPolys.push(...polys);
-    }
-    this.worldLayer.addChild(this.objects);
-
-    // 4. props
-    const propTex = new Map<string, { tex: Texture; ax: number; ay: number }>();
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const k = map.idx(i, j);
-        const pr = map.prop[k];
-        if (pr === Prop.None) continue;
-        const kind = pr === Prop.Tree ? 'tree' : pr === Prop.Rock ? 'rock' : 'bush';
-        const v = map.variant[k] % 4;
-        const key = `${kind}:${v}`;
-        if (!propTex.has(key)) {
-          const art = pack.prop(kind, v, T);
-          propTex.set(key, { tex: mk(art.canvas), ax: art.anchorX, ay: art.anchorY });
-        }
-        const pt = propTex.get(key)!;
-        const z = map.heightAt(i + 0.5, j + 0.5);
-        const [sx, sy] = p(i + 0.5, j + 0.6, z);
-        const s = new Sprite(pt.tex);
-        s.position.set(Math.round(sx - pt.ax), Math.round(sy - pt.ay));
-        s.zIndex = this.proj.keyAt(i + 0.5, j + 0.6, z);
-        this.objects.addChild(s);
-      }
-
-    // 5. buildings
-    for (const b of map.buildings) {
-      const art = pack.building(b.kind, this.ctx.look, b.w, b.h, T);
-      const btex: Record<string, TexData> = { front: texFromCanvas(art.front), side: texFromCanvas(art.side), roof: texFromCanvas(art.roofTex) };
-      const polys = buildingPolys(b, art, T)
-        .filter((q) => facing(q, cam))
-        .map((q) => ({ q, d: q.pts.reduce((s, v) => s + v[0] * cam[0] + v[1] * cam[1] + v[2] * cam[2], 0) / q.pts.length }))
-        .sort((a, c) => a.d - c.d)
-        .map((e) => e.q);
-      const r = rasterize(polys, p, btex, smooth, 1);
-      const s = new Sprite(mk(canvasFromImage(r.img)));
-      s.position.set(r.ox, r.oy);
-      s.zIndex = this.proj.keyBuilding(b);
-      this.objects.addChild(s);
-    }
-
-    // 6. fog mesh: same surfaces as the terrain, in painter order, coloured by the fog texture
-    this.buildFogMesh(fogPolys);
   }
 
-  private buildFogMesh(polys: Poly[]) {
-    const n = this.ctx.world.map.n;
+  private applyBake(r: BakeResult) {
+    this.clearStatic();
+    const own = (t: Texture) => { this.staticTextures.push(t); return t; };
+    const add = (parent: Container, s: Sprite) => { parent.addChild(s); this.staticSprites.push(s); return s; };
+
+    for (const c of r.chunks) {
+      const g = add(this.groundLayer, new Sprite(own(bufTex(c.w, c.h, c.data))));
+      g.position.set(c.x, c.y);
+      if (c.water) {
+        const wsp = add(this.waterLayer, new Sprite(own(bufTex(c.w, c.h, c.water))));
+        wsp.position.set(c.x, c.y);
+      }
+    }
+    // atlas frames
+    const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data)));
+    const occPages = pageTex(r.occPages);
+    for (const o of r.occluders) {
+      const t = own(new Texture({ source: occPages[o.frame.page].source, frame: new Rectangle(o.frame.x, o.frame.y, o.frame.w, o.frame.h) }));
+      const s = add(this.objects, new Sprite(t));
+      s.position.set(o.x, o.y);
+      s.zIndex = o.key;
+    }
+    const propPages = pageTex(r.propPages);
+    const frameTex = r.propFrames.map((f) => own(new Texture({ source: propPages[f.page].source, frame: new Rectangle(f.x, f.y, f.w, f.h) })));
+    const pack = getPixelPack(this.ctx.packId);
+    for (const inst of r.instances) {
+      const f = r.propFrames[inst.frame];
+      const s = add(this.objects, new Sprite(frameTex[inst.frame]));
+      // pivot at the ground point so wind sway bends the top, not the base
+      s.anchor.set(inst.ax / f.w, inst.ay / f.h);
+      s.position.set(inst.x + inst.ax, inst.y + inst.ay);
+      s.zIndex = inst.key;
+      const phase = (inst.tile * 0.618) % (Math.PI * 2);
+      if (inst.kind === 'tree' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.035 * pack.wind });
+      if (inst.kind === 'grass' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.08 * pack.wind });
+      if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
+    }
+    for (const b of r.buildings) {
+      const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data))));
+      s.position.set(b.x, b.y);
+      s.zIndex = b.key;
+    }
+    this.ctx.minimap = r.minimap;
+    this.grade.set(pack.grade);
+    this.worldLayer.filters = GradeFilter.neutral(pack.grade) ? null : [this.grade];
+    this.buildFogMesh();
+  }
+
+  /** Fog drawn over the same surfaces as the terrain, in painter order, coloured by the fog texture. */
+  private buildFogMesh() {
+    const map = this.ctx.world.map;
+    const n = map.n;
+    const T = this.ctx.tileSize;
+    const polys = terrainPolys(map, makeProj(T, T * CONFIG.cliffHeightTiles));
+    const keyOf = (q: (typeof polys)[number]) => {
+      const i = q.owner % n, j = Math.floor(q.owner / n);
+      const base = map.raised(i, j) ? i + j + map.topHeight(i, j) : -1000 + (q.face ? 1 : 0);
+      return base + (q.face ? -0.001 : 0);
+    };
+    polys.sort((a, b) => keyOf(a) - keyOf(b));
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (const q of polys) {
       const base = pos.length / 2;
-      // sample the fog of the owning tile for faces (nudge toward its centre)
-      let ci = 0, cj = 0;
-      if (q.owner >= 0) { ci = (q.owner % n) + 0.5; cj = Math.floor(q.owner / n) + 0.5; }
+      const ci = (q.owner % n) + 0.5, cj = Math.floor(q.owner / n) + 0.5;
       for (const v of q.pts) {
         const [sx, sy] = this.proj.p(v[0], v[1], v[2]);
         pos.push(sx, sy);
         let ux = v[0], uy = v[1];
-        if (q.tex === 'face') { ux += (ci - ux) * 0.3; uy += (cj - uy) * 0.3; }
+        if (q.face) { ux += (ci - ux) * 0.3; uy += (cj - uy) * 0.3; }
         uv.push(ux / n, uy / n);
       }
       for (let k = 1; k + 1 < q.pts.length; k++) idx.push(base, base + k, base + k + 1);
     }
     const geometry = new MeshGeometry({ positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(idx) });
-    const mesh = new Mesh({ geometry, texture: this.fogTex });
-    this.fogWorld.addChild(mesh);
+    this.fogWorld.addChild(new Mesh({ geometry, texture: this.fogTex }));
   }
 
   // ---------------- per frame ----------------
@@ -233,15 +241,20 @@ export class IsoView implements View {
   render(dt: number) {
     this.resizeIfNeeded();
     this.clampCamera();
+    this.time += dt;
     const z = this.zoom;
     const ox = Math.round(this.sw / 2 - this.cam.x * z), oy = Math.round(this.sh / 2 - this.cam.y * z);
     this.worldLayer.position.set(ox, oy);
     this.worldLayer.scale.set(z);
     this.fogWorld.position.set(ox, oy);
     this.fogWorld.scale.set(z);
+    const pack = getPixelPack(this.ctx.packId);
+    this.water.update(this.time, pack.waterAnim, z, ox, oy);
+    for (const w of this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
+    for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
 
     this.syncUnits();
-    this.syncMarkers(dt);
+    this.syncMarkers();
     this.syncFog();
   }
 
@@ -304,7 +317,7 @@ export class IsoView implements View {
       for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); this.units.delete(id); }
   }
 
-  private syncMarkers(_dt: number) {
+  private syncMarkers() {
     const ms = this.ctx.markers;
     while (this.markers.length < ms.length) {
       const s = new Sprite();
@@ -400,12 +413,12 @@ export class IsoView implements View {
   screenToGround(sx: number, sy: number) {
     const map = this.ctx.world.map;
     const [wx, wy] = this.toWorldPx(sx, sy);
-    for (const z of [1, 0]) {
+    for (const z of [2, 1, 0, -0.14]) {
       const [x, y] = this.proj.unproject(wx, wy, z);
       if (map.inside(Math.floor(x), Math.floor(y)) && Math.abs(map.heightAt(x, y) - z) < 0.01) return { x, y };
     }
     let z = 0.5;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 10; k++) {
       const [x, y] = this.proj.unproject(wx, wy, z);
       const nz = map.heightAt(x, y);
       if (Math.abs(nz - z) < 0.01) return { x, y };

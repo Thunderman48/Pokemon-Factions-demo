@@ -3,7 +3,7 @@
 
 export const CONFIG = {
   map: {
-    size: 40, // tiles per side
+    size: 64, // tiles per side
   },
 
   /** Tile size in screen px at zoom 1. The page has buttons for each. */
@@ -89,4 +89,3 @@ export const CONFIG = {
   pmdFrameSeconds: 1 / 60,
 };
 
-export type BuildingLook = 'town' | 'pmd';

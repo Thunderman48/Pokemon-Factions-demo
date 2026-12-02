@@ -1,11 +1,10 @@
 // Entry point: loads sprites, builds the scene, and runs the game loop with the isometric view.
 import { Application, TextureSource } from 'pixi.js';
 import './style.css';
-import { pixelPack } from './art/pixelPack';
 import { CONFIG } from './config';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
-import { buildScene } from './sim/scene';
+import { buildGallery, buildScene, type SceneDef } from './sim/scene';
 import { World } from './sim/world';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
@@ -32,10 +31,25 @@ async function main() {
   step('Loading sprites');
   const sprites = await loadSprites('sprites/', (done, total) => step(`Loading sprites (${done}/${total})`));
   step('Building the scene');
-  const scene = buildScene();
-  const world = new World(scene);
-  const fog = new Fog(world);
-  const ctx: ViewCtx = { world, fog, sprites, pack: pixelPack, tileSize: CONFIG.defaultTileSize, look: 'town', markers: [] };
+  // the 64×64 map and the building gallery each keep their own world state
+  const scenes = new Map<'map' | 'gallery', { def: SceneDef; world: World; fog: Fog; center?: { x: number; y: number } }>();
+  const sceneState = (name: 'map' | 'gallery') => {
+    let st = scenes.get(name);
+    if (!st) {
+      const def = name === 'map' ? buildScene() : buildGallery();
+      const world = new World(def);
+      const fog = new Fog(world);
+      if (name === 'gallery') fog.enabled = false;
+      st = { def, world, fog };
+      scenes.set(name, st);
+    }
+    return st;
+  };
+  const first = sceneState('map');
+  const ctx: ViewCtx = {
+    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'gen3', look: 'medieval', tier: 1, construction: false,
+    tileSize: CONFIG.defaultTileSize, markers: [], minimap: null,
+  };
 
   step('Starting graphics');
   const app = new Application();
@@ -54,17 +68,53 @@ async function main() {
 
   const view = new IsoView(app, ctx);
   const controls = new Controls(host, ctx, () => view);
+
+  // art rebuilds run one at a time; clicks during a bake queue one more rebuild
+  let running = false, again = false;
+  const applyArt = async () => {
+    hud.refresh();
+    if (running) { again = true; return; }
+    running = true;
+    do {
+      again = false;
+      try {
+        await view.rebuild((f, label) => hud.setStatus(TEXT.painting(label, Math.round(f * 100))));
+      } catch (e) {
+        hud.setStatus(e instanceof Error ? e.message : String(e));
+        running = false;
+        return;
+      }
+    } while (again);
+    running = false;
+    hud.setStatus(null);
+    hud.refresh();
+  };
+  const switchScene = (name: 'map' | 'gallery') => {
+    if (ctx.scene === name) return;
+    scenes.get(ctx.scene)!.center = view.getCenter();
+    const st = sceneState(name);
+    ctx.scene = name;
+    ctx.world = st.world;
+    ctx.fog = st.fog;
+    ctx.markers.length = 0;
+    const c = st.center ?? st.def.start;
+    void applyArt().then(() => view.setCenter(c.x, c.y));
+  };
   const hud = new Hud(hudRoot, ctx, {
-    setTileSize: (t) => { ctx.tileSize = t; hud.setStatus(TEXT.loading); requestAnimationFrame(() => setTimeout(() => { view.rebuild(); hud.setStatus(null); hud.refresh(); }, 0)); },
-    setLook: (l) => { ctx.look = l; view.rebuild(); hud.refresh(); },
-    toggleFog: () => { fog.enabled = !fog.enabled; hud.refresh(); },
-    spawn: () => { world.spawnMany(CONFIG.spawn.count); fog.recalc(); },
+    setPack: (p) => { ctx.packId = p; void applyArt(); },
+    setTileSize: (t) => { ctx.tileSize = t; void applyArt(); },
+    setLook: (l) => { ctx.look = l; void applyArt(); },
+    setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
+    setConstruction: (c) => { ctx.construction = c; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
+    setScene: switchScene,
+    toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
+    spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
   }, controls, () => view);
 
-  step('Drawing the map');
-  await view.activate();
+  step('Painting the map');
+  await view.activate((f, label) => step(`${label} ${Math.round(f * 100)}%`));
   view.setZoom(CONFIG.camera.startZoom);
-  view.setCenter(scene.start.x, scene.start.y);
+  view.setCenter(first.def.start.x, first.def.start.y);
   hud.refresh();
   win.__gameReady = true;
   loading.remove();
@@ -73,8 +123,8 @@ async function main() {
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    world.update(dt);
-    fog.update(dt);
+    ctx.world.update(dt);
+    ctx.fog.update(dt);
     for (const m of ctx.markers) m.age += dt;
     while (ctx.markers.length && ctx.markers[0].age > 0.6) ctx.markers.shift();
     controls.update(dt);
@@ -86,7 +136,7 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as { pokewar: unknown }).pokewar = { world, fog, ctx, view };
+  (window as unknown as { pokewar: unknown }).pokewar = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
 }
 
 main().catch((e) => {
