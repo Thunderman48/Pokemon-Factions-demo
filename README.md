@@ -32,13 +32,15 @@ Tap or click the minimap to jump the camera.
 ```sh
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # static files in dist/
+npm run build      # static files in docs/ (what GitHub Pages serves)
 npm run sprites    # re-download the PMD sprites and regenerate CREDITS.md
 ```
 
 ## Hosting (GitHub Pages)
 
-`.github/workflows/pages.yml` builds and deploys the page whenever `main` changes. One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**, then merge this branch into `main`. The page will be at `https://thunderman48.github.io/pokewar-art-test/`.
+GitHub Pages serves the built page from the `docs/` folder on `main` ("Deploy from a branch"). One-time setup: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs`**. The page is at `https://thunderman48.github.io/pokewar-art-test/`.
+
+After changing code, run `npm run build` and commit the updated `docs/` folder along with the source.
 
 ## Where things are
 

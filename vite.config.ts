@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 
-// GitHub Pages serves this repo at /pokewar-art-test/
+// GitHub Pages serves this repo at /pokewar-art-test/ from the docs/ folder on main
+// ("Deploy from a branch"), so the build goes to docs/ and uses relative paths.
 export default defineConfig({
   base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: { target: 'es2022', outDir: 'docs', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });
