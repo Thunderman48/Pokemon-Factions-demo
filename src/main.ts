@@ -13,7 +13,7 @@ import { TEXT } from './ui/strings';
 import { PixiView } from './views/pixiView';
 import type { View, ViewCtx } from './views/View';
 
-const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __showLoadError?: (m: string) => void };
+const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __gameReady?: boolean; __showLoadError?: (m: string) => void };
 win.__gameStarted = true;
 
 /** Show the current loading step (and remember it for the error/timeout message in index.html). */
@@ -101,6 +101,7 @@ async function main() {
 
   step('Drawing the map');
   await setStyle(1);
+  win.__gameReady = true;
   loading.remove();
 
   let last = performance.now();
@@ -126,7 +127,7 @@ async function main() {
 }
 
 main().catch((e) => {
-  const msg = `Error: ${e instanceof Error ? e.message : e}`;
+  const msg = `Error: ${e instanceof Error ? `${e.message}\n${(e.stack ?? '').split('\n').slice(0, 6).join('\n')}` : e}`;
   if (win.__showLoadError) win.__showLoadError(msg);
   else {
     const l = document.getElementById('loading');

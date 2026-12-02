@@ -4,6 +4,57 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>PokeWar view test</title>
+    <script>
+      // Loading diagnostics (plain old JavaScript so it runs on any browser).
+      // If the game fails to start, the loading box says why instead of showing "Loading…" forever.
+      (function () {
+        window.__loadStep = 'starting the game script';
+        var firstError = null;
+        // tiny inline module: tells us whether this browser runs JavaScript modules at all
+        var probe = document.createElement('script');
+        probe.type = 'module';
+        probe.textContent = 'window.__modulesOk = true;';
+        document.head.appendChild(probe);
+        function show(msg) {
+          var el = document.getElementById('loading');
+          if (!el) return;
+          el.style.whiteSpace = 'pre-wrap';
+          el.style.maxWidth = '92vw';
+          el.style.maxHeight = '85vh';
+          el.style.overflow = 'auto';
+          el.style.fontSize = '13px';
+          el.style.userSelect = el.style.webkitUserSelect = 'text';
+          el.textContent = msg + '\n\nStep: ' + window.__loadStep +
+            '\nModules: ' + (window.__modulesOk ? 'yes' : 'no') +
+            '\nBrowser: ' + navigator.userAgent;
+        }
+        function fail(msg) {
+          if (firstError) return; // keep the first, most useful error
+          firstError = msg;
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { show(firstError); });
+          else show(firstError);
+        }
+        window.__showLoadError = fail;
+        // capture = true also catches files that fail to download (scripts, styles)
+        window.addEventListener('error', function (e) {
+          if (window.__gameReady) return;
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) { fail('Could not load file: ' + (t.src || t.href)); return; }
+          var where = e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno + ')' : '';
+          var stack = e.error && e.error.stack ? '\n' + String(e.error.stack).split('\n').slice(0, 6).join('\n') : '';
+          fail('Error: ' + (e.message || 'unknown error') + where + stack);
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          if (window.__gameReady) return;
+          var r = e.reason;
+          fail('Error: ' + (r && r.message ? r.message : String(r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 6).join('\n') : ''));
+        });
+        setTimeout(function () {
+          if (window.__gameReady || firstError || !document.getElementById('loading')) return;
+          show(window.__gameStarted ? 'Still loading after 12 seconds.' : 'The game script did not start (no error was reported).');
+        }, 12000);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- loaded without blocking the page; a slow font server can't hold up loading -->
@@ -13,37 +64,6 @@
     <div id="game"></div>
     <div id="hud"></div>
     <div id="loading" class="box">Loading…</div>
-    <script>
-      // Loading diagnostics (plain old JavaScript so it runs on any browser).
-      // If the game fails to start, this box says why instead of showing "Loading…" forever.
-      (function () {
-        window.__loadStep = 'starting the game script';
-        function show(msg) {
-          var el = document.getElementById('loading');
-          if (!el) return;
-          el.style.whiteSpace = 'pre-wrap';
-          el.style.maxWidth = '90vw';
-          el.style.fontSize = '14px';
-          el.textContent = msg + '\n\nStep: ' + window.__loadStep + '\nBrowser: ' + navigator.userAgent;
-        }
-        window.__showLoadError = show;
-        window.addEventListener('error', function (e) {
-          if (!document.getElementById('loading')) return;
-          var where = e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '';
-          show('Error: ' + (e.message || 'unknown error') + where);
-        });
-        window.addEventListener('unhandledrejection', function (e) {
-          if (!document.getElementById('loading')) return;
-          var r = e.reason;
-          show('Error: ' + (r && r.message ? r.message : String(r)));
-        });
-        setTimeout(function () {
-          if (!document.getElementById('loading')) return;
-          if (!window.__gameStarted) show('The game script did not start. This browser may be too old to run it.');
-          else show('Still loading after 12 seconds.');
-        }, 12000);
-      })();
-    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
