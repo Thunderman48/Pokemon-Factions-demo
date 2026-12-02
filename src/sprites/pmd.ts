@@ -28,24 +28,40 @@ export interface SpeciesSprites {
 interface ManifestAnim { file: string; fw: number; fh: number; hit?: number; durations: number[] }
 interface ManifestEntry { name: string; id: string; shadow: number; anims: Record<string, ManifestAnim> }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+const LOAD_TIMEOUT_MS = 15000;
+
+/** Rejects if the promise doesn't settle in time, so a stalled download shows an error instead of hanging. */
+function withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
   return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`Timed out loading ${what}`)), LOAD_TIMEOUT_MS);
+    p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+  });
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return withTimeout(new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
     img.onerror = () => rej(new Error(`Could not load ${src}`));
     img.src = src;
-  });
+  }), src);
 }
 
-export async function loadSprites(base = 'sprites/'): Promise<Record<string, SpeciesSprites>> {
-  const manifest: Record<string, ManifestEntry> = await (await fetch(`${base}manifest.json`)).json();
+export async function loadSprites(base = 'sprites/', onProgress?: (done: number, total: number) => void): Promise<Record<string, SpeciesSprites>> {
+  const res = await withTimeout(fetch(`${base}manifest.json`), `${base}manifest.json`);
+  if (!res.ok) throw new Error(`Could not load ${base}manifest.json (${res.status})`);
+  const manifest: Record<string, ManifestEntry> = await res.json();
   const out: Record<string, SpeciesSprites> = {};
+  const total = Object.keys(manifest).length * 3;
+  let done = 0;
+  onProgress?.(0, total);
   await Promise.all(
     Object.entries(manifest).map(async ([key, e]) => {
       const anims = {} as Record<AnimName, AnimInfo>;
       for (const name of ['idle', 'walk', 'attack'] as AnimName[]) {
         const a = e.anims[name];
         const img = await loadImage(`${base}${key}/${a.file}`);
+        onProgress?.(++done, total);
         const durations = a.durations.map((d) => d * CONFIG.pmdFrameSeconds);
         anims[name] = { img, fw: a.fw, fh: a.fh, durations, total: durations.reduce((s, d) => s + d, 0), frames: durations.length, footY: 0 };
       }

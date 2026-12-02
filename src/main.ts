@@ -13,18 +13,31 @@ import { TEXT } from './ui/strings';
 import { PixiView } from './views/pixiView';
 import type { View, ViewCtx } from './views/View';
 
+const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __showLoadError?: (m: string) => void };
+win.__gameStarted = true;
+
+/** Show the current loading step (and remember it for the error/timeout message in index.html). */
+function step(text: string) {
+  win.__loadStep = text;
+  const el = document.getElementById('loading');
+  if (el) el.textContent = `${text}…`;
+}
+
 async function main() {
   const host = document.getElementById('game')!;
   const hudRoot = document.getElementById('hud')!;
   const loading = document.getElementById('loading')!;
 
   TextureSource.defaultOptions.scaleMode = 'nearest';
-  const sprites = await loadSprites();
+  step('Loading sprites');
+  const sprites = await loadSprites('sprites/', (done, total) => step(`Loading sprites (${done}/${total})`));
+  step('Building the scene');
   const scene = buildScene();
   const world = new World(scene);
   const fog = new Fog(world);
   const ctx: ViewCtx = { world, fog, sprites, pack: pixelPack, tileSize: CONFIG.defaultTileSize, look: 'town', markers: [] };
 
+  step('Starting graphics');
   const app = new Application();
   await app.init({
     resizeTo: window,
@@ -86,6 +99,7 @@ async function main() {
     switching = false;
   }
 
+  step('Drawing the map');
   await setStyle(1);
   loading.remove();
 
@@ -112,7 +126,11 @@ async function main() {
 }
 
 main().catch((e) => {
-  const l = document.getElementById('loading');
-  if (l) l.textContent = `Error: ${e instanceof Error ? e.message : e}`;
+  const msg = `Error: ${e instanceof Error ? e.message : e}`;
+  if (win.__showLoadError) win.__showLoadError(msg);
+  else {
+    const l = document.getElementById('loading');
+    if (l) l.textContent = msg;
+  }
   console.error(e);
 });

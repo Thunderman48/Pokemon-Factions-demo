@@ -4,5 +4,5 @@ import { defineConfig } from 'vite';
 // ("Deploy from a branch"), so the build goes to docs/ and uses relative paths.
 export default defineConfig({
   base: './',
-  build: { target: 'es2022', outDir: 'docs', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
+  build: { target: ['es2020', 'safari14', 'chrome87'], outDir: 'docs', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });
