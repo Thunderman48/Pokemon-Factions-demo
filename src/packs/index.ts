@@ -1,10 +1,11 @@
 // Art pack registry.
 import gen3 from './gen3';
 import lush from './lush';
+import painted from './painted';
 import painterly from './painterly';
 import type { PackId, PixelPack } from './types';
 
-const PACKS: Partial<Record<PackId, PixelPack>> = { gen3, lush, painterly };
+const PACKS: Partial<Record<PackId, PixelPack>> = { gen3, lush, painterly, painted };
 
 export const PACK_IDS: PackId[] = ['gen3', 'lush', 'painterly', 'painted'];
 

@@ -78,6 +78,19 @@ export interface GradeParams {
   haze: number; // 0..1 (soft light lift)
 }
 
+/** Terrain drawn as smooth vector shapes (the non-pixel pack). Colours are 0xRRGGBB. */
+export interface VectorStyle {
+  /** Props and buildings are rendered at this multiple of the tile size, then shown smoothly scaled down. */
+  scale: number;
+  grass: number[]; grassHigh: number[]; grassTop: number[];
+  tall: number; dirt: number; sand: number; paved: number; pavedLine: number;
+  stairs: number; stairLine: number; bridge: number; bridgeLine: number;
+  water: number; shallow: number; foam: number;
+  cliffLit: number; cliffDark: number; cliffBand: number; bank: number;
+  flowers: number[];
+  shadow: number; shadowAlpha: number;
+}
+
 export interface PixelPack {
   id: PackId;
   name: string;
@@ -102,6 +115,10 @@ export interface PixelPack {
   waterAnim: number;
   wind: number;
   minimap(map: GameMap, i: number, j: number): RGB;
+  /** Present for the non-pixel pack: terrain is drawn as vector shapes instead of baked pixels. */
+  vector?: VectorStyle;
+  /** Sprite outline thickness in render pixels (default 1). */
+  outlineWidth?: number;
 }
 
 /** Building model request (models are shared by all packs). */

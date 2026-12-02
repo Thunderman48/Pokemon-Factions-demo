@@ -24,11 +24,14 @@ export interface Inst {
   /** Atlas frame index (or first frame of an animation). */
   frame: number;
   frames?: number[];
-  x: number; // global px, top-left
-  y: number;
-  /** Anchor within the frame (sway pivot). */
+  /** Ground point in global px (at zoom 1). */
+  px: number;
+  py: number;
+  /** Anchor within the frame, in frame px (sway pivot). */
   ax: number;
   ay: number;
+  /** Display scale (sprites of the smooth pack are rendered larger). */
+  scale: number;
   key: number;
   tile: number;
 }
@@ -41,8 +44,12 @@ export interface BakeResult {
   instances: Inst[];
   occPages: Img[];
   occluders: { frame: AtlasFrame; x: number; y: number; key: number; tile: number }[];
-  buildings: { id: number; x: number; y: number; w: number; h: number; data: Uint8ClampedArray; key: number }[];
+  buildings: { id: number; x: number; y: number; w: number; h: number; data: Uint8ClampedArray; key: number; scale: number }[];
   minimap: Uint8ClampedArray;
+  /** True when the pack draws terrain as vector shapes (no chunks/occluders were baked). */
+  vector: boolean;
+  /** Shadow casters (used to draw soft vector shadows). */
+  casters: Caster[];
   ms: number;
 }
 
@@ -58,7 +65,8 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const H = T * CONFIG.cliffHeightTiles;
   const proj = makeProj(T, H);
   const n = map.n;
-  const traceOpt = { T, H };
+  const S = pack.vector?.scale ?? 1;
+  const traceOpt = { T, H, scale: S };
 
   // ---------------- props ----------------
   progress(0.02, 'Drawing trees and rocks');
@@ -77,7 +85,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const addInst = (kind: InstKind, frame: number, wx: number, wy: number, wz: number, key: number, tile: number, frames?: number[]) => {
     const img = spriteImgs[frame];
     const [sx, sy] = proj.p(wx, wy, wz);
-    instances.push({ kind, frame, frames, x: Math.round(sx - img.ax), y: Math.round(sy - img.ay), ax: img.ax, ay: img.ay, key, tile });
+    instances.push({ kind, frame, frames, px: Math.round(sx * S) / S, py: Math.round(sy * S) / S, ax: img.ax, ay: img.ay, scale: 1 / S, key, tile });
   };
 
   for (let j = 0; j < n; j++)
@@ -129,8 +137,8 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
       // tall grass: back and front halves so Pokémon standing in it are half hidden
       if (map.ground[k] === Ground.TallGrass && pr === Prop.None && map.building[k] < 0) {
         const gv = map.variant[k] % 3;
-        const fb = sprite(`grass:b:${gv}`, () => from2d(pack.tallGrass(T, gv, false)));
-        const ff = sprite(`grass:f:${gv}`, () => from2d(pack.tallGrass(T, gv, true)));
+        const fb = sprite(`grass:b:${gv}`, () => from2d(pack.tallGrass(T * S, gv, false)));
+        const ff = sprite(`grass:f:${gv}`, () => from2d(pack.tallGrass(T * S, gv, true)));
         addInst('grass', fb, cx, cy, z, key - 0.45, k);
         addInst('grass', ff, cx, cy, z, key + 0.45, k);
       }
@@ -152,13 +160,34 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     const prims = buildingModel(spec);
     const spr = traceSprite(prims, pack, traceOpt);
     const [sx, sy] = proj.p(b.x, b.y, b.level);
-    buildings.push({ id: b.id, x: Math.round(sx - spr.ax), y: Math.round(sy - spr.ay), w: spr.w, h: spr.h, data: spr.data, key: b.x + b.y + (b.w + b.h) / 2 + b.level });
+    buildings.push({ id: b.id, x: Math.round(sx * S - spr.ax) / S, y: Math.round(sy * S - spr.ay) / S, w: spr.w, h: spr.h, data: spr.data, key: b.x + b.y + (b.w + b.h) / 2 + b.level, scale: 1 / S });
     casters.push({ kind: 'rect', x0: b.x + 0.1, y0: b.y + 0.1, x1: b.x + b.w - 0.1, y1: b.y + b.h - 0.1, base: b.level, height: buildingHeight(spec) });
     if (b.kind === 'campfire' && !b.construction) {
-      const frames = [0, 1, 2, 3].map((f) => sprite(`flame:${f}`, () => from2d(pack.flame(T, f))));
+      const frames = [0, 1, 2, 3].map((f) => sprite(`flame:${f}`, () => from2d(pack.flame(T * S, f))));
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
       addInst('flame', frames[0], cx, cy, b.level + 0.12, cx + cy + b.level + 0.2, map.idx(b.x, b.y), frames);
     }
+  }
+
+  if (pack.vector) {
+    // terrain, water and shadows are drawn as vector shapes in the view; add decor as small sprites
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = map.idx(i, j);
+        const d = map.decor[k];
+        if (d === Decor.None) continue;
+        const spr = pack.decor(d, T * S, map.variant[k] % 3);
+        if (!spr) continue;
+        const f = sprite(`decor:${d}:${map.variant[k] % 3}`, () => from2d(spr));
+        const z = map.heightAt(i + 0.5, j + 0.5);
+        addInst('prop', f, i + 0.5, j + 0.5, z, i + j + 1 + z - 0.4, k);
+      }
+    progress(0.9, 'Packing');
+    const propAtlas = packAtlas(spriteImgs);
+    return {
+      T, chunks: [], propPages: propAtlas.pages, propFrames: propAtlas.frames, instances, occPages: [], occluders: [],
+      buildings, minimap: minimapOf(map, pack), vector: true, casters, ms: performance.now() - t0,
+    };
   }
 
   // ---------------- shadows ----------------
@@ -225,13 +254,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     return false;
   });
   const occAtlas = packAtlas(occList);
-  const minimap = new Uint8ClampedArray(n * n * 4);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const c = pack.minimap(map, i, j);
-      const o = (j * n + i) * 4;
-      minimap[o] = c[0]; minimap[o + 1] = c[1]; minimap[o + 2] = c[2]; minimap[o + 3] = 255;
-    }
+  const minimap = minimapOf(map, pack);
   return {
     T,
     chunks,
@@ -242,8 +265,22 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     occluders: occList.map((p, i) => ({ frame: occAtlas.frames[i], x: p.x, y: p.y, key: p.key, tile: p.tile })),
     buildings,
     minimap,
+    vector: false,
+    casters,
     ms: performance.now() - t0,
   };
+}
+
+function minimapOf(map: GameMap, pack: PixelPack): Uint8ClampedArray {
+  const n = map.n;
+  const minimap = new Uint8ClampedArray(n * n * 4);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const c = pack.minimap(map, i, j);
+      const o = (j * n + i) * 4;
+      minimap[o] = c[0]; minimap[o + 1] = c[1]; minimap[o + 2] = c[2]; minimap[o + 3] = 255;
+    }
+  return minimap;
 }
 
 /** All transferable buffers in a result (so the worker hands them over without copying). */

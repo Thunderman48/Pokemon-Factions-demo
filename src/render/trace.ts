@@ -292,7 +292,7 @@ function outline(data: Uint8ClampedArray, depth: Float32Array, primAt: Int16Arra
     }
   }
   const oc = pack.outline;
-  if (oc) {
+  for (let pass = 0; oc && pass < (pack.outlineWidth ?? 1); pass++) {
     const alpha = new Uint8Array(w * h);
     for (let k = 0; k < w * h; k++) alpha[k] = data[k * 4 + 3] > 0 ? 1 : 0;
     for (let y = 0; y < h; y++)

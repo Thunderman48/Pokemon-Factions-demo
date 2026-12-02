@@ -16,6 +16,7 @@ import { EXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
+import { buildVectorTerrain } from './vectorTerrain';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
 import type { View, ViewCtx } from './View';
@@ -29,9 +30,9 @@ function nearest(tex: Texture): Texture {
   return tex;
 }
 
-function bufTex(w: number, h: number, data: Uint8ClampedArray): Texture {
+function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): Texture {
   const source = new BufferImageSource({
-    resource: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width: w, height: h, scaleMode: 'nearest',
+    resource: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width: w, height: h, scaleMode: smooth ? 'linear' : 'nearest',
   });
   return new Texture({ source });
 }
@@ -159,7 +160,8 @@ export class IsoView implements View {
       }
     }
     // atlas frames
-    const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data)));
+    const smooth = r.vector;
+    const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data, smooth)));
     const occPages = pageTex(r.occPages);
     for (const o of r.occluders) {
       const t = own(new Texture({ source: occPages[o.frame.page].source, frame: new Rectangle(o.frame.x, o.frame.y, o.frame.w, o.frame.h) }));
@@ -175,7 +177,8 @@ export class IsoView implements View {
       const s = add(this.objects, new Sprite(frameTex[inst.frame]));
       // pivot at the ground point so wind sway bends the top, not the base
       s.anchor.set(inst.ax / f.w, inst.ay / f.h);
-      s.position.set(inst.x + inst.ax, inst.y + inst.ay);
+      s.position.set(inst.px, inst.py);
+      s.scale.set(inst.scale);
       s.zIndex = inst.key;
       const phase = (inst.tile * 0.618) % (Math.PI * 2);
       if (inst.kind === 'tree' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.035 * pack.wind });
@@ -183,9 +186,23 @@ export class IsoView implements View {
       if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
     }
     for (const b of r.buildings) {
-      const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data))));
+      const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data, smooth))));
       s.position.set(b.x, b.y);
+      s.scale.set(b.scale);
       s.zIndex = b.key;
+    }
+    if (r.vector && pack.vector) {
+      // non-pixel pack: terrain, water and shadows are vector shapes
+      const T = this.ctx.tileSize;
+      const vt = buildVectorTerrain(this.ctx.world.map, pack.vector, makeProj(T, T * CONFIG.cliffHeightTiles), r.casters);
+      this.groundLayer.addChild(vt.ground, vt.shadows);
+      this.waterLayer.addChild(vt.water);
+      this.staticSprites.push(vt.ground, vt.shadows, vt.water);
+      for (const b of vt.blocks) {
+        b.g.zIndex = b.key;
+        this.objects.addChild(b.g);
+        this.staticSprites.push(b.g);
+      }
     }
     this.ctx.minimap = r.minimap;
     this.grade.set(pack.grade);

@@ -15,6 +15,17 @@ export interface Style {
   dither: number;
   /** Pattern contrast multiplier. */
   pattern: number;
+  /** Blend smoothly between ramp colours instead of picking bands (non-pixel pack). */
+  smooth?: boolean;
+}
+
+/** Continuous colour along a ramp. */
+export function lerpRamp(r: RGB[], v: number): RGB {
+  const f = Math.max(0, Math.min(1, v)) * (r.length - 1);
+  const i = Math.min(r.length - 2, Math.floor(f));
+  const t = f - i;
+  const a = r[i], b = r[i + 1];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
 export type Ramps = Map<M, RGB[]>;
@@ -240,13 +251,13 @@ export function shadeObjectGeneric(s: Surface, out: Uint8ClampedArray, o: number
     let b = 0.65 + Math.max(0, s.ndl) * 0.35;
     if (mat === M.Crystal) b = 0.35 + Math.max(0, s.ndl) * 0.5 + (s.face === 5 ? hash2(s.part, 0) * 0.2 : 0.1);
     if (mat === M.Fire) b = clamp01(1 - s.hz * 1.4);
-    put(out, o, pick(r, b, s.sx, s.sy, st.dither));
+    put(out, o, st.smooth ? lerpRamp(r, b) : pick(r, b, s.sx, s.sy, st.dither));
     return;
   }
   const p = pattern(s);
   if (p <= -9) { put(out, o, r[0]); return; }
   const b = brightness(s, st.amb, st.diff, st.shadowK, st.aoK) + p * st.pattern;
-  put(out, o, pick(r, b, s.sx, s.sy, st.dither));
+  put(out, o, st.smooth ? lerpRamp(r, b) : pick(r, b, s.sx, s.sy, st.dither));
 }
 
 function shadeC(c: RGB, s: Surface, st: Style): RGB {

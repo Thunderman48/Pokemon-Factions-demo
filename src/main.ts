@@ -56,7 +56,7 @@ async function main() {
   await app.init({
     resizeTo: window,
     background: '#10141c',
-    antialias: false,
+    antialias: true, // smooth edges for the hand-painted pack; pixel art stays nearest-filtered
     autoStart: false,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
