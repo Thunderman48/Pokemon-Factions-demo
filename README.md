@@ -1,10 +1,20 @@
 # PokeWar view test
 
-A throwaway test page for PokeWar's camera and map style: **isometric with height** (diamond tiles, cliffs, a plateau and a ramp, like StarCraft 1 and Age of Empires II), drawn with PixiJS. It shows one 40 × 40 test scene.
+A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with four switchable **art packs**, every wiki building in a **medieval** and a **Pokémon** design, and a **gallery** to review designs side by side.
 
-Four styles were compared at first; the owner chose isometric on 2026-12-02 and the others were removed. See `REPORT.md` for the comparison.
+## What's on the page
 
-The menu also has: tile size 16 / 24 / 32 px, two building looks (Pokémon town / PMD base), a fog-of-war toggle, and **+100 squads** for stress testing. FPS and unit counts are shown in the top right.
+| Menu row | Options |
+| --- | --- |
+| ART | **Gen 3** (Emerald / FireRed route), **Lush** (lush outlined ruins), **Painterly** (soft dithered light), **Painted** (hand-painted, non-pixel) |
+| BUILDINGS | **Medieval** or **Pokémon** (original Gen 1–3 towns) designs |
+| CC TIER | Command Center tier 1–6 on the map |
+| BUILD | Buildings finished or under construction |
+| SCENE | **Map** (the 64 × 64 test map) or **Gallery** (every building, all tiers, construction stages, every prop and terrain type) |
+| TILE | 16 / 24 / 32 px tiles |
+| FOG | StarCraft-style fog of war on/off · **+100 squads** stress test |
+
+The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau.
 
 ## Controls
 
@@ -32,24 +42,43 @@ npm run sprites    # re-download the PMD sprites and regenerate CREDITS.md
 
 ## Hosting (GitHub Pages)
 
-GitHub Pages serves the built page from the `docs/` folder on `main` ("Deploy from a branch"). One-time setup: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs`**. The page is at `https://thunderman48.github.io/pokewar-art-test/`.
+GitHub Pages serves the built page from the `docs/` folder on `main` ("Deploy from a branch"). Set it up once: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs`**. The page is at `https://thunderman48.github.io/pokewar-art-test/`. If Pages is set to the root folder instead, the page forwards to `docs/` itself.
 
-After changing code, run `npm run build` and commit the updated `docs/` folder along with the source.
+After changing code, run `npm run build` and commit the updated `docs/` folder along with the source. Old build files are kept, so a browser that cached the previous page can still load it.
+
+## How the art works
+
+All terrain, building and prop art is drawn by code; there are no image files except the PMD Pokémon sprites. When you pick an art setting, a Web Worker paints the whole map in one to a few seconds, showing its progress:
+
+1. **Terrain:**
+   - Each pixel of the map is computed in iso: which surface it shows, where that is in the world, and its depth.
+   - The pixel then gets sun light and shadows (from cliffs and from objects), ambient occlusion, rims and outlines.
+   - Last, the art pack's terrain shader picks its colour (`src/render/terrain.ts`).
+2. **Props and buildings** are 3D models made of simple shapes. Each sprite pixel shoots one ray, so lighting, self-shadowing and outlines match the terrain (`src/render/trace.ts`).
+3. **Output:** 1024 px terrain chunks, plus "occluder" cut-outs of cliffs so Pokémon walking behind them are hidden.
+4. **Runtime shaders:** animated water, wind sway on trees and tall grass, and a colour grade per pack.
+
+The **Painted** pack draws terrain as smooth vector shapes instead (`src/views/vectorTerrain.ts`), and renders props and buildings at double resolution with smooth filtering.
 
 ## Where things are
 
 | Path | What |
 | --- | --- |
-| `src/config.ts` | **Every number**: tile sizes, cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
-| `src/sim/` | Renderer-free logic: map and scene, A* pathfinding (the ramp is the only way up), squads and orders, fog of war |
-| `src/art/ArtPack.ts` | The art pack interface. All terrain, prop and building art comes from it |
-| `src/art/pixelPack.ts` | The placeholder pixel art pack (drawn in code) |
-| `src/geo/` | The isometric projection, and terrain/building geometry that the view rasterises into pixel art |
-| `src/views/` | `isoView.ts` (the isometric renderer), shared picking, team rings |
-| `src/input/controls.ts` | Mouse, keyboard and touch |
-| `src/ui/` | HUD, minimap, all display text (`strings.ts`) |
+| `src/config.ts` | Every number: tile sizes, cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
+| `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), A* pathfinding, squads and orders, fog of war |
+| `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
+| `src/packs/` | Art packs: `gen3.ts`, `lush.ts`, `painterly.ts`, `painted.ts`; shared prop models and stamps (`common.ts`); building material patterns (`materials.ts`) |
+| `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
+| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, vector terrain |
+| `src/input/`, `src/ui/` | Mouse, keyboard and touch; HUD, minimap, all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |
 
-### Trying another art style later
+### Adding or changing an art style
 
-Views never draw art themselves. They ask the active `ArtPack` for square tile tops, a cliff-face texture, front-on prop images and building textures (walls and roof). The renderer then maps these onto iso diamonds and cliff faces. To try a non-pixel style, write a new pack, for example painted or HD textures, and set `smoothTerrain: true` so its textures are filtered smoothly. Then pass it to `ctx.pack` in `src/main.ts`. No game logic, camera or renderer code changes, and the PMD sprites stay pixel-filtered.
+An art pack (`src/packs/types.ts`, `PixelPack`) decides how everything looks:
+- **Colours:** ramps per material.
+- **Shaders:** a terrain shader, a water shader and an object shader.
+- **Shapes:** prop shapes and the tall-grass, decor and flame sprites.
+- **Effects:** outlines, shadow style and the runtime grade.
+
+Geometry, buildings and game logic are shared, so a new pack only changes the look. To add one, copy a pack file, register it in `src/packs/index.ts`, and add its name to `src/ui/strings.ts`.

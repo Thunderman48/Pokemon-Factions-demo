@@ -2,6 +2,32 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
+## Art packs (December 2026)
+
+Four switchable art packs, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene.
+
+| Pack | Based on your references | Look | Runtime shaders | Paint time (desktop, tile 24) |
+| --- | --- | --- | --- | --- |
+| **Gen 3** | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | Water shimmer, light wind | ~1.3 s |
+| **Lush** | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, cobbled ruins, dark purple outlines, heavy shadows | Wind sway, livelier water, warm grade + vignette | ~2.4 s |
+| **Painterly** | 6, 8, grass tutorial | No outlines, dithered soft light, long cool shadows, brush-stroke grass, warm stone | Soft haze grade, gentle water and wind | ~1.7 s |
+| **Painted** | 9, 11 (hand-painted buildings, low-poly tiles) | Non-pixel: smooth low-poly terrain facets, smooth gradients, thick cartoon outlines, soft shadows; only the Pokémon stay pixel | Smooth water, colour grade | ~1.1 s |
+
+Paint time is measured in headless Chrome on the build machine; an iPad will be slower. A progress message shows while it paints.
+
+**Buildings:** each of the 11 wiki buildings has a medieval and a Pokémon (Gen 1–3 towns) design, plus an under-construction stage. The Command Center has 6 tiers:
+- **Medieval:** timber hall → stone hall → keep → walled keep → castle → grand castle with a Mega Stone beacon.
+- **Pokémon:** town house → two-storey hall → Gym → domed Gym → League hall → League castle.
+
+The Altar has a Regigigas and an Arceus variant.
+
+**Open / guesses:**
+- Building footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and where they sit on the map are my placement.
+- Altars come in two variants because the wiki names two hero altars.
+- The tile size switch is kept, but the art is tuned for 24 px tiles.
+- On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
+
+
 My first impressions from building the test. Your own play on a real PC and phone should decide.
 
 **About performance numbers:** I could only test in a headless browser with a software-emulated GPU, so the FPS numbers here are much lower than a real device will show. They are useful only for comparing the styles with each other. Please check the on-screen FPS on your PC and phone.

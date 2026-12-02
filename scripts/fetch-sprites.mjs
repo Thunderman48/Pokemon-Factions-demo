@@ -99,6 +99,6 @@ for (const { s, rows } of credits) {
   md += `\n### ${s.name} (${s.id})\n\n`;
   for (const r of rows) md += `- ${r[0].slice(0, 10)}: ${who(r[1])}, ${r[2]}, ${lic(r[3])}: ${r[4]}\n`;
 }
-md += `\n## Other art\n\nTerrain, buildings and UI are placeholder art drawn in code for this test (\`src/art/pixelPack.ts\`).\n`;
+md += `\n## Other art\n\nAll terrain, props, buildings and UI art is original and generated in code for this test (\`src/packs/\`, \`src/models/\`, \`src/render/\`). No outside tile sets or images are used.\n\nThe Pokémon versions of the buildings use the Poké Ball emblem and the Pokémon Center \"P\" and Poké Mart \"M\" signs at the owner's request. These are trademarks of Nintendo / The Pokémon Company, fine for a personal fan project; swap them before any public release (see the IP note in the wiki's Open Questions).\n`;
 await writeFile('CREDITS.md', md);
 console.log('ok', Object.keys(manifest).join(', '));
