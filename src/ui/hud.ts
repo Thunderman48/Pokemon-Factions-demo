@@ -2,7 +2,8 @@
 // fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
 import { CONFIG } from '../config';
-import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
+import { GPU_PACKS, hasPack, PACK_IDS, palettesFor, type PaletteId } from '../packs';
+import { PALETTES } from '../packs/palettes';
 import type { BuildingLook, PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
 import type { ViewCtx } from '../views/View';
@@ -17,6 +18,7 @@ export interface HudActions {
   setConstruction(c: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
   setSeason(s: 'summer' | 'autumn'): void;
+  setPalette(p: PaletteId): void;
   toggleFog(): void;
   spawn(): void;
 }
@@ -36,6 +38,11 @@ export class Hud {
   private buildBtns = new Map<string, HTMLButtonElement>();
   private sceneBtns = new Map<string, HTMLButtonElement>();
   private seasonBtns = new Map<string, HTMLButtonElement>();
+  private paletteRow!: HTMLElement;
+  private paletteBtns = new Map<string, HTMLButtonElement>();
+  private palettePack = '';
+  private opt!: (r: HTMLElement, text: string, on: () => void, title?: string) => HTMLButtonElement;
+  private actions: HudActions;
   private fogBtn: HTMLButtonElement;
   private stats: HTMLDivElement;
   private selPanel: HTMLDivElement;
@@ -76,6 +83,9 @@ export class Hud {
       if (!hasPack(p)) { b.disabled = true; b.title += ' (coming next)'; b.classList.add('soon'); }
       this.packBtns.set(p, b);
     }
+    this.opt = opt;
+    this.actions = actions;
+    this.paletteRow = row(TEXT.palette);
     const rsea = row(TEXT.season);
     for (const s of ['summer', 'autumn'] as const) this.seasonBtns.set(s, opt(rsea, TEXT.seasons[s], () => actions.setSeason(s), 'Storybook style only'));
     const rb = row(TEXT.buildings);
@@ -147,12 +157,36 @@ export class Hud {
       b.classList.toggle('soon', !story);
     }
     for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
+    this.refreshPalettes();
     for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
     this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction);
     this.buildBtns.get('c')!.classList.toggle('active', this.ctx.construction);
     for (const [sc, b] of this.sceneBtns) b.classList.toggle('active', sc === this.ctx.scene);
     this.fogBtn.textContent = this.ctx.fog.enabled ? TEXT.on : TEXT.off;
     this.fogBtn.classList.toggle('active', this.ctx.fog.enabled);
+  }
+
+  /** PALETTE row: the current pack's palette options (rebuilt when the pack changes). */
+  private refreshPalettes() {
+    const pack = this.ctx.packId;
+    const opts = palettesFor(pack);
+    if (this.palettePack !== pack) {
+      this.palettePack = pack;
+      for (const b of this.paletteBtns.values()) b.remove();
+      this.paletteBtns.clear();
+      if (!opts.length) {
+        const b = this.opt(this.paletteRow, TEXT.palettes.original, () => {}, TEXT.paletteNone);
+        b.disabled = true;
+        b.classList.add('soon');
+        this.paletteBtns.set('none', b);
+      }
+      for (const o of opts) {
+        const title = o.id === 'original' ? TEXT.paletteOriginal : TEXT.paletteBy(PALETTES[o.id].name, PALETTES[o.id].author);
+        this.paletteBtns.set(o.id, this.opt(this.paletteRow, TEXT.palettes[o.id], () => this.actions.setPalette(o.id), title));
+      }
+    }
+    const cur = this.ctx.palettes[pack] ?? 'original';
+    for (const [id, b] of this.paletteBtns) b.classList.toggle('active', opts.length > 0 && id === cur);
   }
 
   update(dt: number) {

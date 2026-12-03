@@ -2,7 +2,8 @@
 // cliff occluders, prop sprites and building sprites. Runs in a Web Worker (see bake.worker.ts).
 import { CONFIG } from '../config';
 import { buildingModel, buildingHeight } from '../models/buildings';
-import { getPixelPack } from '../packs';
+import { getPixelPack, type PaletteId } from '../packs';
+import { makeFit, quantize } from '../packs/paletteMap';
 import type { BuildingLook, PackId, PixelPack, Sprite2D } from '../packs/types';
 import { Decor, GameMap, Ground, Prop, type MapData } from '../sim/map';
 import { packAtlas, type AtlasFrame, type Img } from './atlas';
@@ -12,6 +13,8 @@ import { traceSprite, type Prim } from './trace';
 
 export interface BakeRequest {
   pack: PackId;
+  /** Palette option of the pack ('original' = its own colours). */
+  palette: PaletteId;
   T: number;
   look: BuildingLook;
   map: MapData;
@@ -60,7 +63,7 @@ const CHUNK = 1024;
 export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const t0 = performance.now();
   const map = GameMap.fromData(req.map);
-  const pack = getPixelPack(req.pack);
+  const pack = getPixelPack(req.pack, req.palette);
   const T = req.T;
   const H = T * CONFIG.cliffHeightTiles;
   const proj = makeProj(T, H);
@@ -255,6 +258,17 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   });
   const occAtlas = packAtlas(occList);
   const minimap = minimapOf(map, pack);
+  if (pack.palette) {
+    // palette option: snap every baked pixel (outlines, shadows, blends) to the palette's colours
+    progress(0.98, 'Applying the palette');
+    const fit = makeFit(pack.palette.map((c) => '#' + ((c[0] << 16) | (c[1] << 8) | c[2]).toString(16).padStart(6, '0')), 1, 0);
+    const cache = new Map<number, number>();
+    for (const c of chunks) { quantize(c.data, fit, cache); if (c.water) quantize(c.water, fit, cache); }
+    for (const p of propAtlas.pages) quantize(p.data, fit, cache);
+    for (const p of occAtlas.pages) quantize(p.data, fit, cache);
+    for (const b of buildings) quantize(b.data, fit, cache);
+    quantize(minimap, fit, cache);
+  }
   return {
     T,
     chunks,

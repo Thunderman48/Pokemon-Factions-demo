@@ -88,6 +88,19 @@ The **Storybook** style skips the worker bake. Nothing is turned into an image, 
 | `src/input/`, `src/ui/` | Mouse, keyboard and touch; HUD, minimap, all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |
 
+### Palettes (Lush and Painterly)
+
+The **PALETTE** row recolours the Lush or Painterly pack with a real Lospec palette. "Original" is the pack's own colours, and each pack remembers its choice.
+- **Palette data** (`src/packs/palettes.ts`):
+  - the colour lists and their authors
+  - which pack offers which palettes
+  - the colour grade used with each palette
+  - a hand-picked "kit" per palette: greens, leaves, pines, water, dirt, sand, stone and moss ramps, all palette colours. These colour the big surfaces you see from afar.
+- **Mapping** (`src/packs/paletteMap.ts`):
+  - Every other colour of the pack is matched to the nearest palette colour in OKLab (a perceptual colour space). Ramps keep their dark-to-light order.
+  - After the bake, every pixel is snapped to the palette as well, so outlines and shadows never leave it.
+- **Adding a palette:** add its colours and kit to `palettes.ts`, list it under the pack in `PACK_PALETTES`, and add its button name to `src/ui/strings.ts`.
+
 ### Adding or changing an art style
 
 An art pack (`src/packs/types.ts`, `PixelPack`) decides how everything looks:

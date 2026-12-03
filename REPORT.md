@@ -22,6 +22,17 @@ Paint time is measured in headless Chrome on the build machine; an iPad will be 
 
 The Altar has a Regigigas and an Arceus variant.
 
+**Palettes (Lush and Painterly):** a new **PALETTE** row recolours these two packs with real Lospec palettes.
+- **Why:** from afar, Lush looked dirty and Painterly looked washed out.
+- **Options:**
+  - **Lush:** Original, Resurrect 64, Sweet Canyon, Endesga 32, Lospec 500
+  - **Painterly:** Original, Apollo, Lospec 500, Resurrect 64, Journey
+- **How strict:** only the palette's colours are used. The big surfaces (grass, water, dirt, sand, stone, trees) use ramps hand-picked from each palette; everything else is matched to the nearest palette colour. Each palette also gets a lighter colour grade: less vignette and warmth for Lush, much less haze for Painterly.
+- **Unchanged:** Original is exactly as before.
+- **Speed:** painting time is the same, about 1.4–1.8 s.
+- **Limit:** Endesga 32 has only 3 greens, so its grass has fewer shades than the others.
+- **Credits:** in `CREDITS.md`.
+
 **Storybook notes:**
 - The old packs are unchanged.
 - While Storybook is active, BUILDINGS is locked to Pokémon (Medieval greyed out), and the SEASON row works only in this style.

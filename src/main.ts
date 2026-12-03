@@ -1,4 +1,6 @@
 // Entry point: loads sprites, builds the scene, and runs the game loop with the isometric view.
+import { PACK_IDS, palettesFor, variantColours } from './packs';
+import { checkPaletteOnly } from './packs/paletteMap';
 import { Application, TextureSource } from 'pixi.js';
 import './style.css';
 import { CONFIG } from './config';
@@ -47,7 +49,7 @@ async function main() {
   };
   const first = sceneState('map');
   const ctx: ViewCtx = {
-    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'gen3', look: 'medieval', tier: 1, construction: false, season: 'summer',
+    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'gen3', look: 'medieval', tier: 1, construction: false, season: 'summer', palettes: {},
     tileSize: CONFIG.defaultTileSize, markers: [], minimap: null,
   };
 
@@ -108,6 +110,7 @@ async function main() {
     setConstruction: (c) => { ctx.construction = c; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setScene: switchScene,
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
+    setPalette: (p) => { ctx.palettes[ctx.packId] = p; void applyArt(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
   }, controls, () => view);
@@ -137,7 +140,19 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as { pokewar: unknown }).pokewar = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
+  (window as unknown as { pokewar: unknown }).pokewar = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene,
+    /** Dev check: every palette option's colour sets use only that palette's colours. */
+    checkPalettes: () => {
+      const bad: string[] = [];
+      for (const pack of PACK_IDS)
+        for (const o of palettesFor(pack)) {
+          if (o.id === 'original') continue;
+          const v = variantColours(pack, o.id, o.chroma, o.lift);
+          if (v) bad.push(...checkPaletteOnly({ C: v.C, R: v.R }, v.fit).map((p) => `${pack}:${o.id}${p}`));
+        }
+      return bad;
+    },
+  };
 }
 
 main().catch((e) => {

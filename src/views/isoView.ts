@@ -8,7 +8,7 @@ import {
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
 import { makeCanvas } from '../art/pixel';
-import { getPixelPack } from '../packs';
+import { getPixelPack, type PaletteId } from '../packs';
 import type { BakeResult } from '../render/bake';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
@@ -103,10 +103,14 @@ export class IsoView implements View {
   private gpu: GpuScene | null = null;
   private gpuSeason = '';
 
+  private palette(): PaletteId {
+    return this.ctx.palettes[this.ctx.packId] ?? 'original';
+  }
+
   private artKey(): string {
     const c = this.ctx;
     if (GPU_PACKS.has(c.packId)) return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
-    return `${c.scene}:${c.packId}:${c.tileSize}:${c.look}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
+    return `${c.scene}:${c.packId}:${this.palette()}:${c.tileSize}:${c.look}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
   }
 
   async rebuild(progress?: (fraction: number, label: string) => void) {
@@ -137,7 +141,7 @@ export class IsoView implements View {
     }
     let result = this.cache.get(key);
     if (!result) {
-      result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, look: this.ctx.look, map: map.toData() }, progress ?? (() => {}));
+      result = await this.client.bake({ pack: this.ctx.packId, palette: this.palette(), T: this.ctx.tileSize, look: this.ctx.look, map: map.toData() }, progress ?? (() => {}));
       this.cache.set(key, result);
       while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
     }
@@ -195,7 +199,7 @@ export class IsoView implements View {
     }
     const propPages = pageTex(r.propPages);
     const frameTex = r.propFrames.map((f) => own(new Texture({ source: propPages[f.page].source, frame: new Rectangle(f.x, f.y, f.w, f.h) })));
-    const pack = getPixelPack(this.ctx.packId);
+    const pack = getPixelPack(this.ctx.packId, this.palette());
     for (const inst of r.instances) {
       const f = r.propFrames[inst.frame];
       const s = add(this.objects, new Sprite(frameTex[inst.frame]));
@@ -305,7 +309,7 @@ export class IsoView implements View {
     this.worldLayer.scale.set(z);
     this.fogWorld.position.set(ox, oy);
     this.fogWorld.scale.set(z);
-    const pack = getPixelPack(this.ctx.packId);
+    const pack = getPixelPack(this.ctx.packId, this.palette());
     this.water.update(this.time, pack.waterAnim, z, ox, oy);
     if (this.gpu) {
       this.gpu.update(this.time);

@@ -3,13 +3,14 @@
 // (flat base → blob shadows → leaf tufts → flowers), dark purple outlines, mossy stone-block cliffs,
 // chunky outlined trees, heavy drop shadows, teal water. Runtime: wind, livelier water, warm grade.
 import { M } from '../render/materials';
-import { fbm, hash2, hex, noise2, pick, put, ramp } from '../render/util';
+import { fbm, hash2, hex, noise2, pick, put, ramp, type RGB } from '../render/util';
 import { brightness, makeProps, stamp } from './common';
 import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './gen3';
-import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Style } from './materials';
-import type { PixelPack, Surface } from './types';
+import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Ramps, type Style } from './materials';
+import type { GradeParams, PixelPack, Surface } from './types';
 
-const C = {
+/** Original Lush colours (palette options recolour this set, see palettes.ts). */
+export const LUSH_C = {
   grass: ramp('#25502e', '#326a34', '#46883a', '#62a442', '#84c04e', '#a9d866'),
   grassHigh: ramp('#2e5430', '#3e6e36', '#56903c', '#74ac46', '#96c652', '#bcdc6e'),
   grassTop: ramp('#3a5632', '#4c7236', '#66923e', '#86ae48', '#a6c856', '#cce078'),
@@ -29,11 +30,20 @@ const C = {
   foam: hex('#e6fbf2'),
   flowers: [hex('#fbf6e4'), hex('#f0a040'), hex('#f06a6a'), hex('#c8a0f0')],
   centre: hex('#f8d048'),
+  tallSprite: ramp('#2a5a32', '#3c7a38', '#5a9a40', '#86bc4e', '#b0d866'),
+  decorStone: ramp('#3e3a46', '#68626e', '#9a94a0'),
+  decorMush: [hex('#d8403a'), hex('#fbf4e0'), hex('#e8d4b0')],
+  decorWood: ramp('#3a2418', '#5e3a22', '#8a5e3a', '#b88a5a'),
+  decorLeaves: [hex('#e0702a'), hex('#f4b03a'), hex('#bc3a22'), hex('#f8d060')],
+  mmTree: hex('#245034'), mmRock: hex('#837d88'), mmBush: hex('#b04a70'), mmRuin: hex('#a8a2a8'),
 };
+export type LushColours = typeof LUSH_C;
+/** Colour lists that are not dark → light ramps. */
+export const LUSH_LISTS = new Set(['flowers', 'decorMush', 'decorLeaves']);
 
 const STYLE: Style = { amb: 0.2, diff: 0.66, shadowK: 0.6, aoK: 0.45, dither: 0, pattern: 1.15 };
 
-const RAMPS = makeRamps({
+export const LUSH_RAMPS = makeRamps({
   [M.Leaves]: ['#1b3228', '#245034', '#346e38', '#4e8e3c', '#74ae46', '#a2d05c'],
   [M.LeavesPine]: ['#16282a', '#1e403a', '#285a44', '#36764c', '#4e9256', '#72b062'],
   [M.LeavesAutumn]: ['#4a1a1e', '#84301c', '#bc521c', '#e47e24', '#f6b23c', '#fde07c'],
@@ -74,6 +84,8 @@ function flowerShape(dx: number, dy: number, r: number): number {
   return -1;
 }
 
+/** Build the Lush pack from a colour set (the original one or a palette's). */
+export function makeLush(C: LushColours, RAMPS: Ramps, opt: { grade?: GradeParams; palette?: RGB[] } = {}): PixelPack {
 function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
   const lv = Math.round(s.wz);
   const G = lv >= 2 ? C.grassTop : lv === 1 ? C.grassHigh : C.grass;
@@ -112,7 +124,8 @@ const pack: PixelPack = {
   shadow: { strength: 0.75, soft: 0.1, length: 0.8 },
   waterAnim: 1.0,
   wind: 1.0,
-  grade: { saturation: 1.12, contrast: 1.06, brightness: 1.02, warmth: 0.35, vignette: 0.28, haze: 0 },
+  grade: opt.grade ?? { saturation: 1.12, contrast: 1.06, brightness: 1.02, warmth: 0.35, vignette: 0.28, haze: 0 },
+  palette: opt.palette,
 
   shadeTerrain(s, out, o) {
     if (s.face !== 0) {
@@ -256,15 +269,15 @@ const pack: PixelPack = {
   props: makeProps({ lobes: 7, canopy: 1.14, trunk: 1.05, pineTiers: 5 }),
 
   tallGrass(T, variant, front) {
-    return tallGrassSprite(T, variant, front, ramp('#2a5a32', '#3c7a38', '#5a9a40', '#86bc4e', '#b0d866'), C.outline, 5);
+    return tallGrassSprite(T, variant, front, C.tallSprite, C.outline, 5);
   },
 
   decor(kind, T, v) {
     return decorSprite(kind, T, v, {
-      stone: ramp('#3e3a46', '#68626e', '#9a94a0'),
-      mush: [hex('#d8403a'), hex('#fbf4e0'), hex('#e8d4b0')],
-      wood: ramp('#3a2418', '#5e3a22', '#8a5e3a', '#b88a5a'),
-      leaves: [hex('#e0702a'), hex('#f4b03a'), hex('#bc3a22'), hex('#f8d060')],
+      stone: C.decorStone,
+      mush: C.decorMush,
+      wood: C.decorWood,
+      leaves: C.decorLeaves,
       outline: C.outline,
     });
   },
@@ -276,10 +289,12 @@ const pack: PixelPack = {
   minimap(map, i, j) {
     return minimapColor(map, i, j, {
       grass: C.grass[3], tall: C.tallBase[1], dirt: C.dirt[2], sand: C.sand[2], paved: C.paved[3],
-      water: C.water[2], shallow: C.shallow[2], bridge: C.bridge[2], tree: hex('#245034'), rock: hex('#837d88'),
-      bush: hex('#b04a70'), ruin: hex('#a8a2a8'), high: C.grassHigh[3], higher: C.grassTop[3],
+      water: C.water[2], shallow: C.shallow[2], bridge: C.bridge[2], tree: C.mmTree, rock: C.mmRock,
+      bush: C.mmBush, ruin: C.mmRuin, high: C.grassHigh[3], higher: C.grassTop[3],
     });
   },
 };
+return pack;
+}
 
-export default pack;
+export default makeLush(LUSH_C, LUSH_RAMPS);
