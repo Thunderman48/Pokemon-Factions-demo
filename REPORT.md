@@ -11,6 +11,7 @@ Four switchable art packs, all on the isometric view, all drawn by code (no imag
 | **Gen 3** | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | Water shimmer, light wind | ~1.3 s |
 | **Lush** | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, cobbled ruins, dark purple outlines, heavy shadows | Wind sway, livelier water, warm grade + vignette | ~2.4 s |
 | **Painterly** | 6, 8, grass tutorial | No outlines, dithered soft light, long cool shadows, brush-stroke grass, warm stone | Soft haze grade, gentle water and wind | ~1.7 s |
+| **Storybook** | Pillar ruins with pond, cartoon rock sheet, autumn ruins with stream | Not pixel at all: drawn live by GPU shaders at screen resolution, so zooming stays smooth. Soft painted light, blobby trees, stylised stones and cracked paving, depth-coloured water with organic banks. **SEASON** row: Summer / Autumn (gold and red trees, fallen leaves, teal stream). Pokémon buildings only | Everything (terrain, water, objects, wind, flame) | ~0.8 s (tier 6 map ~1.2 s) |
 | **Painted** | 9, 11 (hand-painted buildings, low-poly tiles) | Non-pixel: smooth low-poly terrain facets, smooth gradients, thick cartoon outlines, soft shadows; only the Pokémon stay pixel | Smooth water, colour grade | ~1.1 s |
 
 Paint time is measured in headless Chrome on the build machine; an iPad will be slower. A progress message shows while it paints.
@@ -20,6 +21,15 @@ Paint time is measured in headless Chrome on the build machine; an iPad will be 
 - **Pokémon:** town house → two-storey hall → Gym → domed Gym → League hall → League castle.
 
 The Altar has a Regigigas and an Arceus variant.
+
+**Storybook notes:**
+- The old packs are unchanged.
+- While Storybook is active, BUILDINGS is locked to Pokémon (Medieval greyed out), and the SEASON row works only in this style.
+- Performance:
+  - On the software GPU here it runs at about 6 FPS, against 15 for Gen 3 (iPad emulation: 4 against 5). Every screen pixel is painted by a shader each frame, so it costs more GPU than the baked packs.
+  - On a real GPU this should be fine, but please check the on-screen FPS on your iPad.
+  - If it is slow, the cheapest fix is fewer noise layers in the grass shader.
+- Pokémon stay PMD pixel sprites, as asked.
 
 **Open / guesses:**
 - Building footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and where they sit on the map are my placement.

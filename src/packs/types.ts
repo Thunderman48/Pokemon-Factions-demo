@@ -6,7 +6,7 @@ import type { M } from '../render/materials';
 import type { Prim } from '../render/trace';
 import type { RGB } from '../render/util';
 
-export type PackId = 'gen3' | 'lush' | 'painterly' | 'painted';
+export type PackId = 'gen3' | 'lush' | 'painterly' | 'painted' | 'storybook';
 export type BuildingLook = 'medieval' | 'pokemon';
 
 /** One surface sample handed to a pack's shader (reused object; read it, don't keep it). */

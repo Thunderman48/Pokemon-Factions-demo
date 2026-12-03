@@ -112,6 +112,22 @@ export class ShadowGrids {
     return this.at(this.obj[level], x, y);
   }
 
+  /** Grid size in cells per side (map size × cells per tile). */
+  get cells(): number { return this.size; }
+
+  /** RGBA bytes for a GPU texture: R/G/B = object shadows on levels 0/1/2, A = terrain shadow. */
+  rgba(): Uint8Array {
+    const sz = this.size;
+    const out = new Uint8Array(sz * sz * 4);
+    for (let k = 0; k < sz * sz; k++) {
+      out[k * 4] = this.obj[0][k] * 255;
+      out[k * 4 + 1] = this.obj[1][k] * 255;
+      out[k * 4 + 2] = this.obj[2][k] * 255;
+      out[k * 4 + 3] = this.terrain[k] * 255;
+    }
+    return out;
+  }
+
   /** Terrain + object shadow on a ground point. */
   sample(x: number, y: number, z: number): number {
     return Math.max(this.at(this.terrain, x, y), this.sampleObj(x, y, z));

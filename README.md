@@ -60,6 +60,20 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 
 The **Painted** pack draws terrain as smooth vector shapes instead (`src/views/vectorTerrain.ts`), and renders props and buildings at double resolution with smooth filtering.
 
+### Storybook: drawn live on the GPU, never pixels
+
+The **Storybook** style skips the worker bake. Nothing is turned into an image, so it stays smooth at any zoom:
+1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
+2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`):
+   - soft light with gentle colour bands, warm rims and cool soft shadows
+   - grass swaths, clumps and brush strokes
+   - stylised stones with cracks and moss; paved slabs
+   - water coloured by depth, a soft ford, organic sandy banks and foam
+   - swaying tall grass and canopies, an animated campfire flame
+3. **Seasons:** Summer and Autumn are two palettes (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.
+4. **Shared parts:** shadows reuse `ShadowGrids` (uploaded as a smooth texture), and fog, picking and units are shared with the other packs.
+5. **Buildings:** always the Pokémon designs.
+
 ## Where things are
 
 | Path | What |
@@ -69,6 +83,7 @@ The **Painted** pack draws terrain as smooth vector shapes instead (`src/views/v
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
 | `src/packs/` | Art packs: `gen3.ts`, `lush.ts`, `painterly.ts`, `painted.ts`; shared prop models and stamps (`common.ts`); building material patterns (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
+| `src/gpu/` | The Storybook style: palettes, model → triangle meshes, shaders, scene builder |
 | `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, vector terrain |
 | `src/input/`, `src/ui/` | Mouse, keyboard and touch; HUD, minimap, all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |

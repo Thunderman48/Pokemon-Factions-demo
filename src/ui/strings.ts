@@ -1,16 +1,19 @@
 // All display text for the test page (English only for now; the real game will use per-language files).
 export const TEXT = {
   art: 'ART',
-  packs: { gen3: 'Gen 3', lush: 'Lush', painterly: 'Painterly', painted: 'Painted' } as Record<string, string>,
+  packs: { gen3: 'Gen 3', lush: 'Lush', painterly: 'Painterly', painted: 'Painted', storybook: 'Storybook' } as Record<string, string>,
   packLong: {
     gen3: 'Gen 3 Route: Emerald / FireRed overworld look',
     lush: 'Lush Ruins: dense, outlined, mossy pixel art',
     painterly: 'Painterly Light: soft light and shadow, dithered',
     painted: 'Hand-painted: smooth, non-pixel',
+    storybook: 'Storybook: smooth painted style drawn live on the GPU, Pokémon buildings',
   } as Record<string, string>,
   tile: 'TILE',
   buildings: 'BUILDINGS',
   looks: { medieval: 'Medieval', pokemon: 'Pokémon' } as Record<string, string>,
+  season: 'SEASON',
+  seasons: { summer: 'Summer', autumn: 'Autumn' } as Record<string, string>,
   tier: 'CC TIER',
   build: 'BUILD',
   finished: 'Finished',

@@ -1,0 +1,390 @@
+// Turns the shared 3D models (boxes, ellipsoids, cylinders, cones, convex roofs) into triangles
+// for the GPU. Back faces are dropped, and triangles are drawn back to front (Pixi has no depth
+// buffer), so convex parts and whole objects layer correctly.
+import { M } from '../render/materials';
+import type { Prim } from '../render/trace';
+
+type V3 = [number, number, number];
+type Box2 = { x0: number; x1: number; y0: number; y1: number };
+
+/** Rock-like materials are shaded with flat facets (like stylised chiselled stones). */
+const FACETED = new Set<number>([M.Rock, M.Ruin, M.RuinMoss]);
+const DECAL = new Set<number>([M.PokeBall, M.SignP, M.SignM, M.Crate]);
+
+export class Builder {
+  // world position, normal, material, uv, extra (height above base / face top)
+  pos: number[] = [];
+  nrm: number[] = [];
+  mat: number[] = [];
+  uv: number[] = [];
+  hz: number[] = [];
+  private depth: number[] = [];
+
+  constructor(private kz = 1) {}
+
+  get triCount() {
+    return this.depth.length;
+  }
+
+  /** Add one triangle (vertices in world space). */
+  tri(a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, mat: number, ua: [number, number], ub: [number, number], uc: [number, number], ha: number, hb: number, hc: number) {
+    this.pos.push(...a, ...b, ...c);
+    this.nrm.push(...na, ...nb, ...nc);
+    this.mat.push(mat, mat, mat);
+    this.uv.push(...ua, ...ub, ...uc);
+    this.hz.push(ha, hb, hc);
+    const kz = this.kz;
+    this.depth.push(((a[0] + b[0] + c[0]) * kz + (a[1] + b[1] + c[1]) * kz + (a[2] + b[2] + c[2])) / 3);
+  }
+
+  /** Convex parts (one per model primitive): triangle range plus every corner, culled or not. */
+  private parts: { s: number; e: number; v: number[] }[] = [];
+  private cur: { s: number; e: number; v: number[] } | null = null;
+
+  /** Start a convex part. Parts are ordered by an occlusion test (see orderParts) instead of
+   *  per-triangle depth, so a window on a big wall is never cut along the wall's triangle diagonal. */
+  beginPart() {
+    this.cur = { s: this.depth.length, e: 0, v: [] };
+  }
+  /** Record corners of the current part (including back faces that are not drawn). */
+  note(pts: V3[]) {
+    if (this.cur) for (const p of pts) this.cur.v.push(p[0], p[1], p[2]);
+  }
+  endPart() {
+    const c = this.cur;
+    this.cur = null;
+    if (!c) return;
+    c.e = this.depth.length;
+    if (c.e > c.s) this.parts.push(c);
+  }
+
+  append(o: Builder) {
+    const base = this.pos.length;
+    void base;
+    this.pos.push(...o.pos); this.nrm.push(...o.nrm); this.mat.push(...o.mat); this.uv.push(...o.uv); this.hz.push(...o.hz);
+    const off = this.depth.length;
+    this.depth.push(...o.depth);
+    for (const p of o.parts) this.parts.push({ s: p.s + off, e: p.e + off, v: p.v });
+  }
+
+  /** Depth of part k's visible surface at screen point (x, y), or NaN when the point is off it. */
+  private surfDepth(k: number, x: number, y: number, scr: Float32Array): number {
+    const p = this.parts[k], kz = this.kz, pos = this.pos;
+    for (let t = p.s; t < p.e; t++) {
+      const i = t * 3;
+      const ax = scr[i * 2], ay = scr[i * 2 + 1], bx = scr[i * 2 + 2], by = scr[i * 2 + 3], cx = scr[i * 2 + 4], cy = scr[i * 2 + 5];
+      const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(den) < 1e-9) continue;
+      const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den;
+      const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den;
+      const w = 1 - u - v;
+      if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+      const o = i * 3;
+      const da = (pos[o] + pos[o + 1]) * kz + pos[o + 2], db = (pos[o + 3] + pos[o + 4]) * kz + pos[o + 5], dc = (pos[o + 6] + pos[o + 7]) * kz + pos[o + 8];
+      return u * da + v * db + w * dc;
+    }
+    return NaN;
+  }
+
+  /** +1 when part b's surface is in front of part a's where they overlap on screen, -1 the other way, 0 if they don't overlap. */
+  private compareAt(a: number, b: number, A: Box2, B: Box2, scr: Float32Array): number {
+    const x0 = Math.max(A.x0, B.x0), x1 = Math.min(A.x1, B.x1), y0 = Math.max(A.y0, B.y0), y1 = Math.min(A.y1, B.y1);
+    const pts: number[] = [];
+    const G = 7;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) pts.push(x0 + ((i + 0.5) / G) * (x1 - x0), y0 + ((j + 0.5) / G) * (y1 - y0));
+    // triangle centres of both parts inside the overlap (catches thin overlaps the grid misses)
+    for (const k of [a, b]) {
+      const p = this.parts[k];
+      for (let t = p.s; t < p.e && pts.length < 400; t++) {
+        const i = t * 6;
+        const cx = (scr[i] + scr[i + 2] + scr[i + 4]) / 3, cy = (scr[i + 1] + scr[i + 3] + scr[i + 5]) / 3;
+        if (cx > x0 && cx < x1 && cy > y0 && cy < y1) pts.push(cx, cy);
+      }
+    }
+    let sum = 0;
+    for (let q = 0; q < pts.length; q += 2) {
+      const da = this.surfDepth(a, pts[q], pts[q + 1], scr);
+      if (Number.isNaN(da)) continue;
+      const db = this.surfDepth(b, pts[q], pts[q + 1], scr);
+      if (Number.isNaN(db)) continue;
+      if (Math.abs(db - da) > 1e-4) sum += db > da ? 1 : -1;
+    }
+    return Math.sign(sum);
+  }
+
+  /** Triangle order for the parts: a part is drawn after another when it lies wholly on the
+   *  camera side of one of the other's visible faces; otherwise by centre depth. */
+  private orderParts(project: (x: number, y: number, z: number) => [number, number], scr: Float32Array): number[] {
+    const kz = this.kz, P = this.parts;
+    const tl = Math.hypot(kz, kz, 1), toCam: V3 = [kz / tl, kz / tl, 1 / tl];
+    const info = P.map((p) => {
+      let lo = Infinity, hi = -Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < p.v.length; i += 3) {
+        const d = (p.v[i] + p.v[i + 1]) * kz + p.v[i + 2];
+        lo = Math.min(lo, d); hi = Math.max(hi, d);
+        const [sx, sy] = project(p.v[i], p.v[i + 1], p.v[i + 2]);
+        x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+      }
+      // visible face planes (outward normal, offset), one per distinct triangle plane
+      const planes: number[][] = [];
+      for (let t = p.s; t < p.e; t++) {
+        const o = t * 9, pos = this.pos;
+        const a: V3 = [pos[o], pos[o + 1], pos[o + 2]], b: V3 = [pos[o + 3], pos[o + 4], pos[o + 5]], c: V3 = [pos[o + 6], pos[o + 7], pos[o + 8]];
+        let n = cross(sub(b, a), sub(c, a));
+        if (Math.hypot(n[0], n[1], n[2]) < 1e-9) continue;
+        n = norm(n);
+        if (dot(n, toCam) < 0) n = [-n[0], -n[1], -n[2]];
+        const d = dot(n, a);
+        if (!planes.some((q) => Math.abs(q[0] - n[0]) < 1e-3 && Math.abs(q[1] - n[1]) < 1e-3 && Math.abs(q[2] - n[2]) < 1e-3 && Math.abs(q[3] - d) < 1e-3)) planes.push([n[0], n[1], n[2], d]);
+      }
+      return { c: (lo + hi) / 2, x0, x1, y0, y1, planes };
+    });
+    const EPS = 0.045;
+    // does part b lie wholly in front of a visible face of part a?
+    const inFront = (a: number, b: number) => {
+      const v = P[b].v;
+      for (const q of info[a].planes) {
+        let ok = true;
+        for (let i = 0; i < v.length && ok; i += 3) if (q[0] * v[i] + q[1] * v[i + 1] + q[2] * v[i + 2] - q[3] < -EPS) ok = false;
+        if (ok) return true;
+      }
+      return false;
+    };
+    const n = P.length;
+    const after: number[][] = P.map(() => []);
+    const indeg = new Array(n).fill(0);
+    for (let a = 0; a < n; a++)
+      for (let b = a + 1; b < n; b++) {
+        const A = info[a], B = info[b];
+        if (A.x1 <= B.x0 || B.x1 <= A.x0 || A.y1 <= B.y0 || B.y1 <= A.y0) continue;
+        let bf = inFront(a, b), af = inFront(b, a);
+        if (bf === af) {
+          // overlapping (or touching) parts: compare the two front surfaces where both are on screen
+          const v = this.compareAt(a, b, info[a], info[b], scr);
+          if (v === 0) continue;
+          bf = v > 0; af = !bf;
+        }
+        if (bf) { after[a].push(b); indeg[b]++; } else { after[b].push(a); indeg[a]++; }
+      }
+    // Kahn's algorithm, picking the farthest ready part first; cycles broken by centre depth
+    const done = new Array(n).fill(false);
+    const out: number[] = [];
+    const byDepth = [...Array(n).keys()].sort((p, q) => info[p].c - info[q].c);
+    while (out.length < n) {
+      let pick = -1;
+      for (const k of byDepth) if (!done[k] && indeg[k] === 0) { pick = k; break; }
+      if (pick < 0) for (const k of byDepth) if (!done[k]) { pick = k; break; }
+      done[pick] = true;
+      out.push(pick);
+      for (const k of after[pick]) indeg[k]--;
+    }
+    const tris: number[] = [];
+    for (const k of out) for (let t = P[k].s; t < P[k].e; t++) tris.push(t);
+    return tris;
+  }
+
+  /** Vertex arrays plus an index buffer that draws triangles from far to near. */
+  finish(project: (x: number, y: number, z: number) => [number, number]) {
+    const nv = this.pos.length / 3;
+    const aPosition = new Float32Array(nv * 2);
+    for (let v = 0; v < nv; v++) {
+      const [sx, sy] = project(this.pos[v * 3], this.pos[v * 3 + 1], this.pos[v * 3 + 2]);
+      aPosition[v * 2] = sx; aPosition[v * 2 + 1] = sy;
+    }
+    let order: number[];
+    if (this.parts.length) {
+      order = this.orderParts(project, aPosition);
+      // triangles outside any part (none for models) go first
+      const inPart = new Uint8Array(this.depth.length);
+      for (const t of order) inPart[t] = 1;
+      const rest = [...this.depth.keys()].filter((t) => !inPart[t]);
+      order = [...rest, ...order];
+    } else order = this.depth.map((d, i) => [d, i] as [number, number]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+    const index = new Uint32Array(nv);
+    order.forEach((t, k) => { index[k * 3] = t * 3; index[k * 3 + 1] = t * 3 + 1; index[k * 3 + 2] = t * 3 + 2; });
+    return {
+      aPosition,
+      aWorld: new Float32Array(this.pos),
+      aNormal: new Float32Array(this.nrm),
+      aMat: new Float32Array(this.mat),
+      aUV: new Float32Array(this.uv),
+      aHz: new Float32Array(this.hz),
+      index,
+    };
+  }
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+export interface TessOptions {
+  /** Translate everything by this (world). */
+  origin: V3;
+  /** Direction toward the camera (for back-face culling). */
+  toCam: V3;
+  /** Tessellation detail multiplier. */
+  detail?: number;
+}
+
+/** Add a polygon (convex, coplanar) as a fan of triangles. */
+function polyFan(b: Builder, pts: V3[], n: V3, mat: number, uvs: [number, number][], hzs: number[], opt: TessOptions) {
+  b.note(pts);
+  if (dot(n, opt.toCam) <= 1e-4) return;
+  for (let k = 1; k + 1 < pts.length; k++) b.tri(pts[0], pts[k], pts[k + 1], n, n, n, mat, uvs[0], uvs[k], uvs[k + 1], hzs[0], hzs[k], hzs[k + 1]);
+}
+
+/** Pattern uv for a flat surface with normal n at point p (matches the pixel ray tracer). */
+function patternUV(p: V3, n: V3): [number, number] {
+  if (Math.abs(n[2]) > 0.9) return [p[0], p[1]];
+  return Math.abs(n[0]) > Math.abs(n[1]) ? [p[1], p[2]] : [p[0], p[2]];
+}
+
+export function tessellate(prims: Prim[], b: Builder, opt: TessOptions) {
+  const [ox, oy, oz] = opt.origin;
+  const W = (p: V3): V3 => [p[0] + ox, p[1] + oy, p[2] + oz];
+  const det = opt.detail ?? 1;
+  for (const pr of prims) {
+    b.beginPart();
+    tessPrim(pr, b, opt, W, det);
+    b.endPart();
+  }
+}
+
+function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det: number) {
+  {
+    switch (pr.t) {
+      case 'box': {
+        const [x0, y0, z0] = pr.min, [x1, y1, z1] = pr.max;
+        const faces: [V3, V3[]][] = [
+          [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+          [[1, 0, 0], [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]]],
+          [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
+          [[-1, 0, 0], [[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]]],
+          [[0, -1, 0], [[x1, y0, z1], [x0, y0, z1], [x0, y0, z0], [x1, y0, z0]]],
+        ];
+        for (const [n, pts] of faces) {
+          const mat = n[2] > 0.5 && pr.top !== undefined ? pr.top : pr.mat;
+          const sz: V3 = [x1 - x0 || 1, y1 - y0 || 1, z1 - z0 || 1];
+          const uvs = pts.map((p): [number, number] => {
+            if (DECAL.has(mat)) {
+              const r = [(p[0] - x0) / sz[0], (p[1] - y0) / sz[1], (p[2] - z0) / sz[2]];
+              if (n[2] > 0.5) return [r[0], r[1]];
+              if (Math.abs(n[0]) > 0.5) return [n[0] > 0 ? 1 - r[1] : r[1], 1 - r[2]];
+              return [n[1] > 0 ? r[0] : 1 - r[0], 1 - r[2]];
+            }
+            if (mat === M.Berry) return [pr.tint ?? 0, 0];
+            return patternUV(W(p), n);
+          });
+          polyFan(b, pts.map(W), n, mat, uvs, pts.map((p) => p[2]), opt);
+        }
+        break;
+      }
+      case 'ell': {
+        const L = Math.max(4, Math.round(7 * det)), S = Math.max(6, Math.round(12 * det));
+        const faceted = FACETED.has(pr.mat);
+        const P = (i: number, j: number): [V3, V3] => {
+          const th = (i / L) * Math.PI, ph = (j / S) * Math.PI * 2 + (pr.tint ?? 0) * 0.37;
+          const u: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
+          const p: V3 = [pr.c[0] + u[0] * pr.r[0], pr.c[1] + u[1] * pr.r[1], pr.c[2] + u[2] * pr.r[2]];
+          return [p, norm([u[0] / pr.r[0], u[1] / pr.r[1], u[2] / pr.r[2]])];
+        };
+        const uvOf = (p: V3): [number, number] => (pr.mat === M.Berry ? [pr.tint ?? 0, 0] : [Math.atan2(p[1] - pr.c[1], p[0] - pr.c[0]) * 0.3 + p[0] * 0, p[2]]);
+        for (let i = 0; i < L; i++)
+          for (let j = 0; j < S; j++) {
+            const [a, na] = P(i, j), [bb, nb] = P(i + 1, j), [c, nc] = P(i + 1, j + 1), [d, nd] = P(i, j + 1);
+            const tri = (p: V3, q: V3, r: V3, np: V3, nq: V3, nr: V3) => {
+              let fn = cross(sub(q, p), sub(r, p));
+              if (Math.hypot(...fn) < 1e-9) return;
+              fn = norm(fn);
+              if (dot(fn, np) < 0) { const t = q; q = r; r = t; const tn = nq; nq = nr; nr = tn; fn = [-fn[0], -fn[1], -fn[2]]; }
+              const [A, B, C] = [W(p), W(q), W(r)];
+              b.note([A, B, C]);
+              if (dot(fn, opt.toCam) <= 0) return;
+              const [n1, n2, n3] = faceted ? [fn, fn, fn] : [np, nq, nr];
+              b.tri(A, B, C, n1, n2, n3, pr.mat, uvOf(A), uvOf(B), uvOf(C), p[2], q[2], r[2]);
+            };
+            tri(a, bb, c, na, nb, nc);
+            tri(a, c, d, na, nc, nd);
+          }
+        break;
+      }
+      case 'cyl': case 'cone': {
+        const r0 = pr.t === 'cyl' ? pr.r : pr.r0, r1 = pr.t === 'cyl' ? pr.r : pr.r1;
+        const S = Math.max(8, Math.round(16 * det));
+        const k = (r0 - r1) / (pr.z1 - pr.z0);
+        const ring = (r: number, z: number, j: number): V3 => {
+          const a = (j / S) * Math.PI * 2;
+          return [pr.c[0] + Math.cos(a) * r, pr.c[1] + Math.sin(a) * r, z];
+        };
+        const nAt = (j: number): V3 => { const a = (j / S) * Math.PI * 2; return norm([Math.cos(a), Math.sin(a), k]); };
+        const uvAt = (j: number, z: number): [number, number] => [(j / S) * Math.PI * 2 * Math.max(r0, r1), z + opt.origin[2]];
+        for (let j = 0; j < S; j++) {
+          const a = ring(r0, pr.z0, j), bb = ring(r0, pr.z0, j + 1), c = ring(r1, pr.z1, j + 1), d = ring(r1, pr.z1, j);
+          const na = nAt(j), nb = nAt(j + 1);
+          const mid = norm([na[0] + nb[0], na[1] + nb[1], na[2] + nb[2]]);
+          b.note([W(a), W(bb), W(c), W(d)]);
+          if (dot(mid, opt.toCam) <= -0.05) continue;
+          b.tri(W(a), W(d), W(c), na, na, nb, pr.mat, uvAt(j, pr.z0), uvAt(j, pr.z1), uvAt(j + 1, pr.z1), pr.z0, pr.z1, pr.z1);
+          b.tri(W(a), W(c), W(bb), na, nb, nb, pr.mat, uvAt(j, pr.z0), uvAt(j + 1, pr.z1), uvAt(j + 1, pr.z0), pr.z0, pr.z1, pr.z0);
+        }
+        if (r1 > 0.001) {
+          const top = pr.t === 'cyl' && pr.top !== undefined ? pr.top : pr.mat;
+          const pts = Array.from({ length: S }, (_, j) => ring(r1, pr.z1, j));
+          polyFan(b, pts.map(W), [0, 0, 1], top, pts.map((p) => patternUV(W(p), [0, 0, 1])), pts.map(() => pr.z1), opt);
+        }
+        break;
+      }
+      case 'poly': {
+        // each plane's face = a big square on the plane clipped by all the other planes
+        const planes = pr.planes;
+        for (let i = 0; i < planes.length; i++) {
+          const [a, bq, c, d] = planes[i];
+          const len = Math.hypot(a, bq, c);
+          const n: V3 = [a / len, bq / len, c / len];
+          const center: V3 = [n[0] * d / len, n[1] * d / len, n[2] * d / len];
+          const t = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+          const bt = cross(n, t);
+          const R = 40;
+          let poly: V3[] = [
+            [center[0] + (t[0] + bt[0]) * R, center[1] + (t[1] + bt[1]) * R, center[2] + (t[2] + bt[2]) * R],
+            [center[0] + (t[0] - bt[0]) * R, center[1] + (t[1] - bt[1]) * R, center[2] + (t[2] - bt[2]) * R],
+            [center[0] + (-t[0] - bt[0]) * R, center[1] + (-t[1] - bt[1]) * R, center[2] + (-t[2] - bt[2]) * R],
+            [center[0] + (-t[0] + bt[0]) * R, center[1] + (-t[1] + bt[1]) * R, center[2] + (-t[2] + bt[2]) * R],
+          ];
+          for (let j = 0; j < planes.length && poly.length; j++) {
+            if (j === i) continue;
+            const [pa, pb, pc, pd] = planes[j];
+            const f = (p: V3) => pa * p[0] + pb * p[1] + pc * p[2] - pd;
+            const out: V3[] = [];
+            for (let k = 0; k < poly.length; k++) {
+              const p = poly[k], q = poly[(k + 1) % poly.length];
+              const fp = f(p), fq = f(q);
+              if (fp <= 1e-7) out.push(p);
+              if ((fp <= 1e-7) !== (fq <= 1e-7)) {
+                const s = fp / (fp - fq);
+                out.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s]);
+              }
+            }
+            poly = out;
+          }
+          if (poly.length < 3) continue;
+          b.note(poly.map(W));
+          if (dot(n, opt.toCam) <= 1e-4) continue;
+          // make the winding face the normal
+          const fn = cross(sub(poly[1], poly[0]), sub(poly[2], poly[0]));
+          if (dot(fn, n) < 0) poly.reverse();
+          const roofU = (p: V3): [number, number] => {
+            const w = W(p);
+            if (Math.abs(n[2]) > 0.9) return [w[0], w[1]];
+            const alongY = pr.uAxis === 'y' || (pr.uAxis === undefined && Math.abs(n[0]) > Math.abs(n[1]));
+            return [alongY ? w[1] : w[0], w[2]];
+          };
+          polyFan(b, poly.map(W), n, pr.mat, poly.map(roofU), poly.map((p) => p[2]), opt);
+        }
+        break;
+      }
+    }
+  }
+}

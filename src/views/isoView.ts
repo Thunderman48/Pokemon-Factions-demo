@@ -17,6 +17,8 @@ import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildVectorTerrain } from './vectorTerrain';
+import { buildGpuScene, type GpuScene } from '../gpu/scene';
+import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
 import type { View, ViewCtx } from './View';
@@ -98,8 +100,12 @@ export class IsoView implements View {
     this.app.stage.removeChild(this.root);
   }
 
+  private gpu: GpuScene | null = null;
+  private gpuSeason = '';
+
   private artKey(): string {
     const c = this.ctx;
+    if (GPU_PACKS.has(c.packId)) return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
     return `${c.scene}:${c.packId}:${c.tileSize}:${c.look}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
   }
 
@@ -113,6 +119,22 @@ export class IsoView implements View {
         if (b.kind === 'command') b.tier = this.ctx.tier;
         b.construction = this.ctx.construction;
       }
+    if (GPU_PACKS.has(this.ctx.packId)) {
+      // the Storybook style is drawn live on the GPU: no pixel bake
+      progress?.(0.3, 'Building the painted scene');
+      await new Promise((r) => setTimeout(r, 0));
+      const t0 = performance.now();
+      this.clearStatic();
+      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season);
+      this.gpuSeason = this.ctx.season;
+      this.lastBakeMs = performance.now() - t0;
+      this.builtFor = key;
+      this.proj = new Projection(this.ctx.tileSize);
+      this.applyGpu(this.gpu);
+      this.fogVersion = -1;
+      if (center) this.setCenter(center.x, center.y);
+      return;
+    }
     let result = this.cache.get(key);
     if (!result) {
       result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, look: this.ctx.look, map: map.toData() }, progress ?? (() => {}));
@@ -130,6 +152,7 @@ export class IsoView implements View {
   // ---------------- static art ----------------
 
   private clearStatic() {
+    this.waterLayer.filters = [this.water];
     for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); }
     this.units.clear();
     for (const m of this.markers) m.destroy();
@@ -144,6 +167,7 @@ export class IsoView implements View {
     this.sway = [];
     this.anims = [];
     this.fogWorld.removeChildren().forEach((c) => c.destroy());
+    if (this.gpu) { this.gpu.destroy(); this.gpu = null; }
   }
 
   private applyBake(r: BakeResult) {
@@ -210,6 +234,22 @@ export class IsoView implements View {
     this.buildFogMesh();
   }
 
+  private applyGpu(g: GpuScene) {
+    this.waterLayer.filters = null; // the water shader animates itself
+    for (const m of g.ground) { this.groundLayer.addChild(m); this.staticSprites.push(m); }
+    for (const m of g.water) { this.waterLayer.addChild(m); this.staticSprites.push(m); }
+    for (const o of g.objects) { o.mesh.zIndex = o.key; this.objects.addChild(o.mesh); this.staticSprites.push(o.mesh); }
+    this.ctx.minimap = g.minimap;
+    this.setGpuGrade();
+    this.buildFogMesh();
+  }
+
+  private setGpuGrade() {
+    const autumn = this.ctx.season === 'autumn';
+    this.grade.set({ saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: autumn ? 0.3 : 0.14, vignette: autumn ? 0.2 : 0.14, haze: autumn ? 0.12 : 0.22 });
+    this.worldLayer.filters = [this.grade];
+  }
+
   /** Fog drawn over the same surfaces as the terrain, in painter order, coloured by the fog texture. */
   private buildFogMesh() {
     const map = this.ctx.world.map;
@@ -267,6 +307,15 @@ export class IsoView implements View {
     this.fogWorld.scale.set(z);
     const pack = getPixelPack(this.ctx.packId);
     this.water.update(this.time, pack.waterAnim, z, ox, oy);
+    if (this.gpu) {
+      this.gpu.update(this.time);
+      if (this.gpuSeason !== this.ctx.season) {
+        this.gpuSeason = this.ctx.season;
+        this.gpu.setSeason(this.ctx.season);
+        this.ctx.minimap = this.gpu.minimap;
+        this.setGpuGrade();
+      }
+    }
     for (const w of this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
     for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
 

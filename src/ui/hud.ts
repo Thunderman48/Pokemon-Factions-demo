@@ -2,7 +2,7 @@
 // fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
 import { CONFIG } from '../config';
-import { hasPack, PACK_IDS } from '../packs';
+import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
 import type { BuildingLook, PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
 import type { ViewCtx } from '../views/View';
@@ -16,6 +16,7 @@ export interface HudActions {
   setTier(t: number): void;
   setConstruction(c: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
+  setSeason(s: 'summer' | 'autumn'): void;
   toggleFog(): void;
   spawn(): void;
 }
@@ -34,6 +35,7 @@ export class Hud {
   private tierBtns = new Map<number, HTMLButtonElement>();
   private buildBtns = new Map<string, HTMLButtonElement>();
   private sceneBtns = new Map<string, HTMLButtonElement>();
+  private seasonBtns = new Map<string, HTMLButtonElement>();
   private fogBtn: HTMLButtonElement;
   private stats: HTMLDivElement;
   private selPanel: HTMLDivElement;
@@ -74,6 +76,8 @@ export class Hud {
       if (!hasPack(p)) { b.disabled = true; b.title += ' (coming next)'; b.classList.add('soon'); }
       this.packBtns.set(p, b);
     }
+    const rsea = row(TEXT.season);
+    for (const s of ['summer', 'autumn'] as const) this.seasonBtns.set(s, opt(rsea, TEXT.seasons[s], () => actions.setSeason(s), 'Storybook style only'));
     const rb = row(TEXT.buildings);
     for (const l of ['medieval', 'pokemon'] as BuildingLook[]) this.lookBtns.set(l, opt(rb, TEXT.looks[l], () => actions.setLook(l)));
     const rtier = row(TEXT.tier);
@@ -130,7 +134,18 @@ export class Hud {
 
   refresh() {
     for (const [t, b] of this.tileBtns) b.classList.toggle('active', t === this.ctx.tileSize);
-    for (const [l, b] of this.lookBtns) b.classList.toggle('active', l === this.ctx.look);
+    // the Storybook style always uses the Pokémon buildings; seasons only apply to it
+    const story = GPU_PACKS.has(this.ctx.packId);
+    for (const [l, b] of this.lookBtns) {
+      b.classList.toggle('active', story ? l === 'pokemon' : l === this.ctx.look);
+      b.disabled = story && l === 'medieval';
+      b.classList.toggle('soon', story && l === 'medieval');
+    }
+    for (const [s, b] of this.seasonBtns) {
+      b.classList.toggle('active', story && s === this.ctx.season);
+      b.disabled = !story;
+      b.classList.toggle('soon', !story);
+    }
     for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
     for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
     this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction);

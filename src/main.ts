@@ -47,7 +47,7 @@ async function main() {
   };
   const first = sceneState('map');
   const ctx: ViewCtx = {
-    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'gen3', look: 'medieval', tier: 1, construction: false,
+    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'gen3', look: 'medieval', tier: 1, construction: false, season: 'summer',
     tileSize: CONFIG.defaultTileSize, markers: [], minimap: null,
   };
 
@@ -107,6 +107,7 @@ async function main() {
     setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setConstruction: (c) => { ctx.construction = c; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setScene: switchScene,
+    setSeason: (s) => { ctx.season = s; hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
   }, controls, () => view);
