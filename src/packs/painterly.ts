@@ -6,11 +6,10 @@ import { M } from '../render/materials';
 import { bayer, clamp01, fbm, hash2, hex, noise2, pick, put, ramp, type RGB } from '../render/util';
 import { brightness, makeProps, stamp } from './common';
 import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './gen3';
-import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Ramps, type Style } from './materials';
-import type { GradeParams, PixelPack, Surface } from './types';
+import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Style } from './materials';
+import type { PixelPack, Surface } from './types';
 
-/** Original Painterly colours (palette options recolour this set, see palettes.ts). */
-export const PAINTERLY_C = {
+const C = {
   grass: ramp('#21484c', '#2a6058', '#3a7e5c', '#559c58', '#76b854', '#9cd05e', '#c4e676'),
   grassHigh: ramp('#264c4c', '#326656', '#46865a', '#62a456', '#86c058', '#acd866', '#d2ec84'),
   grassTop: ramp('#2e5050', '#3c6c58', '#52905a', '#72aa58', '#94c45c', '#bcdc70', '#e0f094'),
@@ -25,22 +24,11 @@ export const PAINTERLY_C = {
   bridgeSide: ramp('#2a2028', '#3e2e30', '#563e3a'),
   foam: hex('#eef6ee'),
   flowers: [hex('#f8f0d0'), hex('#f8d070'), hex('#f0b0a0')],
-  tallSprite: ramp('#24564e', '#336e52', '#4a8a54', '#6aa656', '#94c25c'),
-  tallOutline: hex('#22484a'),
-  decorStone: ramp('#56505e', '#8a7a74', '#bca88e'),
-  decorMush: [hex('#d0604a'), hex('#f8f0dc'), hex('#e0ccaa')],
-  decorWood: ramp('#40302e', '#62483a', '#8e6c50', '#b89272'),
-  decorLeaves: [hex('#dc8a40'), hex('#f0b850'), hex('#c45a36')],
-  decorOutline: hex('#3a3644'),
-  mmTree: hex('#2e6a50'), mmRock: hex('#8a7670'), mmBush: hex('#b06070'), mmRuin: hex('#bca68e'),
 };
-export type PainterlyColours = typeof PAINTERLY_C;
-/** Colour lists that are not dark → light ramps. */
-export const PAINTERLY_LISTS = new Set(['flowers', 'decorMush', 'decorLeaves']);
 
 const STYLE: Style = { amb: 0.1, diff: 0.78, shadowK: 0.7, aoK: 0.45, dither: 1.1, pattern: 0.7 };
 
-export const PAINTERLY_RAMPS = makeRamps({
+const RAMPS = makeRamps({
   [M.Leaves]: ['#1c3a44', '#22504c', '#2e6a50', '#448650', '#62a250', '#88be56', '#b4d86a'],
   [M.LeavesPine]: ['#17323c', '#1e4646', '#285c4c', '#367450', '#4a8c54', '#66a65c'],
   [M.LeavesAutumn]: ['#4a2a3a', '#7a3a30', '#ac5630', '#d27c38', '#eaa448', '#f6cc68', '#fbe69a'],
@@ -72,8 +60,6 @@ function lightOf(s: Surface): number {
   return clamp01(sun * (1 - s.shadow * 0.78) - s.ao * 0.4);
 }
 
-/** Build the Painterly pack from a colour set (the original one or a palette's). */
-export function makePainterly(C: PainterlyColours, RAMPS: Ramps, opt: { grade?: GradeParams; palette?: RGB[] } = {}): PixelPack {
 function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
   const lv = Math.round(s.wz);
   const G = lv >= 2 ? C.grassTop : lv === 1 ? C.grassHigh : C.grass;
@@ -105,8 +91,7 @@ const pack: PixelPack = {
   shadow: { strength: 0.65, soft: 0.22, length: 1.25 },
   waterAnim: 0.55,
   wind: 0.55,
-  grade: opt.grade ?? { saturation: 0.96, contrast: 0.97, brightness: 1.02, warmth: 0.18, vignette: 0.14, haze: 0.55 },
-  palette: opt.palette,
+  grade: { saturation: 0.96, contrast: 0.97, brightness: 1.02, warmth: 0.18, vignette: 0.14, haze: 0.55 },
 
   shadeTerrain(s, out, o) {
     if (s.face !== 0) {
@@ -197,16 +182,16 @@ const pack: PixelPack = {
   props: makeProps({ lobes: 6, canopy: 1.08, trunk: 1.1, pineTiers: 4 }),
 
   tallGrass(T, variant, front) {
-    return tallGrassSprite(T, variant, front, C.tallSprite, C.tallOutline, 4);
+    return tallGrassSprite(T, variant, front, ramp('#24564e', '#336e52', '#4a8a54', '#6aa656', '#94c25c'), hex('#22484a'), 4);
   },
 
   decor(kind, T, v) {
     return decorSprite(kind, T, v, {
-      stone: C.decorStone,
-      mush: C.decorMush,
-      wood: C.decorWood,
-      leaves: C.decorLeaves,
-      outline: C.decorOutline,
+      stone: ramp('#56505e', '#8a7a74', '#bca88e'),
+      mush: [hex('#d0604a'), hex('#f8f0dc'), hex('#e0ccaa')],
+      wood: ramp('#40302e', '#62483a', '#8e6c50', '#b89272'),
+      leaves: [hex('#dc8a40'), hex('#f0b850'), hex('#c45a36')],
+      outline: hex('#3a3644'),
     });
   },
 
@@ -217,12 +202,10 @@ const pack: PixelPack = {
   minimap(map, i, j) {
     return minimapColor(map, i, j, {
       grass: C.grass[4], tall: C.tall[1], dirt: C.dirt[3], sand: C.sand[3], paved: C.paved[3],
-      water: C.water[3], shallow: C.water[5], bridge: C.bridge[3], tree: C.mmTree, rock: C.mmRock,
-      bush: C.mmBush, ruin: C.mmRuin, high: C.grassHigh[4], higher: C.grassTop[4],
+      water: C.water[3], shallow: C.water[5], bridge: C.bridge[3], tree: hex('#2e6a50'), rock: hex('#8a7670'),
+      bush: hex('#b06070'), ruin: hex('#bca68e'), high: C.grassHigh[4], higher: C.grassTop[4],
     });
   },
 };
-return pack;
-}
 
-export default makePainterly(PAINTERLY_C, PAINTERLY_RAMPS);
+export default pack;

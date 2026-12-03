@@ -65,18 +65,3 @@ Copied from each sprite's `credits.txt` in SpriteCollab (date, artist, current/o
 All terrain, props, buildings and UI art is original and generated in code for this test (`src/packs/`, `src/models/`, `src/render/`). No outside tile sets or images are used.
 
 The Pokémon versions of the buildings use the Poké Ball emblem and the Pokémon Center "P" and Poké Mart "M" signs at the owner's request. These are trademarks of Nintendo / The Pokémon Company, fine for a personal fan project; swap them before any public release (see the IP note in the wiki's Open Questions).
-
-## Colour palettes
-
-The **PALETTE** options of the Lush and Painterly packs recolour them with these Lospec palettes (palette colours only). Thanks to their authors:
-
-| Palette | Author | Link |
-| --- | --- | --- |
-| Resurrect 64 | Kerrie Lake | https://lospec.com/palette-list/resurrect-64 |
-| Sweet Canyon Extended 64 | Mr Slime | https://lospec.com/palette-list/sweet-canyon-extended-64 |
-| Endesga 32 | ENDESGA | https://lospec.com/palette-list/endesga-32 |
-| Lospec 500 | Lospec community | https://lospec.com/palette-list/lospec500 |
-| Apollo | AdamCYounis | https://lospec.com/palette-list/apollo |
-| Journey | PineappleOnPizza | https://lospec.com/palette-list/journey |
-
-The colour lists were copied from the built-in palette list of the MIT-licensed npm package `image-to-pixel`, because lospec.com could not be reached from the build machine. Lospec palettes are shared for anyone to use; please check each palette page before a public release.

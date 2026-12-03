@@ -1,7 +1,6 @@
 // What a view provides. The input, HUD and minimap only talk to the view through this,
 // so a different renderer (e.g. a future 3D one) could be swapped in.
 import type { BuildingLook, PackId } from '../packs/types';
-import type { PaletteId } from '../packs/palettes';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
 import type { SpeciesSprites } from '../sprites/pmd';
@@ -26,8 +25,6 @@ export interface ViewCtx {
   markers: Marker[];
   /** Season for the Storybook style. */
   season: 'summer' | 'autumn';
-  /** Chosen palette per art pack (packs without palette options ignore it). */
-  palettes: Partial<Record<PackId, PaletteId>>;
   /** Per-tile minimap colours from the last art bake. */
   minimap: Uint8ClampedArray | null;
 }

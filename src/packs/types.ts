@@ -117,8 +117,6 @@ export interface PixelPack {
   minimap(map: GameMap, i: number, j: number): RGB;
   /** Present for the non-pixel pack: terrain is drawn as vector shapes instead of baked pixels. */
   vector?: VectorStyle;
-  /** When set, the bake snaps every pixel to these colours (palette options). */
-  palette?: RGB[];
   /** Sprite outline thickness in render pixels (default 1). */
   outlineWidth?: number;
 }
