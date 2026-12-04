@@ -6,6 +6,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 40,
     "fh": 48,
     "durations": [
@@ -20,6 +21,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 24,
     "fh": 32,
     "durations": [
@@ -29,6 +31,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 64,
     "fh": 72,
     "hit": 3,
@@ -56,6 +59,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 40,
     "fh": 40,
     "durations": [
@@ -70,6 +74,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 32,
     "fh": 40,
     "durations": [
@@ -83,6 +88,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 64,
     "fh": 72,
     "hit": 6,
@@ -111,6 +117,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 32,
     "fh": 48,
     "durations": [
@@ -122,6 +129,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 32,
     "fh": 64,
     "durations": [
@@ -135,6 +143,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 64,
     "fh": 88,
     "hit": 3,
@@ -161,6 +170,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 48,
     "fh": 40,
     "durations": [
@@ -175,6 +185,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 32,
     "fh": 32,
     "durations": [
@@ -190,6 +201,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 64,
     "fh": 72,
     "hit": 3,
@@ -216,6 +228,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 32,
     "fh": 32,
     "durations": [
@@ -227,6 +240,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 32,
     "fh": 32,
     "durations": [
@@ -238,6 +252,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 64,
     "fh": 64,
     "hit": 1,
@@ -264,6 +279,7 @@
   "anims": {
    "walk": {
     "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
     "fw": 40,
     "fh": 56,
     "durations": [
@@ -275,6 +291,7 @@
    },
    "idle": {
     "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
     "fw": 40,
     "fh": 56,
     "durations": [
@@ -287,6 +304,7 @@
    },
    "attack": {
     "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
     "fw": 72,
     "fh": 96,
     "hit": 6,

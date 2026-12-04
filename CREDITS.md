@@ -6,6 +6,8 @@ Pokémon and all related names and characters belong to Nintendo, The Pokémon C
 
 ## Sprites used
 
+Each animation also has a `-Shadow.png` sheet from the same set (it marks where the Pokémon stands in each frame); it has the same artist and license as its animation.
+
 | Pokémon | SpriteCollab ID | Animation | Artist | License |
 | --- | --- | --- | --- | --- |
 | Eevee | 0133 | Walk | Spike Chunsoft | Official game sprite (see note) |

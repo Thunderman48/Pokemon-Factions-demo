@@ -12,6 +12,9 @@ export interface AnimInfo {
   frames: number;
   /** Feet position for this animation: px below the frame centre. */
   footY: number;
+  /** Where the Pokémon stands in each frame, from the PMD Shadow sheet: [x, y] px from the frame centre,
+   *  indexed (row * frames + frame) * 2. Null if the sheet has no markers. */
+  anchor: Float32Array | null;
 }
 
 export interface SpeciesSprites {
@@ -27,7 +30,7 @@ export interface SpeciesSprites {
   portrait: string | null;
 }
 
-interface ManifestAnim { file: string; fw: number; fh: number; hit?: number; durations: number[] }
+interface ManifestAnim { file: string; shadowFile?: string; fw: number; fh: number; hit?: number; durations: number[] }
 interface ManifestEntry { name: string; id: string; shadow: number; anims: Record<string, ManifestAnim>; portrait?: string }
 
 const LOAD_TIMEOUT_MS = 15000;
@@ -65,15 +68,48 @@ export async function loadSprites(base = 'sprites/', onProgress?: (done: number,
         const img = await loadImage(`${base}${key}/${a.file}`);
         onProgress?.(++done, total);
         const durations = a.durations.map((d) => d * CONFIG.pmdFrameSeconds);
-        anims[name] = { img, fw: a.fw, fh: a.fh, durations, total: durations.reduce((s, d) => s + d, 0), frames: durations.length, footY: 0 };
+        const info: AnimInfo = { img, fw: a.fw, fh: a.fh, durations, total: durations.reduce((s, d) => s + d, 0), frames: durations.length, footY: 0, anchor: null };
+        if (a.shadowFile) info.anchor = markers(await loadImage(`${base}${key}/${a.shadowFile}`), info);
+        anims[name] = info;
       }
+      // feet: the Shadow-sheet marker where there is one, else the lowest pixel of the first facing-down frame
+      for (const a of Object.values(anims)) a.footY = a.anchor ? a.anchor[1] : scan(a).y1 - 1;
       const { footY, box } = measure(anims.idle, anims.walk);
-      // sheets don't always share one anchor, so find the feet in each animation's first facing-down frame
-      for (const a of Object.values(anims)) a.footY = scan(a).y1 - 1;
       out[key] = { key, name: e.name, shadow: e.shadow, anims, footY, box, portrait: e.portrait ? `${base}${key}/${e.portrait}` : null };
     }),
   );
   return out;
+}
+
+/** Centre of the shadow marker in every frame of every row (8 rows), relative to the frame centre. */
+function markers(img: HTMLImageElement, a: AnimInfo): Float32Array | null {
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, img.width, img.height).data;
+  const rows = Math.round(img.height / a.fh);
+  const out = new Float32Array(rows * a.frames * 2);
+  for (let r = 0; r < rows; r++)
+    for (let f = 0; f < a.frames; f++) {
+      let sx = 0, sy = 0, n = 0;
+      for (let y = 0; y < a.fh; y++)
+        for (let x = 0; x < a.fw; x++)
+          if (d[((r * a.fh + y) * img.width + f * a.fw + x) * 4 + 3] > 0) { sx += x; sy += y; n++; }
+      if (!n) return null;
+      out[(r * a.frames + f) * 2] = sx / n + 0.5 - a.fw / 2;
+      out[(r * a.frames + f) * 2 + 1] = sy / n + 0.5 - a.fh / 2;
+    }
+  return out;
+}
+
+/** Ground point of a frame (px from the frame centre). `keep` is how much of the frame's own movement
+ *  away from the first frame (an attack lunge) is kept: 0 = the Pokémon stays planted, 1 = full PMD lunge. */
+export function frameAnchor(a: AnimInfo, row: number, frame: number, keep = 0): [number, number] {
+  const m = a.anchor;
+  if (!m) return [0, a.footY];
+  const i = (row * a.frames + frame) * 2, i0 = row * a.frames * 2;
+  return [m[i] + (m[i0] - m[i]) * keep, m[i + 1] + (m[i0 + 1] - m[i + 1]) * keep];
 }
 
 function scan(a: AnimInfo) {
@@ -92,7 +128,7 @@ function scan(a: AnimInfo) {
 /** Find where the feet are and how big the body is, from the facing-down frames. */
 function measure(idle: AnimInfo, walk: AnimInfo) {
   const w = scan(walk), i = scan(idle);
-  const footY = Math.max(w.y1, i.y1) - 1;
+  const footY = walk.footY;
   return {
     footY,
     box: { left: Math.min(i.x0, w.x0), right: Math.max(i.x1, w.x1), top: Math.min(i.y0, w.y0) - footY, bottom: Math.max(i.y1, w.y1) - footY + 2 },

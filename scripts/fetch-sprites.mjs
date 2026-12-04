@@ -59,7 +59,10 @@ for (const s of SPECIES) {
     if (!a) throw new Error(`${s.name} has no ${want}`);
     const file = `${src}-Anim.png`;
     await writeFile(`${dir}/${file}`, await get(`${BASE}/sprite/${s.id}/${file}`, true));
-    entry.anims[want.toLowerCase()] = { file, fw: a.fw, fh: a.fh, hit: a.hit, durations: a.durations };
+    // the Shadow sheet marks where the Pokémon stands in every frame (the game anchors frames on it)
+    const shadowFile = `${src}-Shadow.png`;
+    await writeFile(`${dir}/${shadowFile}`, await get(`${BASE}/sprite/${s.id}/${shadowFile}`, true));
+    entry.anims[want.toLowerCase()] = { file, shadowFile, fw: a.fw, fh: a.fh, hit: a.hit, durations: a.durations };
   }
   // portrait (the HUD's selection panel): Normal emotion, 40×40
   await writeFile(`${dir}/portrait.png`, await get(`${BASE}/portrait/${s.id}/Normal.png`, true));
@@ -92,7 +95,7 @@ const lic = (l) => ({
   PMDCollab_2: 'PMD Collab license (CC BY-NC 4.0 terms: credit, non-commercial)',
 }[l] || l);
 
-let md = `# Credits\n\nPokémon sprites come from the [PMD Collab SpriteCollab](https://github.com/PMDCollab/SpriteCollab) repository ([sprites.pmdcollab.org](https://sprites.pmdcollab.org/)). The PMD Collab asks that every artist is credited. Fan-made sprites there are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial only). Sprites marked as official are ripped from the Pokémon Mystery Dungeon games and belong to their owners.\n\nPokémon and all related names and characters belong to Nintendo, The Pokémon Company and GAME FREAK. This is a personal, non-commercial fan test.\n\n## Sprites used\n\n| Pokémon | SpriteCollab ID | Animation | Artist | License |\n| --- | --- | --- | --- | --- |\n`;
+let md = `# Credits\n\nPokémon sprites come from the [PMD Collab SpriteCollab](https://github.com/PMDCollab/SpriteCollab) repository ([sprites.pmdcollab.org](https://sprites.pmdcollab.org/)). The PMD Collab asks that every artist is credited. Fan-made sprites there are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial only). Sprites marked as official are ripped from the Pokémon Mystery Dungeon games and belong to their owners.\n\nPokémon and all related names and characters belong to Nintendo, The Pokémon Company and GAME FREAK. This is a personal, non-commercial fan test.\n\n## Sprites used\n\nEach animation also has a \`-Shadow.png\` sheet from the same set (it marks where the Pokémon stands in each frame); it has the same artist and license as its animation.\n\n| Pokémon | SpriteCollab ID | Animation | Artist | License |\n| --- | --- | --- | --- | --- |\n`;
 for (const { s, used, portrait } of credits) {
   for (const w of WANT) {
     const u = used[w] || { author: 'unknown', license: 'unknown' };

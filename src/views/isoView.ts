@@ -15,7 +15,7 @@ import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
-import { frameAt } from '../sprites/pmd';
+import { frameAnchor, frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
 import { PLAYER } from '../sim/scene';
@@ -450,10 +450,13 @@ export class IsoView implements View {
       const [sx, sy] = this.proj.p(m.x, m.y, m.z);
       const [dx, dy] = this.proj.screenDir(m.fx, m.fy);
       const a = sp.anims[m.anim];
-      u.body.texture = this.frameTex(m.squad.species, m.anim, pmdRow(dx, dy), frameAt(a, m.animTime));
+      const row = pmdRow(dx, dy), fr = frameAt(a, m.animTime);
+      u.body.texture = this.frameTex(m.squad.species, m.anim, row, fr);
       const rx = Math.round(sx), ry = Math.round(sy);
+      // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
+      const [ax, ay] = frameAnchor(a, row, fr, m.anim === 'attack' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
-      u.body.position.set(Math.round(rx - a.fw / 2), Math.round(ry - a.footY - a.fh / 2));
+      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
       const key = this.proj.keyAt(m.x, m.y, m.z);
       u.body.zIndex = key + 0.0005;
       const sel = world.selected.has(m.squad);
