@@ -194,6 +194,8 @@ export function buildScene(): SceneDef {
     { species: 'eevee', team: PLAYER, x: 19.5, y: 47.5 },
     { species: 'zigzagoon', team: PLAYER, x: 17.5, y: 50.5 },
     { species: 'snorlax', team: PLAYER, x: 17.5, y: 45.5 },
+    // the party's worker (wiki Workers: Bidoof), so the worker card, Build menu and idle-worker button can be seen
+    { species: 'bidoof', team: PLAYER, x: 18.5, y: 52.5 },
     { species: 'kangaskhan', team: ENEMY, x: 51.5, y: 29.5 },
     { species: 'rattata', team: ENEMY, x: 12.5, y: 10.5 },
     { species: 'bidoof', team: ENEMY, x: 48.5, y: 47.5 },
