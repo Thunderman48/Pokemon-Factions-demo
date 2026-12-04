@@ -17,6 +17,7 @@ import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
+import { GPU_STYLES } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
@@ -119,12 +120,12 @@ export class IsoView implements View {
         b.construction = this.ctx.construction;
       }
     if (GPU_PACKS.has(this.ctx.packId)) {
-      // the Storybook style is drawn live on the GPU: no pixel bake
-      progress?.(0.3, 'Building the painted scene');
+      // the Toon and Painted styles are drawn live on the GPU: no pixel bake
+      progress?.(0.3, 'Building the scene');
       await new Promise((r) => setTimeout(r, 0));
       const t0 = performance.now();
       this.clearStatic();
-      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season);
+      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, this.ctx.packId === 'toon' ? 'toon' : 'painted');
       this.gpuSeason = this.ctx.season;
       this.lastBakeMs = performance.now() - t0;
       this.builtFor = key;
@@ -231,8 +232,8 @@ export class IsoView implements View {
   }
 
   private setGpuGrade() {
-    const autumn = this.ctx.season === 'autumn';
-    this.grade.set({ saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: autumn ? 0.3 : 0.14, vignette: autumn ? 0.2 : 0.14, haze: autumn ? 0.12 : 0.22 });
+    const style = GPU_STYLES[this.ctx.packId === 'toon' ? 'toon' : 'painted'];
+    this.grade.set(style.grade[this.ctx.season]);
     this.worldLayer.filters = [this.grade];
   }
 

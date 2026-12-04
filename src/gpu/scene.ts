@@ -1,7 +1,7 @@
-// Builds the Storybook scene: GPU meshes for terrain, water, props, decor, tall grass, Pokémon
-// buildings and campfire flames, plus the data textures the shaders read (tile info, shore
-// distance, soft shadows, season palettes). Meshes are grouped by depth key so they sort with the
-// Pokémon sprites like everything else.
+// Builds the GPU-drawn scene for the Painted and Toon styles: meshes for terrain, water, props,
+// decor, tall grass, buildings and campfire flames, plus the data textures the shaders read (tile
+// info, shore distance, soft shadows, season palettes). Meshes are grouped by depth key so they
+// sort with the Pokémon sprites like everything else. Toon adds ink outlines to model parts.
 import { BufferImageSource, Geometry, GlProgram, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import { CONFIG } from '../config';
 import { buildingHeight, buildingModel } from '../models/buildings';
@@ -13,9 +13,10 @@ import { makeProj, terrainPolys, tileInfo, type Proj } from '../render/terrain';
 import type { Prim } from '../render/trace';
 import { hash2 } from '../render/util';
 import { Decor, Ground, Prop, type GameMap } from '../sim/map';
-import { BLADE, litColor, paletteData, ROWS, type Season } from './palette';
-import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, VERTEX, WATER_FRAG } from './shaders';
-import { Builder, tessellate } from './tessellate';
+import { BLADE, INK, litColor, paletteData, ROWS, type GpuStyle, type Season } from './palette';
+import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
+import { GPU_STYLES } from './styles';
+import { Builder, tessellate, type InkOptions } from './tessellate';
 
 type V3 = [number, number, number];
 
@@ -27,9 +28,9 @@ function dataTex(w: number, h: number, data: Uint8Array, smooth: boolean): Textu
   });
 }
 
-function makeMesh(b: Builder, shader: Shader, proj: Proj): Mesh | null {
+function makeMesh(b: Builder, shader: Shader, proj: Proj, ink?: InkOptions): Mesh | null {
   if (!b.triCount) return null;
-  const d = b.finish((x, y, z) => proj.p(x, y, z));
+  const d = b.finish((x, y, z) => proj.p(x, y, z), ink);
   const geometry = new Geometry({
     attributes: {
       aPosition: { buffer: d.aPosition, format: 'float32x2' },
@@ -93,8 +94,15 @@ function decorPrims(d: Decor, v: number): Prim[] {
   }
 }
 
-export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene {
+/** Materials that never get a Toon outline (glass, decals, glowing flat bits). */
+const NO_INK = new Set<number>([M.Glass, M.GlassLit, M.DoorGlass, M.PokeBall, M.SignP, M.SignM, M.Fire, M.FieldLine, M.WaterPool, BLADE]);
+
+export function buildGpuScene(map: GameMap, T: number, season: Season, style: GpuStyle): GpuScene {
   const n = map.n;
+  const st = GPU_STYLES[style];
+  const ink: InkOptions | undefined = st.ink
+    ? { width: st.ink.width * T, fullSize: st.ink.fullSize * T, minScale: st.ink.minScale, minSize: st.ink.minSize * T, thin: st.ink.thin, skip: NO_INK, mat: INK }
+    : undefined;
   const H = T * CONFIG.cliffHeightTiles;
   const proj = makeProj(T, H);
   const kz = H / T;
@@ -163,8 +171,8 @@ export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene
     tile: dataTex(n, n, tileData, false),
     shore: dataTex(n * R, n * R, shoreData, true),
     shadow: dataTex(shadows.cells, shadows.cells, shadows.rgba(), true),
-    summer: dataTex(4, ROWS, paletteData('summer'), false),
-    autumn: dataTex(4, ROWS, paletteData('autumn'), false),
+    summer: dataTex(4, ROWS, paletteData('summer', style), false),
+    autumn: dataTex(4, ROWS, paletteData('autumn', style), false),
   };
 
   // ---------------- shaders ----------------
@@ -174,15 +182,17 @@ export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene
     uTile: { value: T, type: 'f32' },
     uSeason: { value: season === 'autumn' ? 1 : 0, type: 'f32' },
     uMapN: { value: n, type: 'f32' },
+    uInk: { value: st.terrainInk, type: 'f32' },
   });
   const palette = () => (season === 'autumn' ? textures.autumn : textures.summer).source;
   const mk = (frag: string, name: string, extra: Record<string, unknown>) =>
     new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
+  const toon = style === 'toon';
   const shaders = {
-    terrain: mk(TERRAIN_FRAG, 'story-terrain', { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source }),
-    water: mk(WATER_FRAG, 'story-water', { uShore: textures.shore.source, uShadow: textures.shadow.source }),
-    object: mk(OBJECT_FRAG, 'story-object', {}),
-    flame: mk(FLAME_FRAG, 'story-flame', {}),
+    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source }),
+    water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
+    object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${style}-object`, {}),
+    flame: mk(FLAME_FRAG, `${style}-flame`, {}),
   };
 
   // ---------------- terrain ----------------
@@ -249,14 +259,14 @@ export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene
       }
     }
 
-  // ---------------- buildings (always the Pokémon designs in this style) ----------------
+  // ---------------- buildings ----------------
   const objects: { mesh: Mesh; key: number }[] = [];
   const flames: Mesh[] = [];
   for (const b of map.buildings) {
     const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
     const bb = new Builder(kz);
     tessellate(buildingModel(spec), bb, { origin: [b.x, b.y, b.level], toCam, clipGround: true });
-    const mesh = makeMesh(bb, shaders.object, proj);
+    const mesh = makeMesh(bb, shaders.object, proj, ink);
     if (mesh) objects.push({ mesh, key: b.x + b.y + (b.w + b.h) / 2 + b.level });
     if (b.kind === 'campfire' && !b.construction) {
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -267,7 +277,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene
   }
 
   for (const [q, b] of groups) { const mesh = makeMesh(b, shaders.terrain, proj); if (mesh) objects.push({ mesh, key: q / 100 }); }
-  for (const [q, b] of objB) { const mesh = makeMesh(b, shaders.object, proj); if (mesh) objects.push({ mesh, key: q / 100 }); }
+  for (const [q, b] of objB) { const mesh = makeMesh(b, shaders.object, proj, ink); if (mesh) objects.push({ mesh, key: q / 100 }); }
   const groundMesh = makeMesh(ground, shaders.terrain, proj);
   const waterMesh = makeMesh(waterB, shaders.water, proj);
 
@@ -276,12 +286,12 @@ export function buildGpuScene(map: GameMap, T: number, season: Season): GpuScene
     ground: groundMesh ? [groundMesh] : [],
     water: waterMesh ? [waterMesh] : [],
     objects,
-    minimap: minimapColors(map, season),
+    minimap: minimapColors(map, season, style),
     setSeason(s) {
       season = s;
       uniforms.uniforms.uSeason = s === 'autumn' ? 1 : 0;
       for (const sh of allShaders) sh.resources.uPalette = palette();
-      this.minimap = minimapColors(map, s);
+      this.minimap = minimapColors(map, s, style);
     },
     update(time) {
       uniforms.uniforms.uTime = time;
@@ -332,7 +342,7 @@ function flameMesh(proj: Proj, x: number, y: number, z: number, T: number, shade
   return new Mesh({ geometry, shader } as never) as unknown as Mesh;
 }
 
-function minimapColors(map: GameMap, season: Season): Uint8ClampedArray {
+function minimapColors(map: GameMap, season: Season, style: GpuStyle): Uint8ClampedArray {
   const n = map.n;
   const out = new Uint8ClampedArray(n * n * 4);
   for (let j = 0; j < n; j++)
@@ -341,7 +351,7 @@ function minimapColors(map: GameMap, season: Season): Uint8ClampedArray {
       const p = map.prop[k];
       const m = p === Prop.Tree ? (map.sub[k] === 1 ? M.LeavesPine : map.sub[k] === 2 ? M.LeavesAutumn : M.Leaves)
         : p === Prop.Rock ? M.Rock : p === Prop.Bush ? M.Leaves : p !== Prop.None ? M.Ruin : (TERRAIN_TOP[map.ground[k]] ?? M.Grass);
-      const c = litColor(season, m);
+      const c = litColor(season, m, style);
       const f = 1 + map.level[k] * 0.06;
       out[k * 4] = Math.min(255, c[0] * f); out[k * 4 + 1] = Math.min(255, c[1] * f); out[k * 4 + 2] = Math.min(255, c[2] * f); out[k * 4 + 3] = 255;
     }

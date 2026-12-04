@@ -1,0 +1,32 @@
+// Tunable settings for the two GPU-drawn styles (Painted, Toon): outlines and the colour grade.
+// Numbers only; the shaders and the scene builder read them from here.
+import type { GpuStyle, Season } from './palette';
+
+export interface Grade { saturation: number; contrast: number; brightness: number; warmth: number; vignette: number; haze: number }
+
+export interface GpuStyleSettings {
+  /** Ink outlines around model parts (null = none). Sizes are in tiles (scaled by the tile size). */
+  ink: { width: number; fullSize: number; minScale: number; minSize: number; thin: number } | null;
+  /** Terrain ink lines (cliff edges, shore) in tiles (0 = none). */
+  terrainInk: number;
+  grade: Record<Season, Grade>;
+}
+
+export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
+  painted: {
+    ink: null,
+    terrainInk: 0,
+    grade: {
+      summer: { saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: 0.14, vignette: 0.14, haze: 0.22 },
+      autumn: { saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: 0.3, vignette: 0.2, haze: 0.12 },
+    },
+  },
+  toon: {
+    ink: { width: 0.085, fullSize: 0.9, minScale: 0.5, minSize: 0.1, thin: 0.06 },
+    terrainInk: 0.075,
+    grade: {
+      summer: { saturation: 1.04, contrast: 1.02, brightness: 1.0, warmth: 0.04, vignette: 0.0, haze: 0.0 },
+      autumn: { saturation: 1.04, contrast: 1.02, brightness: 1.0, warmth: 0.12, vignette: 0.0, haze: 0.0 },
+    },
+  },
+};

@@ -1,4 +1,5 @@
-// Storybook colour palettes. Each material has 4 tones: deep shadow, shadow, lit, highlight.
+// GPU style colour palettes (Painted and Toon). Each material has 4 tones: deep shadow, shadow, lit,
+// highlight. Toon uses only shadow / lit / highlight as flat colours.
 // Summer follows the owner's sunny ruins-and-pond reference; Autumn follows the autumn ruins
 // reference (olive grass, golden and red trees, cool blue-grey stone, teal water).
 // Palettes become a small texture the shaders read, so switching season needs no rebuild.
@@ -7,10 +8,13 @@ import { M } from '../render/materials';
 import { hex, type RGB } from '../render/util';
 
 export type Season = 'summer' | 'autumn';
+export type GpuStyle = 'painted' | 'toon';
 
 /** GPU-only material ids (beyond the shared M enum). */
 export const BLADE = 120;
 export const LEAF_PILE = 121;
+/** Toon ink outlines. */
+export const INK = 122;
 export const ROWS = 128;
 
 type Tones = [string, string, string, string];
@@ -69,6 +73,61 @@ const AUTUMN: Partial<Record<number, Tones>> = {
   [LEAF_PILE]: ['#8a2e1e', '#c8522a', '#e8903a', '#f6cc5a'],
 };
 
+// ---------------------------------------------------------------- Toon (flat cartoon)
+// Bright, flat, saturated lit colours and one cooler shadow tone per material.
+const TOON_SUMMER: Partial<Record<number, Tones>> = {
+  [M.Grass]: ['#2a6a52', '#3f9a5a', '#7cc850', '#b4e672'],
+  [M.Flowers]: ['#2a6a52', '#3f9a5a', '#7cc850', '#b4e672'],
+  [M.TallGrass]: ['#20584a', '#2f8050', '#58ae48', '#8ed060'],
+  [BLADE]: ['#20584a', '#2f8050', '#58ae48', '#8ed060'],
+  [M.Dirt]: ['#7a5a62', '#b0806c', '#e2b67c', '#f4d8a0'],
+  [M.Sand]: ['#8a7480', '#c6a684', '#f2d89c', '#fff0c8'],
+  [M.Paved]: ['#6a6280', '#9a92a8', '#dcd0c2', '#f2eade'],
+  [M.Stairs]: ['#6a6280', '#9a92a8', '#dcd0c2', '#f2eade'],
+  [M.Cliff]: ['#4e4670', '#7c6c90', '#cca888', '#e8cca6'],
+  [M.Bank]: ['#4e4462', '#76627a', '#b08c6c', '#d0ae8a'],
+  [M.Bridge]: ['#4e3448', '#86584a', '#cc8c56', '#e8b078'],
+  [M.BridgeSide]: ['#3a2a40', '#664452', '#9a6450', '#c08a66'],
+  [M.Water]: ['#1e5aa8', '#2f7ccc', '#4aa8ec', '#c4ecff'],
+  [M.Shallow]: ['#2f7ccc', '#4ea4e0', '#78d0f2', '#d4f4ff'],
+  [M.Leaves]: ['#1c5a52', '#2a7c5a', '#5cbc52', '#9ade6a'],
+  [M.LeavesPine]: ['#163e4a', '#1e5e52', '#3e9a5a', '#72c06a'],
+  [M.LeavesAutumn]: ['#6a2a3a', '#b04a3a', '#f0943a', '#ffcc60'],
+  [M.Bark]: ['#3a2834', '#5e3e3e', '#9a6a48', '#c08c60'],
+  [M.BerryBare]: ['#3a2834', '#5e3e3e', '#9a6a48', '#c08c60'],
+  [M.Rock]: ['#46446a', '#6e6c90', '#b8b4c4', '#e0dce6'],
+  [M.Ruin]: ['#5a5070', '#988aa4', '#e2d2bc', '#f6ecdc'],
+  [M.RuinMoss]: ['#1e5a50', '#3a7a50', '#78b84c', '#a6da66'],
+  [M.Sod]: ['#2a6a52', '#3f9a5a', '#7cc850', '#b4e672'],
+  [M.Field]: ['#2a6a52', '#3f9a5a', '#7cc850', '#b4e672'],
+  [M.RoofTile]: ['#262a44', '#3a4062', '#5c6888', '#8a96b4'],
+  [M.RoofRed]: ['#6a1a2a', '#b02e36', '#ee5040', '#ff8a6a'],
+  [M.PlasterWhite]: ['#8a88a8', '#bcbcd4', '#fbf8f0', '#ffffff'],
+  [M.Canvas]: ['#8a7c84', '#bfb0a4', '#f4e8c8', '#fff8e4'],
+  [INK]: ['#1c1830', '#1c1830', '#1c1830', '#1c1830'],
+  [LEAF_PILE]: ['#8a2e2a', '#cc5a2a', '#f4a03a', '#ffd870'],
+};
+const TOON_AUTUMN: Partial<Record<number, Tones>> = {
+  [M.Grass]: ['#3a5a40', '#6a7a46', '#b4b450', '#dcd46c'],
+  [M.Flowers]: ['#3a5a40', '#6a7a46', '#b4b450', '#dcd46c'],
+  [M.TallGrass]: ['#34503a', '#5a6a40', '#94984a', '#c0bc5c'],
+  [BLADE]: ['#34503a', '#5a6a40', '#94984a', '#c0bc5c'],
+  [M.Sod]: ['#3a5a40', '#6a7a46', '#b4b450', '#dcd46c'],
+  [M.Leaves]: ['#6a2a3a', '#b84a32', '#f4a03a', '#ffd466'],
+  [M.LeavesAutumn]: ['#5a1e34', '#a0302e', '#e0602e', '#ff9a4a'],
+  [M.Water]: ['#1e5a7a', '#2f7c94', '#48a6b4', '#c4ecee'],
+  [M.Shallow]: ['#2f7c94', '#4a9eaa', '#74c4c4', '#d4f2ee'],
+};
+
+/** Toon tones for materials without an explicit entry: the painted tones, a bit more saturated. */
+function toonFrom(t: RGB[]): RGB[] {
+  const sat = (c: RGB, k: number): RGB => {
+    const g = (c[0] + c[1] + c[2]) / 3;
+    return [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(g + (c[i] - g) * k)))) as RGB;
+  };
+  return [sat(t[0], 1.2), sat(t[1], 1.25), sat(t[2], 1.25), sat(t[3], 1.15)];
+}
+
 function toneOf(set: Partial<Record<number, Tones>>, m: number): RGB[] {
   const t = set[m] ?? SUMMER[m];
   if (t) return t.map(hex);
@@ -81,12 +140,21 @@ function toneOf(set: Partial<Record<number, Tones>>, m: number): RGB[] {
   return [hex('#808080'), hex('#a0a0a0'), hex('#c0c0c0'), hex('#e0e0e0')];
 }
 
-/** 4 × ROWS RGBA palette (one row per material id). */
-export function paletteData(season: Season): Uint8Array {
+function tonesFor(season: Season, style: GpuStyle, m: number): RGB[] {
   const set = season === 'autumn' ? { ...SUMMER, ...AUTUMN } : SUMMER;
+  if (style === 'toon') {
+    const toon = season === 'autumn' ? { ...TOON_SUMMER, ...TOON_AUTUMN } : TOON_SUMMER;
+    const t = toon[m];
+    return t ? t.map(hex) : toonFrom(toneOf(set, m));
+  }
+  return toneOf(set, m);
+}
+
+/** 4 × ROWS RGBA palette (one row per material id). */
+export function paletteData(season: Season, style: GpuStyle = 'painted'): Uint8Array {
   const out = new Uint8Array(4 * ROWS * 4);
   for (let m = 0; m < ROWS; m++) {
-    const tones = toneOf(set, m);
+    const tones = tonesFor(season, style, m);
     for (let t = 0; t < 4; t++) {
       const o = (m * 4 + t) * 4;
       out[o] = tones[t][0]; out[o + 1] = tones[t][1]; out[o + 2] = tones[t][2]; out[o + 3] = 255;
@@ -96,7 +164,6 @@ export function paletteData(season: Season): Uint8Array {
 }
 
 /** Lit tone of a material, for the minimap. */
-export function litColor(season: Season, m: number): RGB {
-  const set = season === 'autumn' ? { ...SUMMER, ...AUTUMN } : SUMMER;
-  return toneOf(set, m)[2];
+export function litColor(season: Season, m: number, style: GpuStyle = 'painted'): RGB {
+  return tonesFor(season, style, m)[2];
 }

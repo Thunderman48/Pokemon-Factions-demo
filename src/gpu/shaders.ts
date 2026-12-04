@@ -2,7 +2,7 @@
 // soft light bands, world-space noise for grass swaths and brush strokes, stylised stone, water
 // and procedural decals. Colours come from a small palette texture (one row of 4 tones per material).
 import { M, SUN } from '../render/materials';
-import { BLADE, LEAF_PILE } from './palette';
+import { BLADE, INK, LEAF_PILE } from './palette';
 
 const f = (v: number) => v.toFixed(5);
 
@@ -64,6 +64,7 @@ const DEFS = `
 #define M_PLANTERN ${M.PaperLantern}
 #define M_BLADE ${BLADE}
 #define M_LEAFPILE ${LEAF_PILE}
+#define M_INK ${INK}
 const vec3 SUN = normalize(vec3(${f(SUN[0])}, ${f(SUN[1])}, ${f(SUN[2])}));
 `;
 
@@ -329,15 +330,7 @@ void main(void) {
 
 // ---------------------------------------------------------------- objects (props, buildings, grass)
 
-export const OBJECT_FRAG = `
-in vec3 vWorld;
-in vec3 vNormal;
-flat in int vMat;
-in vec2 vUV;
-in float vHz;
-out vec4 finalColor;
-${COMMON}
-
+const GLYPH = `
 bool glyph(int which, vec2 uv) {
   // 5×7 letters for the Center (P) and Mart (M) signs; bit 4 = leftmost column
   int P[7] = int[7](30, 17, 17, 30, 16, 16, 16);
@@ -347,6 +340,18 @@ bool glyph(int which, vec2 uv) {
   int row = which == 0 ? P[gy] : Mm[gy];
   return ((row >> (4 - gx)) & 1) == 1;
 }
+`;
+
+export const OBJECT_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+${COMMON}
+
+${GLYPH}
 
 void main(void) {
   vec3 n = normalize(vNormal);
@@ -463,5 +468,259 @@ void main(void) {
   vec3 col = mix(vec3(0.85, 0.2, 0.08), vec3(1.0, 0.75, 0.25), smoothstep(0.1, 0.5, heat));
   col = mix(col, vec3(1.0, 0.97, 0.8), smoothstep(0.5, 0.85, heat));
   finalColor = vec4(col * flame, flame);
+}
+`;
+
+// ================================================================ Toon (flat cartoon)
+// Flat colours: one lit tone and one hard shadow tone per material (palette columns 2 and 1),
+// a highlight (column 3) used sparingly, and dark ink lines. Objects get their ink outlines as
+// geometry (see Builder outlines); terrain draws its ink lines here.
+
+const TOON_COMMON = `
+${COMMON}
+const vec3 INKC = vec3(0.11, 0.094, 0.19);
+vec3 lit(int m) { return texelFetch(uPalette, ivec2(2, m), 0).rgb; }
+vec3 shd(int m) { return texelFetch(uPalette, ivec2(1, m), 0).rgb; }
+vec3 hil(int m) { return texelFetch(uPalette, ivec2(3, m), 0).rgb; }
+vec3 flat2(int m, bool l) { return l ? lit(m) : shd(m); }
+`;
+
+export const TOON_TERRAIN_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+uniform sampler2D uTileTex;
+uniform sampler2D uShadow;
+uniform sampler2D uShore;
+uniform float uInk;
+${TOON_COMMON}
+
+bool soft(int m) { return m == M_GRASS || m == M_FLOWERS || m == M_TALL || m == M_DIRT || m == M_SAND; }
+
+void main(void) {
+  vec3 w = vWorld;
+  int mat = vMat;
+  int face = int(vUV.x + 0.5);
+  ivec2 tc = clamp(ivec2(floor(w.xy)), ivec2(0), ivec2(int(uMapN) - 1));
+  vec4 tile = texelFetch(uTileTex, tc, 0) * 255.0;
+  int lower = int(tile.g + 0.5), higher = int(tile.b + 0.5);
+  float level = floor(tile.a / 64.0);
+  vec2 fr = w.xy - vec2(tc);
+  vec4 sh = texture(uShadow, w.xy / uMapN);
+  float lv = clamp(floor(w.z + 0.5), 0.0, 2.0);
+  float objSh = lv < 0.5 ? sh.r : lv < 1.5 ? sh.g : sh.b;
+  vec3 col;
+
+  if (face != 0) {
+    // ---------- cliff faces: big simple stones, lit face / shadow face, ink at top and bottom ----------
+    float along = face == 1 ? w.y : w.x;
+    float topZ = vHz, botZ = vUV.y;
+    float fromTop = topZ - w.z, fromBot = w.z - botZ;
+    bool sunny = face == 2;
+    if (mat == M_BANK || mat == M_BRIDGESIDE) {
+      col = flat2(mat, sunny);
+    } else {
+      vec4 c = cells(vec2(along * 1.6, w.z * 2.4));
+      col = flat2(M_CLIFF, sunny);
+      if (c.y < 0.05) col = sunny ? shd(M_CLIFF) : mix(shd(M_CLIFF), INKC, 0.45);   // stone joints
+      else if (sunny && c.z > 0.22) col = hil(M_CLIFF);                              // lit stone tops
+      // grass hanging over the lip, wavy edge
+      float hang = 0.06 + noise(vec2(along * 6.0, 3.0)) * 0.07;
+      if (fromTop < hang) col = flat2(M_GRASS, sunny);
+      else if (fromTop < hang + uInk * 0.8) col = INKC;
+    }
+    if (fromTop < uInk * 0.7 || fromBot < uInk * 0.8) col = INKC;
+    finalColor = vec4(col, 1.0);
+    return;
+  }
+
+  // ---------- tops ----------
+  float shadow = max(objSh, sh.a);
+  float ao = 0.0;
+  if (higher > 0) {
+    float d = 9.0;
+    if ((higher & 1) != 0) d = min(d, fr.y);
+    if ((higher & 2) != 0) d = min(d, 1.0 - fr.x);
+    if ((higher & 4) != 0) d = min(d, 1.0 - fr.y);
+    if ((higher & 8) != 0) d = min(d, fr.x);
+    ao = 1.0 - smoothstep(0.0, 0.45, d);
+  }
+  float edge = 9.0;
+  if (lower > 0) {
+    if ((lower & 1) != 0) edge = min(edge, fr.y);
+    if ((lower & 2) != 0) edge = min(edge, 1.0 - fr.x);
+    if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
+    if ((lower & 8) != 0) edge = min(edge, fr.x);
+  }
+  // one hard shadow edge, slightly wobbly so it reads drawn rather than computed
+  float wob = (noise(w.xy * 3.0) - 0.5) * 0.12;
+  bool inShade = shadow + wob > 0.42 || ao + wob > 0.55;
+
+  if (soft(mat)) {
+    vec2 jitter = (vec2(noise(w.xy * 1.6), noise(w.xy * 1.6 + 9.1)) - 0.5) * 0.5;
+    ivec2 tj = clamp(ivec2(floor(w.xy + jitter)), ivec2(0), ivec2(int(uMapN) - 1));
+    vec4 t2 = texelFetch(uTileTex, tj, 0) * 255.0;
+    int m2 = int(t2.r + 0.5);
+    if (floor(t2.a / 64.0) == level && soft(m2)) mat = m2;
+  }
+  float shore = texture(uShore, w.xy / uMapN).r * 3.2;
+
+  if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
+    int gm = mat == M_TALL ? M_TALL : M_GRASS;
+    col = flat2(gm, !inShade);
+    // sparse tufts: little two-stroke marks in the shadow tone
+    vec4 c = cells(w.xy * 2.2);
+    if (c.w < 0.16) {
+      vec2 q = c.zz; q.x = (w.x - w.y) * 2.2;
+      float tuft = abs(fract((w.x - w.y) * 6.0) - 0.5);
+      if (c.x < 0.13 && tuft < 0.14 && c.z > -0.02) col = inShade ? mix(shd(gm), INKC, 0.25) : shd(gm);
+    }
+    // flowers: flat dots (dense in flower fields)
+    float density = mat == M_FLOWERS ? 0.8 : 0.03;
+    vec4 f = cells(w.xy * 3.6 + 1.7);
+    if (f.w < density && f.x < 0.13) {
+      vec3 fc = f.w < density * 0.33 ? vec3(1.0, 0.98, 0.92) : f.w < density * 0.66 ? vec3(1.0, 0.84, 0.3) : vec3(1.0, 0.5, 0.56);
+      col = f.x < 0.045 ? vec3(1.0, 0.82, 0.25) : (inShade ? fc * 0.78 : fc);
+    }
+    if (uSeason > 0.5) {
+      vec4 l = cells(w.xy * 4.5 + 3.0);
+      if (l.w < 0.3 && l.x < 0.12) col = flat2(M_LEAFPILE, !inShade);
+    }
+    if (edge < uInk * 1.2) col = hil(gm);
+  } else if (mat == M_DIRT || mat == M_SAND) {
+    col = flat2(mat, !inShade && shore > 0.18);
+    vec4 c = cells(w.xy * 3.0);
+    if (c.w < 0.12 && c.x < 0.09) col = shd(mat);
+  } else if (mat == M_PAVED) {
+    vec4 c = cells(w.xy * 2.2);
+    col = flat2(M_PAVED, !inShade);
+    if (c.y < 0.045) col = c.w > 0.7 ? flat2(M_GRASS, !inShade) : shd(M_PAVED);
+    else if (!inShade && c.z > 0.2) col = hil(M_PAVED);
+  } else if (mat == M_STAIRS) {
+    float s = fract(w.z * 4.0 + 0.02);
+    col = flat2(M_STAIRS, !inShade && s > 0.25);
+    if (s < 0.07) col = INKC;
+  } else if (mat == M_BRIDGE) {
+    float plank = fract(w.x * 4.0);
+    col = flat2(M_BRIDGE, !inShade);
+    if (plank < 0.07) col = shd(M_BRIDGE);
+  } else {
+    col = lit(M_GRASS);
+  }
+  finalColor = vec4(col, 1.0);
+}
+`;
+
+export const TOON_WATER_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+uniform sampler2D uShore;
+uniform sampler2D uShadow;
+uniform float uInk;
+${TOON_COMMON}
+void main(void) {
+  vec3 w = vWorld;
+  vec4 sd = texture(uShore, w.xy / uMapN);
+  float d = sd.g * 3.2; // distance to land, tiles
+  float ford = smoothstep(0.4, 0.6, sd.b);
+  float sh = texture(uShadow, w.xy / uMapN).a;
+  bool shade = sh > 0.45;
+  vec3 col = d < 0.75 || ford > 0.5 ? lit(M_SHALLOW) : lit(M_WATER);
+  if (shade) col = d < 0.75 || ford > 0.5 ? shd(M_SHALLOW) : shd(M_WATER);
+  // drawn wave marks: short white curls drifting slowly
+  float a = (w.x - w.y) * 1.3 + uTime * 0.12;
+  float b = (w.x + w.y) * 2.6 + sin(a * 2.0) * 0.6 - uTime * 0.18;
+  float lineB = abs(fract(b) - 0.5);
+  float mask = noise(vec2(a * 1.4, floor(b) * 3.7));
+  if (lineB < 0.045 && mask > 0.62 && d > 0.5) col = hil(M_WATER);
+  // shore: sand rim, ink line, white foam band
+  float bank = 0.06 + fbm(w.xy * 1.2) * 0.22;
+  float foamW = 0.12 + noise(w.xy * 2.0 + uTime * 0.2) * 0.06;
+  if (d < bank + uInk * 1.6 + foamW) col = vec3(0.97, 0.99, 1.0);
+  if (d < bank + uInk * 1.6) col = INKC;
+  if (d < bank) col = flat2(M_SAND, !shade);
+  finalColor = vec4(col, 1.0);
+}
+`;
+
+export const TOON_OBJECT_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+${TOON_COMMON}
+${GLYPH}
+void main(void) {
+  int m = vMat;
+  if (m == M_INK) { finalColor = vec4(INKC, 1.0); return; }
+  vec3 n = normalize(vNormal);
+  vec3 w = vWorld;
+  float ndl = dot(n, SUN);
+  bool l = ndl > 0.12;
+  vec3 col;
+  vec2 uv = vUV;
+  if (m == M_LEAVES || m == M_PINE || m == M_AUTUMN) {
+    float wob = (noise(w.xy * 5.0 + w.z * 3.0) - 0.5) * 0.35;
+    col = flat2(m, ndl + wob > 0.05);
+    if (ndl + wob > 0.72 && n.z > 0.45) col = hil(m);
+  } else if (m == M_BLADE) {
+    col = flat2(M_BLADE, vHz > 0.16);
+  } else if (m == M_BERRY) {
+    int c = int(vUV.x + 0.5);
+    vec3 b = c == 0 ? vec3(0.3, 0.45, 0.95) : c == 1 ? vec3(1.0, 0.5, 0.7) : c == 2 ? vec3(1.0, 0.85, 0.3) : vec3(0.95, 0.28, 0.28);
+    col = l ? b : b * 0.7;
+  } else if (m == M_POKEBALL) {
+    vec2 d = vUV - 0.5; float r = length(d);
+    if (r > 0.47) col = lit(M_PLASTERW);
+    else if (r > 0.41 || abs(d.y) < 0.055 || (r > 0.11 && r < 0.18)) col = INKC;
+    else if (r < 0.11) col = vec3(1.0);
+    else col = d.y < 0.0 ? vec3(0.95, 0.24, 0.24) : vec3(1.0);
+  } else if (m == M_SIGNP || m == M_SIGNM) {
+    bool edgeB = vUV.x < 0.07 || vUV.x > 0.93 || vUV.y < 0.09 || vUV.y > 0.91;
+    vec3 board = m == M_SIGNP ? vec3(0.92, 0.26, 0.22) : vec3(0.22, 0.44, 0.92);
+    col = edgeB ? INKC : glyph(m == M_SIGNP ? 0 : 1, vUV) ? vec3(1.0) : board;
+  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT || m == M_PLANTERN) {
+    col = m == M_CRYSTAL ? flat2(m, ndl > -0.1) : hil(m);
+    if (m == M_CRYSTAL && ndl > 0.55) col = hil(m);
+    if (m == M_PLANTERN && abs(fract(w.z * 14.0) - 0.5) < 0.08) col = lit(m);
+  } else if (m == M_GLASS || m == M_DOORGLASS) {
+    col = shd(m);
+    if (fract((uv.x * 0.7 + uv.y) * 2.2) < 0.18) col = hil(m);
+  } else {
+    col = flat2(m, l);
+    // a few flat drawn details, always in the material's shadow tone
+    bool line = false;
+    if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_THATCH) {
+      line = fract(uv.y / 0.16) < 0.12;
+    } else if (m == M_ROOFTILE) {
+      line = fract(uv.x / 0.16) < 0.14 || fract(uv.y / 0.22) < 0.08;
+    } else if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE) {
+      vec2 sz = m == M_STONEBRICK ? vec2(0.3, 0.15) : vec2(0.45, 0.22);
+      float row = floor(uv.y / sz.y);
+      vec2 q = fract(vec2(uv.x / sz.x + mod(row, 2.0) * 0.5, uv.y / sz.y));
+      line = abs(n.z) < 0.5 && (q.y < 0.08 || q.x < 0.05);
+    } else if (m == M_PLANK || m == M_DOORWOOD || m == M_CRATE) {
+      line = fract(uv.x / 0.18) < 0.08;
+    } else if (m == M_LOG) {
+      line = fract(uv.y / 0.16) < 0.1;
+    } else if (m == M_UNOWN) {
+      vec2 g = uv / 0.12; vec2 q = fract(g) - 0.5;
+      if (hash(floor(g)) < 0.45 && dot(q, q) < 0.06) col = hil(M_STONEBLOCK);
+    } else if (m == M_FIELD) {
+      line = mod(floor((uv.x + uv.y) / 0.5), 2.0) > 0.5;
+    }
+    if (line) col = l ? shd(m) : mix(shd(m), INKC, 0.3);
+    if (l && n.z > 0.9 && (m == M_ROCK || m == M_RUIN)) col = hil(m);
+  }
+  finalColor = vec4(col, 1.0);
 }
 `;

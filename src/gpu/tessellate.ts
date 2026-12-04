@@ -11,6 +11,35 @@ type Box2 = { x0: number; x1: number; y0: number; y1: number };
 const FACETED = new Set<number>([M.Rock, M.Ruin, M.RuinMoss]);
 const DECAL = new Set<number>([M.PokeBall, M.SignP, M.SignM, M.Crate]);
 
+/** Ink outline settings (Toon style). Sizes are in screen units at zoom 1. */
+export interface InkOptions {
+  /** Outline width for big parts. */
+  width: number;
+  /** Parts smaller than fullSize get a thinner line, down to minScale × width. */
+  fullSize: number;
+  minScale: number;
+  /** Parts smaller than this on screen get no outline. */
+  minSize: number;
+  /** Parts thinner than this (tiles) in any direction get no outline (frames, decals, curtains). */
+  thin: number;
+  /** Materials that never get an outline (glass, decals, glowing bits). */
+  skip: Set<number>;
+  /** Material id the outline triangles are drawn with. */
+  mat: number;
+}
+
+/** Convex hull of 2D points (Andrew's monotone chain). */
+function convexHull(pts: [number, number][]): [number, number][] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], hi: [number, number][] = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-9) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 1e-9) hi.pop(); hi.push(q); }
+  lo.pop(); hi.pop();
+  return lo.concat(hi);
+}
+
 export class Builder {
   // world position, normal, material, uv, extra (height above base / face top)
   pos: number[] = [];
@@ -178,39 +207,111 @@ export class Builder {
       out.push(pick);
       for (const k of after[pick]) indeg[k]--;
     }
-    const tris: number[] = [];
-    for (const k of out) for (let t = P[k].s; t < P[k].e; t++) tris.push(t);
-    return tris;
+    return out;
   }
 
+  /**
+   * Ink outline for part k (Toon style): the part is convex, so its screen shape is the convex
+   * hull of its corners. That hull, grown outward by the ink width, is drawn in ink just before
+   * the part, so it shows as a thick line where the part meets whatever is behind it.
+   */
+  private outlineOf(k: number, project: (x: number, y: number, z: number) => [number, number], ink: InkOptions): number[] | null {
+    const p = this.parts[k];
+    let any = false;
+    for (let t = p.s; t < p.e && !any; t++) if (!ink.skip.has(this.mat[t * 3])) any = true;
+    if (!any) return null;
+    const v = p.v;
+    let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+    const pts: [number, number][] = [];
+    for (let i = 0; i < v.length; i += 3) {
+      bx0 = Math.min(bx0, v[i]); bx1 = Math.max(bx1, v[i]);
+      by0 = Math.min(by0, v[i + 1]); by1 = Math.max(by1, v[i + 1]);
+      bz0 = Math.min(bz0, v[i + 2]); bz1 = Math.max(bz1, v[i + 2]);
+      pts.push(project(v[i], v[i + 1], v[i + 2]));
+    }
+    // thin plates (window frames, decals, curtains) get no outline
+    if (Math.min(bx1 - bx0, by1 - by0, bz1 - bz0) < ink.thin) return null;
+    const hull = convexHull(pts);
+    if (hull.length < 3) return null;
+    let area = 0;
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i], b = hull[(i + 1) % hull.length];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    const sgn = area > 0 ? 1 : -1;
+    const size = Math.sqrt(Math.abs(area) / 2);
+    if (size < ink.minSize) return null;
+    const w = ink.width * Math.min(1, Math.max(ink.minScale, size / ink.fullSize));
+    // grow the hull: move each corner along the bisector of its two edge normals (mitre, clamped)
+    const out: number[] = [];
+    const m = hull.length;
+    const nrm = (a: [number, number], b: [number, number]): [number, number] => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return [(sgn * dy) / l, (-sgn * dx) / l];
+    };
+    for (let i = 0; i < m; i++) {
+      const prev = hull[(i + m - 1) % m], cur = hull[i], next = hull[(i + 1) % m];
+      const n1 = nrm(prev, cur), n2 = nrm(cur, next);
+      let bx = n1[0] + n2[0], by = n1[1] + n2[1];
+      const bl = Math.hypot(bx, by) || 1;
+      bx /= bl; by /= bl;
+      const cosH = Math.max(0.4, bx * n1[0] + by * n1[1]);
+      out.push(cur[0] + (bx * w) / cosH, cur[1] + (by * w) / cosH);
+    }
+    return out;
+  }
+
+
   /** Vertex arrays plus an index buffer that draws triangles from far to near. */
-  finish(project: (x: number, y: number, z: number) => [number, number]) {
+  finish(project: (x: number, y: number, z: number) => [number, number], ink?: InkOptions) {
     const nv = this.pos.length / 3;
-    const aPosition = new Float32Array(nv * 2);
+    const scr = new Float32Array(nv * 2);
     for (let v = 0; v < nv; v++) {
       const [sx, sy] = project(this.pos[v * 3], this.pos[v * 3 + 1], this.pos[v * 3 + 2]);
-      aPosition[v * 2] = sx; aPosition[v * 2 + 1] = sy;
+      scr[v * 2] = sx; scr[v * 2 + 1] = sy;
     }
-    let order: number[];
+    // index list (vertex ids) in draw order; outline vertices are appended after the model's own
+    const idx: number[] = [];
+    const extra: { scr: number[]; world: number[] } = { scr: [], world: [] };
+    const tri = (t: number) => idx.push(t * 3, t * 3 + 1, t * 3 + 2);
     if (this.parts.length) {
-      order = this.orderParts(project, aPosition);
+      const order = this.orderParts(project, scr);
       // triangles outside any part (none for models) go first
       const inPart = new Uint8Array(this.depth.length);
-      for (const t of order) inPart[t] = 1;
-      const rest = [...this.depth.keys()].filter((t) => !inPart[t]);
-      order = [...rest, ...order];
-    } else order = this.depth.map((d, i) => [d, i] as [number, number]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
-    const index = new Uint32Array(nv);
-    order.forEach((t, k) => { index[k * 3] = t * 3; index[k * 3 + 1] = t * 3 + 1; index[k * 3 + 2] = t * 3 + 2; });
-    return {
-      aPosition,
-      aWorld: new Float32Array(this.pos),
-      aNormal: new Float32Array(this.nrm),
-      aMat: new Float32Array(this.mat),
-      aUV: new Float32Array(this.uv),
-      aHz: new Float32Array(this.hz),
-      index,
-    };
+      for (const k of order) for (let t = this.parts[k].s; t < this.parts[k].e; t++) inPart[t] = 1;
+      for (let t = 0; t < this.depth.length; t++) if (!inPart[t]) tri(t);
+      for (const k of order) {
+        const p = this.parts[k];
+        const ring = ink ? this.outlineOf(k, project, ink) : null;
+        if (ring) {
+          // centre of the part (world), used as the outline's world position
+          let cx = 0, cy = 0, cz = 0;
+          const c = p.v.length / 3;
+          for (let i = 0; i < p.v.length; i += 3) { cx += p.v[i]; cy += p.v[i + 1]; cz += p.v[i + 2]; }
+          const base = nv + extra.scr.length / 2;
+          for (let i = 0; i < ring.length; i += 2) { extra.scr.push(ring[i], ring[i + 1]); extra.world.push(cx / c, cy / c, cz / c); }
+          const m = ring.length / 2;
+          for (let i = 1; i + 1 < m; i++) idx.push(base, base + i, base + i + 1);
+        }
+        for (let t = p.s; t < p.e; t++) tri(t);
+      }
+    } else this.depth.map((d, i) => [d, i] as [number, number]).sort((p, q) => p[0] - q[0]).forEach((p) => tri(p[1]));
+    const ne = extra.scr.length / 2, total = nv + ne;
+    const aPosition = new Float32Array(total * 2);
+    aPosition.set(scr); aPosition.set(extra.scr, nv * 2);
+    const aWorld = new Float32Array(total * 3);
+    aWorld.set(this.pos); aWorld.set(extra.world, nv * 3);
+    const aNormal = new Float32Array(total * 3);
+    aNormal.set(this.nrm);
+    for (let i = nv; i < total; i++) aNormal[i * 3 + 2] = 1;
+    const aMat = new Float32Array(total);
+    aMat.set(this.mat);
+    if (ink) aMat.fill(ink.mat, nv);
+    const aUV = new Float32Array(total * 2);
+    aUV.set(this.uv);
+    const aHz = new Float32Array(total);
+    aHz.set(this.hz);
+    return { aPosition, aWorld, aNormal, aMat, aUV, aHz, index: new Uint32Array(idx) };
   }
 }
 
