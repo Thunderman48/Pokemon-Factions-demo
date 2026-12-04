@@ -4,7 +4,7 @@
 
 ## Art polish pass toward a real RTS look (2026-12-04)
 
-A review of all five styles against StarCraft and Warcraft III, then ten changes, **one commit each**, so any of them can be undone with `git revert <commit>`:
+A review of all five styles against StarCraft and Warcraft III, then ten changes (plus two follow-ups, 11 and 12), **one commit each**, so any of them can be undone with `git revert <commit>`:
 
 | # | Change | Commit | What it does |
 | --- | --- | --- | --- |
@@ -18,6 +18,8 @@ A review of all five styles against StarCraft and Warcraft III, then ten changes
 | 8 | Team colours, enemy camp, damage VFX | `788ed8d` | Flags and cloth in blue or red per owner, a small red enemy camp in the east, a red row in the gallery, and the BUILD option **Damaged** (smoke plumes and fires made for this game). |
 | 9 | Ambient life | `00083d7` | Chimney smoke, water sparkles, butterflies, bird flocks with shadows; flags wave in the GPU styles; Classic sways more. |
 | 10 | RTS bottom HUD | `16174f0` | Bottom console (minimap, selection, portrait, 3×3 command card), resource bar, PMD portraits, test options in their own window. See README, "The HUD". |
+| 11 | Snorlax animation fix | `5535930` | Every frame stands on the ground marker from its PMD Shadow sheet, so Pokémon stay on their rings. Attacks keep 30% of their forward lunge, so Snorlax's body slam no longer slides through the target and gets cut off. |
+| 12 | Outlines for hidden units | `0776bea` | Units behind a building show as a team-coloured outline (green when selected) over that building, like StarCraft II / Warcraft III, in every style. |
 
 ### Performance (software GPU in a headless browser, 1280 × 800; real GPUs are much faster)
 
@@ -41,12 +43,15 @@ This is **over the +30% budget** in the plan. Most of it is the boundary: the dr
 - **Selection panel** shows three locked Skill slots and one Passive slot as placeholders.
 - **Damaged** is a test toggle only; when real buildings start to smoke (an HP threshold) is not decided.
 - **Ambient amounts:** butterflies (0.3 per flower tile, max 24), a bird flock about every 25 s, chimney smoke rate (`CONFIG.art.ambient`).
+- **Attack lunge 30%** (`CONFIG.units.attackLunge`): how far a PMD attack animation moves forward. 0 attacks in place; 1 is the sheet's full lunge (Snorlax's slam moves 21 px, more than a tile).
+- **Hidden-unit outline:** a 1-pixel team-coloured line with a dark edge and a 35% fill (`CONFIG.unitUi.xrayFill`, `xrayEdge`, `xrayAlpha`). Only buildings hide units this way; trees do not get outlines.
 - **Portraits:** PMD Collab "Normal" portraits. Zigzagoon, Rattata and Kangaskhan portraits are fan-made (PMD Collab license, credited in `CREDITS.md`); the rest are official.
 
 ### Limits
 
 - Flags wave only in the GPU styles (Retro, Toon, Painted). In Classic and Pixel they stay still: animating them there means baking extra frames per flag.
-- Taller buildings hide units behind them more often (e.g. a squad behind the keep). There is no see-through silhouette for hidden units yet.
+- Snorlax's idle yawn lifts it about 4 px off the ground. That is how the official PMD sheet draws it (its ground marker stays put while the body rises), so it was kept.
+- Hidden-unit outlines can double up where two buildings overlap in front of the same unit. Frame rates with outlines on were the same as before, within the software GPU's noise.
 - Burning-building smoke is drawn above everything, so it can cover a unit standing in front of the building.
 - Butterflies and birds are generic, not Pokémon.
 

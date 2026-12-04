@@ -86,7 +86,7 @@ Classic and Pixel work this way.
 - **Ground detail** (`src/sim/groundDetail.ts`): darker floor and leaf litter in forests, worn earth around buildings and along paths, scree under cliffs, reeds and lily pads at calm shores, logs, stumps, clover. Placed by rules, not by hand.
 - **Boundary** (`src/sim/boundary.ts`): the 64 × 64 map is embedded in an 80 × 80 map. The 8-tile ring continues the edge tiles (the river runs out under it), rises into hills with rock cliffs, and is filled with forest and boulders. It is never walkable or on the minimap, and the fog draws it fading to black.
 - **Taller buildings:** models are stretched 1.6× above 0.7 tiles (`stretchUp` in `src/models/parts.ts`); doors, crates, decals and lamps keep their shape.
-- **Units:** a soft ground shadow per Pokémon, a thin team ring (green when selected), one Pokémon-style HP bar per squad (`src/views/hpBars.ts`).
+- **Units:** a soft ground shadow per Pokémon, a thin team ring (green when selected), one Pokémon-style HP bar per squad (`src/views/hpBars.ts`); each frame stands on the ground marker from its PMD Shadow sheet. Units behind a building show as a team-coloured outline over it, like StarCraft II (`src/views/xray.ts`).
 - **Team colours:** flags, banners, awnings and tents use blue or red cloth per owner.
 - **VFX made for this game** (`src/views/vfx.ts`): soft smoke plumes, additive flickering fire and a warm glow for damaged buildings.
 - **Ambient life** (`src/views/ambient.ts`): pale chimney smoke, sparkles on open water, butterflies over flowers, a flock of birds with ground shadows now and then. Flags wave in the GPU styles.
@@ -116,7 +116,7 @@ The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Pa
 | `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
 | `src/gpu/` | The Toon and Painted styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
-| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`) |
+| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`), hidden-unit outlines (`xray.ts`) |
 | `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting; HUD console, minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets and portraits (see `CREDITS.md`) |
 
