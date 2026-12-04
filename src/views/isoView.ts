@@ -3,7 +3,7 @@
 // frame; fog is drawn into a render texture and multiplied over the scene; runtime shaders animate
 // water and colour-grade the world per art pack.
 import {
-  Application, BufferImageSource, Container, Graphics, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
+  Application, BufferImageSource, ColorMatrixFilter, Container, Matrix, Graphics, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
 } from 'pixi.js';
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
@@ -238,15 +238,16 @@ export class IsoView implements View {
       if (inst.kind === 'grass' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.08 * pack.wind });
       if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
     }
-    const occ: { obj: Sprite; key: number }[] = [];
+    const occ: { obj: Sprite; key: number; id: number }[] = [];
     for (const b of r.buildings) {
       const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data, smooth))));
       s.position.set(b.x, b.y);
       s.scale.set(b.scale);
       s.zIndex = b.key;
-      occ.push({ obj: s, key: b.key });
+      occ.push({ obj: s, key: b.key, id: b.id });
     }
     this.xray.setBuildings(occ);
+    this.pendingFogBuildings = occ;
     this.ctx.minimap = r.minimap;
     this.grade.set(pack.grade);
     this.worldLayer.filters = GradeFilter.neutral(pack.grade) ? null : [this.grade];
@@ -259,6 +260,7 @@ export class IsoView implements View {
     for (const m of g.water) { this.waterLayer.addChild(m); this.staticSprites.push(m); }
     for (const o of g.objects) { o.mesh.zIndex = o.key; this.objects.addChild(o.mesh); this.staticSprites.push(o.mesh); }
     this.xray.setBuildings(g.buildings.map((b) => ({ obj: b.mesh, key: b.key })));
+    this.pendingFogBuildings = g.buildings.map((b) => ({ obj: b.mesh, id: b.id }));
     this.ctx.minimap = g.minimap;
     this.setGpuGrade();
     this.buildFogMesh();
@@ -298,6 +300,41 @@ export class IsoView implements View {
     }
     const geometry = new MeshGeometry({ positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(idx) });
     this.fogWorld.addChild(new Mesh({ geometry, texture: this.fogTex }));
+    this.buildFogBuildings();
+  }
+
+  /**
+   * Fog per building, like Warcraft III: each building is drawn into the fog layer as one white silhouette
+   * (baked once per rebuild), tinted by the fog on its own footprint. Otherwise a tall building at the edge
+   * of vision is blacked out where it rises over unexplored tiles behind it.
+   */
+  private buildFogBuildings() {
+    const list = this.pendingFogBuildings;
+    this.pendingFogBuildings = [];
+    this.fogBuildings = [];
+    const white = new ColorMatrixFilter();
+    white.matrix = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const byId = new Map(this.ctx.world.map.buildings.map((b) => [b.id, b]));
+    for (const { obj, id } of list) {
+      const b = byId.get(id);
+      if (!b) continue;
+      const copy = obj instanceof Sprite ? Object.assign(new Sprite(obj.texture), { position: obj.position, scale: obj.scale }) : (new Mesh({ geometry: obj.geometry, shader: obj.shader } as never) as unknown as Mesh);
+      const holder = new Container();
+      holder.addChild(copy);
+      holder.filters = [white];
+      const r = holder.getLocalBounds();
+      const x0 = Math.floor(r.minX), y0 = Math.floor(r.minY), w = Math.ceil(r.maxX) - x0, h = Math.ceil(r.maxY) - y0;
+      if (w <= 0 || h <= 0) { holder.destroy({ children: true }); continue; }
+      const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+      this.app.renderer.render({ container: holder, target: rt, clear: true, clearColor: [0, 0, 0, 0], transform: new Matrix().translate(-x0, -y0) });
+      holder.destroy({ children: true });
+      this.staticTextures.push(rt);
+      const s = new Sprite(rt);
+      s.position.set(x0, y0);
+      this.fogWorld.addChild(s);
+      this.fogBuildings.push({ s, b });
+    }
+    white.destroy();
   }
 
   // ---------------- per frame ----------------
@@ -528,6 +565,8 @@ export class IsoView implements View {
   }
 
   private fogWarp: Float32Array | null = null;
+  private pendingFogBuildings: { obj: Sprite | Mesh; id: number }[] = [];
+  private fogBuildings: { s: Sprite; b: { x: number; y: number; w: number; h: number } }[] = [];
 
   /**
    * Soft, organic fog edges: the per-tile fog levels are sampled at CONFIG.art.fog.res per tile with a
@@ -552,6 +591,13 @@ export class IsoView implements View {
         const t = Math.max(0, Math.min(1, (d - Bd.fadeFrom) / (Bd.width - Bd.fadeFrom)));
         lv[k] *= 1 - t * t * (3 - 2 * t);
       }
+    }
+    // each building takes the brightest fog level on its footprint (see buildFogBuildings)
+    for (const { s, b } of this.fogBuildings) {
+      let m = 0;
+      for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) m = Math.max(m, lv[j * n + i]);
+      const g = Math.round(255 * m);
+      s.tint = (g << 16) | (g << 8) | g;
     }
     if (!this.fogWarp || this.fogWarp.length !== W * W * 2) {
       this.fogWarp = new Float32Array(W * W * 2);
