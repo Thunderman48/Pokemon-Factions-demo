@@ -2,6 +2,56 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
+## 2.1: layouts, menus, building and unit panels (2026-12-04)
+
+The owner kept the Gen 4 and Gen 5 UI styles and asked for more specific UI, the test menu moved into Settings, and whole-screen layouts to choose from a new start screen and lobby. The details and references are in README (Start screen, Settings, Layouts, The HUD). One commit per step:
+
+| Step | What |
+| --- | --- |
+| 1 | Kept Gen 4 and Gen 5; removed Mystery Dungeon, Gen 3, Conquest, Ruins and their fonts |
+| 2 | Settings window (Display / Test / About) opened by MENU or F10; the wrench button opens just the Test tab |
+| 3 | Title screen with an original pixel wordmark, main menu, lobby (Solo, Multiplayer, Sandbox), credits |
+| 4 | Five layouts (StarCraft, Warcraft III, StarCraft II, Age of Empires II, PokeWar) and the 4 × 3 command card with tooltips and sub-cards |
+| 5 | Click a building: team-coloured footprint outline, building panel with a picture in the current art style, its command card |
+| 6 | A player Bidoof worker squad; unit panels (class, member pips, stamina, item, passive); worker card with the Build menu |
+
+**What works**
+- Title → menu → lobby → game → Quit to title works with mouse, keyboard and touch. In Multiplayer, START is disabled.
+- All five layouts work in both UI styles on desktop and on phones, with no console errors.
+- The camera's centre follows each layout's bottom block, so units can be moved right up to the HUD.
+- All 15 buildings on the map can be clicked, in a baked style (Classic) and a GPU style (Painted). Each shows its panel and card; enemy buildings show information only.
+- Sub-cards open and close with Back and Esc.
+- Move, Stop and Attack still work from the card and the hotkeys. Clicks on the HUD never reach the map.
+- `?play`, `?layout=` and `?ui=` work, and the choices are remembered.
+- FPS is the same as 1.0: about 11–12 on the software GPU in a headless browser, 1280 × 800, for 1.0, the StarCraft layout and the PokeWar layout.
+
+**Guesses (please confirm or change)**
+- **Test party.** The party menu isn't built yet, so I picked one:
+  - worker slot: Bidoof
+  - free slots: Eevee, Zigzagoon, Snorlax, and four empty slots (locked)
+  - sub-legendary: Regigigas
+  - legendary: Arceus
+- **Kits.** Where a wiki kit offers options for a slot, the card shows Option A.
+- **Skill locks.** Skill 1 is ready. Skills 2–3 show "unlocked by research" when the evolution stage allows them, and "this stage can use N skills" when it doesn't (the wiki's stage cap).
+- **4 × 3 command card in every layout.** That is Warcraft III's grid; StarCraft's card is 3 × 3 and StarCraft II's is 5 × 3. Squads need room for five orders, Reinforce, Evolve, Mega and three skills.
+- **Hero icons.** In the Warcraft III layout, Regigigas and Arceus get hero icons down the left edge, locked until tier 4 and tier 5. They use a crown icon, because the test has no sprites for them.
+- **AI difficulty.** Easy / Normal / Hard are placeholders; the AI isn't built.
+- **Resource bar.** Upkeep and captured points are shown as counters next to Berries, Stones and Mega Stones, all 0.
+- **The PokeWar layout is my own design**, built from the wiki's features: party strip, battle HP box, FIGHT-menu card.
+- **Age of Empires II minimap.** It stays square. AoE II's is a diamond, but turning the canvas would break minimap clicks.
+- **StarCraft II** is placed from memory: I found no screenshot of its HUD that could be kept as a reference.
+- **Building HP** always shows full, because there is no building damage yet.
+- **Occupancy lines** (for example "Resting or healing 0/2 · Shelters 3") use the wiki's capacities with 0 inside.
+- **Shard buttons.** Regigigas's Altar has one button per Regi shard (Regirock, Regice, Registeel).
+- **Plates.** Arceus's Altar's Plates take two pages. The Blank Plate is locked ("needs Regigigas sacrificed once").
+- **Bidoof's position:** next to Zigzagoon, south of the base.
+
+**Not built yet (buttons show a tooltip only)**
+- Every command except Move, Stop and Attack: Patrol, Hold, Gather, Return, Reinforce, Evolve, Mega, skills, Build and all building buttons.
+- Party menu, held items, the AI and multiplayer.
+- Hotkeys for buttons other than M, S and A, and skill auto-cast toggles.
+- Resources stay at 0.
+
 ## 2.0: UI styles to pick from (2026-12-04)
 
 Art prototype 1.0 is frozen at `…/1.0/` (commit `989b480`). 2.0 adds six HUD looks over the same layout. Pick one in TEST OPTIONS → UI. The references and what each part copies are in README → UI styles.
