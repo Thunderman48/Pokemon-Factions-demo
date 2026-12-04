@@ -418,7 +418,7 @@ function lab(): Parts {
   return out;
 }
 
-// ---------------------------------------------------------------- altars (6 × 6)
+// ---------------------------------------------------------------- altars (8 × 8)
 
 /** A convex tetrahedron from four points (sharp, faceted stone shards). */
 function tetra(p: [number, number, number][], mat: M): Prim {
@@ -514,25 +514,29 @@ function column(x: number, y: number, z: number, r: number, h: number, broken: b
 function arceusAltar(): Parts {
   const out: Parts = [];
   const P1 = 0.42, P2 = 0.88;
-  out.push(box(0.1, 0.1, 0, 5.9, 5.2, P1, M.StoneBlock, M.Ruin), box(0.5, 0.45, P1, 5.5, 4.75, P2, M.StoneBlock, M.Ruin));
+  out.push(box(0.1, 0.1, 0, 7.9, 7.15, P1, M.StoneBlock, M.Ruin), box(0.5, 0.45, P1, 7.5, 6.7, P2, M.StoneBlock, M.Ruin));
   // a wide stair up the front, in two flights, with low side walls
-  const sx0 = 2.0, sx1 = 4.0;
-  for (let i = 0; i < 4; i++) out.push(box(sx0, 5.2 + (3 - i) * 0.2, 0, sx1, 5.2 + (4 - i) * 0.2, ((i + 1) * P1) / 4, M.StoneBlock, M.Ruin));
-  for (let i = 0; i < 3; i++) out.push(box(sx0, 4.75 + (2 - i) * 0.15, P1, sx1, 4.75 + (3 - i) * 0.15, P1 + ((i + 1) * (P2 - P1)) / 3, M.StoneBlock, M.Ruin));
-  for (const x of [sx0 - 0.12, sx1 + 0.12]) out.push(box(x - 0.12, 4.75, 0, x + 0.12, 6.0, P1 + 0.12, M.StoneBlock, M.Ruin));
+  const sx0 = 3.0, sx1 = 5.0;
+  for (let i = 0; i < 4; i++) out.push(box(sx0, 7.15 + (3 - i) * 0.2, 0, sx1, 7.15 + (4 - i) * 0.2, ((i + 1) * P1) / 4, M.StoneBlock, M.Ruin));
+  for (let i = 0; i < 3; i++) out.push(box(sx0, 6.7 + (2 - i) * 0.15, P1, sx1, 6.7 + (3 - i) * 0.15, P1 + ((i + 1) * (P2 - P1)) / 3, M.StoneBlock, M.Ruin));
+  for (const x of [sx0 - 0.12, sx1 + 0.12]) out.push(box(x - 0.12, 6.7, 0, x + 0.12, 7.95, P1 + 0.12, M.StoneBlock, M.Ruin));
   // square gate frame at the back with a carved lintel
-  out.push(box(2.1, 0.6, P2, 2.55, 1.05, P2 + 2.75, M.Ruin), box(3.45, 0.6, P2, 3.9, 1.05, P2 + 2.75, M.Ruin));
-  out.push(box(1.9, 0.55, P2 + 2.75, 4.1, 1.1, P2 + 3.15, M.Ruin), box(1.9, 1.1, P2 + 2.84, 4.1, 1.13, P2 + 3.04, M.RoofBlue));
-  // columns: back row, sides and front corners; one whole, the rest broken at different heights
+  out.push(box(3.1, 0.6, P2, 3.55, 1.05, P2 + 2.75, M.Ruin), box(4.45, 0.6, P2, 4.9, 1.05, P2 + 2.75, M.Ruin));
+  out.push(box(2.9, 0.55, P2 + 2.75, 5.1, 1.1, P2 + 3.15, M.Ruin), box(2.9, 1.1, P2 + 2.84, 5.1, 1.13, P2 + 3.04, M.RoofBlue));
+  // twelve columns: back row of four (by the gate), four down each side, two low stumps by the stair;
+  // one whole, the rest broken at different heights
   const cols: [number, number, number, boolean][] = [
-    [1.0, 1.0, 3.15, false], [5.0, 1.0, 2.55, true], [1.0, 2.65, 2.05, true], [5.0, 2.65, 2.85, true],
-    [1.0, 4.25, 1.45, true], [5.0, 4.25, 1.95, true], [1.65, 0.95, 2.4, true], [4.4, 0.95, 1.7, true],
+    [1.0, 1.0, 3.15, false], [7.0, 1.0, 2.55, true], [2.3, 0.95, 2.4, true], [5.7, 0.95, 1.7, true],
+    [1.0, 2.7, 2.05, true], [7.0, 2.7, 2.85, true], [1.0, 4.4, 2.6, true], [7.0, 4.4, 1.8, true],
+    [1.0, 6.1, 1.45, true], [7.0, 6.1, 1.95, true], [2.3, 6.1, 0.95, true], [5.7, 6.1, 1.25, true],
   ];
   cols.forEach(([x, y, h, broken], i) => out.push(...column(x, y, P2, 0.34, h, broken, i + 1)));
   // fallen drums and rubble
-  out.push(cyl(3.6, 4.15, 0.36, P2, P2 + 0.24, M.Marble), ell(1.85, 3.7, P2 + 0.16, 0.42, 0.26, 0.22, M.Marble, 1), ell(4.35, 3.55, P2 + 0.08, 0.2, 0.18, 0.12, M.Ruin, 2), ell(0.45, 5.55, 0.1, 0.22, 0.18, 0.14, M.Ruin, 3));
+  out.push(cyl(4.6, 4.95, 0.36, P2, P2 + 0.24, M.Marble), cyl(2.3, 4.95, 0.3, P2, P2 + 0.2, M.Marble));
+  out.push(ell(2.85, 4.4, P2 + 0.16, 0.42, 0.26, 0.22, M.Marble, 1), ell(5.35, 4.3, P2 + 0.08, 0.2, 0.18, 0.12, M.Ruin, 2), ell(6.1, 5.4, P2 + 0.1, 0.3, 0.22, 0.16, M.Marble, 4));
+  out.push(ell(0.45, 7.55, 0.1, 0.22, 0.18, 0.14, M.Ruin, 3), ell(7.7, 3.2, P1 + 0.08, 0.16, 0.14, 0.1, M.Ruin, 5), ell(6.6, 7.6, 0.08, 0.2, 0.16, 0.12, M.Marble, 6));
   // central dais with Arceus's golden cross-wheel around a floating crystal
-  const cx = 3.0, cy = 2.65, zc = P2 + 1.85;
+  const cx = 4.0, cy = 3.55, zc = P2 + 1.85;
   out.push(cyl(cx, cy, 1.0, P2, P2 + 0.16, M.Marble), cyl(cx, cy, 0.72, P2 + 0.16, P2 + 0.32, M.Marble), cyl(cx, cy, 0.45, P2 + 0.32, P2 + 0.42, M.Gold));
   const dx = Math.SQRT1_2, dy = -Math.SQRT1_2;
   out.push(...vRing(cx, cy, zc, 0.78, dx, dy, 0.06, M.Gold, 18));
@@ -582,34 +586,36 @@ function torchY(x: number, y: number, z: number): Parts {
  * lintel and icicles on the eaves; an avenue of Regi guardian statues leads to the door.
  */
 function regigigasAltar(): Parts {
-  const out: Parts = [box(0.15, 0.15, 0, 5.85, 5.85, 0.14, M.TempleStone, M.TempleStone)];
+  const out: Parts = [box(0.15, 0.15, 0, 7.85, 7.85, 0.14, M.TempleStone, M.TempleStone)];
   const z = 0.14;
   // storey 1, storey 2, top block, with projecting cornices
   const L1 = 1.95, L2 = 3.15, L3 = 3.85;
-  out.push(box(0.55, 0.45, z, 5.45, 3.35, L1, M.TempleStone), box(0.45, 0.35, L1, 5.55, 3.45, L1 + 0.2, M.StoneBlock));
-  out.push(box(1.1, 0.75, L1 + 0.2, 4.9, 2.95, L2, M.TempleStone), box(1.0, 0.65, L2, 5.0, 3.05, L2 + 0.18, M.StoneBlock));
-  out.push(box(1.7, 1.1, L2 + 0.18, 4.3, 2.55, L3, M.TempleStone), box(1.6, 1.0, L3, 4.4, 2.65, L3 + 0.14, M.StoneBlock));
-  // grooved square pillars on the front and right faces
-  for (const x of [0.55, 1.65, 4.35, 5.45]) out.push(box(x - 0.18, 3.3, z, x + 0.18, 3.58, L1, M.TempleStone), box(x - 0.03, 3.57, z + 0.12, x + 0.03, 3.59, L1 - 0.1, M.StoneDark));
-  for (const y of [0.55, 1.9, 3.3]) out.push(box(5.4, y - 0.18, z, 5.63, y + 0.18, L1, M.TempleStone), box(5.62, y - 0.03, z + 0.12, 5.64, y + 0.03, L1 - 0.1, M.StoneDark));
+  const F1 = 4.4, F2 = 4.0, F3 = 3.55; // front faces of the three storeys
+  out.push(box(0.55, 0.45, z, 7.45, F1, L1, M.TempleStone), box(0.45, 0.35, L1, 7.55, F1 + 0.1, L1 + 0.2, M.StoneBlock));
+  out.push(box(1.1, 0.75, L1 + 0.2, 6.9, F2, L2, M.TempleStone), box(1.0, 0.65, L2, 7.0, F2 + 0.1, L2 + 0.18, M.StoneBlock));
+  out.push(box(1.7, 1.1, L2 + 0.18, 6.3, F3, L3, M.TempleStone), box(1.6, 1.0, L3, 6.4, F3 + 0.1, L3 + 0.14, M.StoneBlock));
+  // grooved square pillars on the front and right faces (about 1.1 apart, two flanking the door)
+  for (const x of [0.55, 1.65, 2.75, 5.25, 6.35, 7.45]) out.push(box(x - 0.18, F1 - 0.05, z, x + 0.18, F1 + 0.23, L1, M.TempleStone), box(x - 0.03, F1 + 0.22, z + 0.12, x + 0.03, F1 + 0.24, L1 - 0.1, M.StoneDark));
+  for (const y of [0.55, 1.85, 3.15, F1 - 0.05]) out.push(box(7.4, y - 0.18, z, 7.63, y + 0.18, L1, M.TempleStone), box(7.62, y - 0.03, z + 0.12, 7.64, y + 0.03, L1 - 0.1, M.StoneDark));
   // doorway: a deep dark opening with steps going down, a thick frame and a dotted lintel
-  const c = 3.0;
-  out.push(box(c - 0.78, 3.34, z, c + 0.78, 3.37, 1.55, M.StoneDark));
-  for (let i = 0; i < 4; i++) out.push(box(c - 0.7, 3.37 - i * 0.1, z + 0.02, c + 0.7, 3.37 - i * 0.1 + 0.02, z + 0.42 - i * 0.11, M.TempleStone));
-  out.push(box(c - 1.05, 3.32, z, c - 0.78, 3.65, 1.7, M.StoneBlock), box(c + 0.78, 3.32, z, c + 1.05, 3.65, 1.7, M.StoneBlock));
-  out.push(box(c - 1.15, 3.3, 1.55, c + 1.15, 3.68, 1.9, M.Unown));
-  out.push(...torchY(c - 1.3, 3.35, 1.25), ...torchY(c + 1.3, 3.35, 1.25));
-  // upper storey: three slit windows and a big dotted panel (the sleeping giant's mark)
-  for (const x of [2.1, 3.0, 3.9]) out.push(box(x - 0.09, 2.94, 2.4, x + 0.09, 2.97, 2.95, M.StoneDark));
-  out.push(box(2.2, 2.54, 3.35, 3.8, 2.57, 3.7, M.Unown));
+  const c = 4.0;
+  out.push(box(c - 0.78, F1 - 0.01, z, c + 0.78, F1 + 0.02, 1.55, M.StoneDark));
+  for (let i = 0; i < 4; i++) out.push(box(c - 0.7, F1 + 0.02 - i * 0.1, z + 0.02, c + 0.7, F1 + 0.02 - i * 0.1 + 0.02, z + 0.42 - i * 0.11, M.TempleStone));
+  out.push(box(c - 1.05, F1 - 0.03, z, c - 0.78, F1 + 0.3, 1.7, M.StoneBlock), box(c + 0.78, F1 - 0.03, z, c + 1.05, F1 + 0.3, 1.7, M.StoneBlock));
+  out.push(box(c - 1.15, F1 - 0.05, 1.55, c + 1.15, F1 + 0.33, 1.9, M.Unown));
+  // wall torches on the two pillars beside the door
+  out.push(...torchY(2.75, F1 + 0.23, 1.25), ...torchY(5.25, F1 + 0.23, 1.25));
+  // upper storey: five slit windows and a big dotted panel (the sleeping giant's mark)
+  for (const x of [2.4, 3.2, 4.0, 4.8, 5.6]) out.push(box(x - 0.09, F2 - 0.01, 2.4, x + 0.09, F2 + 0.02, 2.95, M.StoneDark));
+  out.push(box(3.2, F3 - 0.01, 3.35, 4.8, F3 + 0.02, 3.7, M.Unown));
   // icicles on the eaves
-  out.push(...iciclesY(0.6, 5.4, 3.45, L1), ...iciclesX(0.5, 3.3, 5.55, L1), ...iciclesY(1.1, 4.9, 3.05, L2), ...iciclesX(0.8, 2.9, 5.0, L2));
-  // the avenue: a paved path and three Regi statues each side facing it
-  out.push(box(2.25, 3.55, z, 3.75, 5.85, z + 0.02, M.StoneBlock, M.Paved));
-  const mats = [M.Rock, M.Glass, M.Metal];
-  for (let i = 0; i < 3; i++) {
-    const y = 4.1 + i * 0.72;
-    out.push(...regiStatue(1.35, y, z, mats[i], 1), ...regiStatue(4.65, y, z, mats[2 - i], -1));
+  out.push(...iciclesY(0.6, 7.4, F1 + 0.1, L1), ...iciclesX(0.5, F1, 7.55, L1), ...iciclesY(1.1, 6.9, F2 + 0.1, L2), ...iciclesX(0.8, F2, 7.0, L2));
+  // the avenue: a paved path and four Regi statues each side facing it
+  out.push(box(3.25, F1 + 0.2, z, 4.75, 7.85, z + 0.02, M.StoneBlock, M.Paved));
+  const mats = [M.Rock, M.Glass, M.Metal, M.Rock];
+  for (let i = 0; i < 4; i++) {
+    const y = 5.1 + i * 0.7;
+    out.push(...regiStatue(2.35, y, z, mats[i], 1), ...regiStatue(5.65, y, z, mats[3 - i], -1));
   }
   return out;
 }

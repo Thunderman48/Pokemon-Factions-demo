@@ -30,7 +30,7 @@ export const FOOTPRINT: Record<BuildingKind, [number, number]> = {
   storehouse: [3, 3],
   training: [5, 4],
   lab: [3, 3],
-  altar: [6, 6],
+  altar: [8, 8],
   mine: [3, 3],
   watchtower: [2, 2],
   safehouse: [3, 2],
@@ -127,7 +127,7 @@ export function buildScene(): SceneDef {
   B('training', 2, 51);
   B('lab', 8, 56);
   B('altar', 20, 46, 0);
-  B('altar', 20, 53, 1);
+  B('altar', 14, 28, 1); // north of the Pokémon Center, its stair facing the base
   B('watchtower', 24, 35);
   B('safehouse', 2, 39);
   B('campfire', 14, 47);
@@ -264,11 +264,11 @@ export function buildGallery(): SceneDef {
   x = 3;
   for (const [kind, variant] of kinds) x += add(kind, x, 27, { variant, construction: true }) + 2;
   add('command', 3, 34, { tier: 3, construction: true });
-  // Row 6: the two 6 × 6 altars, finished and under construction.
-  add('altar', 3, 54, { variant: 0 }); add('altar', 12, 54, { variant: 1 });
-  add('altar', 21, 54, { variant: 0, construction: true }); add('altar', 30, 54, { variant: 1, construction: true });
+  // Row 6: the two 8 × 8 altars, finished and under construction.
+  add('altar', 2, 54, { variant: 0 }); add('altar', 12, 54, { variant: 1 });
+  add('altar', 22, 54, { variant: 0, construction: true }); add('altar', 32, 54, { variant: 1, construction: true });
   // Red team row: the same models in the enemy's colours.
-  x = 40;
+  x = 41;
   for (const [kind, tier] of [['command', 3], ['center', 1], ['storehouse', 1], ['watchtower', 1], ['training', 1]] as [BuildingKind, number][])
     x += add(kind, x, kind === 'training' ? 59 : 54, { team: ENEMY, tier }) + 1;
   // Row 4: props.
