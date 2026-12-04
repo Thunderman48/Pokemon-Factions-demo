@@ -85,8 +85,9 @@ export class ShadowGrids {
         } else {
           // swept footprint along the shadow direction
           let best = Infinity;
-          for (let s = 0; s <= 8; s++) {
-            const t = (s / 8) * c.height;
+          const steps = Math.max(8, Math.ceil(c.height * 6)); // dense enough for tall buildings
+          for (let s = 0; s <= steps; s++) {
+            const t = (s / steps) * c.height;
             const qx = px - sdx * t, qy = py - sdy * t;
             const ddx = qx < c.x0 ? c.x0 - qx : qx > c.x1 ? qx - c.x1 : 0;
             const ddy = qy < c.y0 ? c.y0 - qy : qy > c.y1 ? qy - c.y1 : 0;

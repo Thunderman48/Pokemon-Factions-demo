@@ -223,6 +223,7 @@ export function buildGallery(): SceneDef {
     m.addBuilding({ kind, x, y, w, h, team: PLAYER, level: 0, tier: 1, construction: false, variant: 0, ...extra });
     return w;
   };
+  // Rows are spaced for the tall buildings (CONFIG.art.buildings.height) so none hides the row behind it.
   // Row 1: Command Center tiers 1–6.
   for (let t = 1; t <= 6; t++) add('command', 3 + (t - 1) * 8, 3, { tier: t });
   // Row 2: the other buildings; row 3: the same under construction.
@@ -231,47 +232,47 @@ export function buildGallery(): SceneDef {
     ['mine', 0], ['watchtower', 0], ['safehouse', 0], ['campfire', 0], ['converter', 0],
   ];
   let x = 3;
-  for (const [kind, variant] of kinds) x += add(kind, x, 13, { variant }) + 2;
+  for (const [kind, variant] of kinds) x += add(kind, x, 16, { variant }) + 2;
   x = 3;
-  for (const [kind, variant] of kinds) x += add(kind, x, 21, { variant, construction: true }) + 2;
-  add('command', 3, 28, { tier: 3, construction: true });
+  for (const [kind, variant] of kinds) x += add(kind, x, 27, { variant, construction: true }) + 2;
+  add('command', 3, 34, { tier: 3, construction: true });
   // Row 6: the two 6 × 6 altars, finished and under construction.
-  add('altar', 3, 48, { variant: 0 }); add('altar', 12, 48, { variant: 1 });
-  add('altar', 21, 48, { variant: 0, construction: true }); add('altar', 30, 48, { variant: 1, construction: true });
+  add('altar', 3, 54, { variant: 0 }); add('altar', 12, 54, { variant: 1 });
+  add('altar', 21, 54, { variant: 0, construction: true }); add('altar', 30, 54, { variant: 1, construction: true });
   // Row 4: props.
   const prop = (i: number, j: number, p: Prop, sub: number, v: number) => {
     const k = m.idx(i, j);
     m.prop[k] = p; m.sub[k] = sub; m.variant[k] = v;
   };
   let px = 11;
-  for (const kind of [TreeKind.Round, TreeKind.Pine, TreeKind.Autumn]) for (let v = 0; v < 4; v++) { prop(px, 30, Prop.Tree, kind, v); px += 2; }
+  for (const kind of [TreeKind.Round, TreeKind.Pine, TreeKind.Autumn]) for (let v = 0; v < 4; v++) { prop(px, 35, Prop.Tree, kind, v); px += 2; }
   px = 11;
-  for (let s = 0; s < 3; s++) for (let v = 0; v < 2; v++) { prop(px, 33, Prop.Rock, s, v); px += 2; }
-  for (let c = 0; c < 5; c++) { prop(px, 33, Prop.Bush, c, c); px += 2; }
-  prop(px, 33, Prop.Pillar, 0, 0); prop(px + 2, 33, Prop.Pillar, 1, 0);
-  prop(px + 4, 33, Prop.RuinWall, 0, 0); prop(px + 6, 33, Prop.RuinWall, 1, 0); prop(px + 8, 33, Prop.Statue, 0, 0);
+  for (let s = 0; s < 3; s++) for (let v = 0; v < 2; v++) { prop(px, 38, Prop.Rock, s, v); px += 2; }
+  for (let c = 0; c < 5; c++) { prop(px, 38, Prop.Bush, c, c); px += 2; }
+  prop(px, 38, Prop.Pillar, 0, 0); prop(px + 2, 38, Prop.Pillar, 1, 0);
+  prop(px + 4, 38, Prop.RuinWall, 0, 0); prop(px + 6, 38, Prop.RuinWall, 1, 0); prop(px + 8, 38, Prop.Statue, 0, 0);
   // Row 5: terrain samples.
-  fill(m, [3, 37, 8, 40], (k) => { m.ground[k] = Ground.TallGrass; });
-  fill(m, [10, 37, 14, 40], (k) => { m.ground[k] = Ground.Flowers; });
-  fill(m, [16, 37, 19, 40], (k) => { m.ground[k] = Ground.Dirt; });
-  fill(m, [21, 37, 24, 40], (k) => { m.ground[k] = Ground.Paved; });
-  fill(m, [26, 37, 29, 40], (k) => { m.ground[k] = Ground.Sand; });
-  fill(m, [31, 36, 40, 41], (k, i, j) => { m.ground[k] = i === 31 || i === 40 || j === 36 || j === 41 ? Ground.Shallow : Ground.Water; });
-  fill(m, [31, 38, 40, 39], (k) => { m.ground[k] = Ground.Bridge; });
-  setLevel(m, [[44, 35, 54, 42]], 1);
-  setLevel(m, [[47, 36, 52, 39]], 2);
-  m.addRamp({ x0: 49, x1: 50, y0: 40, y1: 41, dir: 'S', high: 2, low: 1, stairs: true });
-  m.addRamp({ x0: 49, x1: 50, y0: 43, y1: 44, dir: 'S', high: 1, low: 0, stairs: false });
-  m.addRamp({ x0: 42, x1: 43, y0: 38, y1: 39, dir: 'W', high: 1, low: 0, stairs: true });
-  for (const [i, j, d] of [[4, 44, Decor.Stones], [6, 44, Decor.Mushrooms], [8, 44, Decor.Stump], [10, 44, Decor.Leaves], [12, 44, Decor.Rubble],
-    [14, 44, Decor.Scree], [16, 44, Decor.Reeds], [18, 44, Decor.Log], [20, 44, Decor.Clover], [33, 37, Decor.LilyPads], [37, 40, Decor.LilyPads]] as const)
+  fill(m, [3, 43, 8, 46], (k) => { m.ground[k] = Ground.TallGrass; });
+  fill(m, [10, 43, 14, 46], (k) => { m.ground[k] = Ground.Flowers; });
+  fill(m, [16, 43, 19, 46], (k) => { m.ground[k] = Ground.Dirt; });
+  fill(m, [21, 43, 24, 46], (k) => { m.ground[k] = Ground.Paved; });
+  fill(m, [26, 43, 29, 46], (k) => { m.ground[k] = Ground.Sand; });
+  fill(m, [31, 42, 40, 47], (k, i, j) => { m.ground[k] = i === 31 || i === 40 || j === 42 || j === 47 ? Ground.Shallow : Ground.Water; });
+  fill(m, [31, 44, 40, 45], (k) => { m.ground[k] = Ground.Bridge; });
+  setLevel(m, [[44, 41, 54, 48]], 1);
+  setLevel(m, [[47, 42, 52, 45]], 2);
+  m.addRamp({ x0: 49, x1: 50, y0: 46, y1: 47, dir: 'S', high: 2, low: 1, stairs: true });
+  m.addRamp({ x0: 49, x1: 50, y0: 49, y1: 50, dir: 'S', high: 1, low: 0, stairs: false });
+  m.addRamp({ x0: 42, x1: 43, y0: 44, y1: 45, dir: 'W', high: 1, low: 0, stairs: true });
+  for (const [i, j, d] of [[4, 62, Decor.Stones], [6, 62, Decor.Mushrooms], [8, 62, Decor.Stump], [10, 62, Decor.Leaves], [12, 62, Decor.Rubble],
+    [14, 62, Decor.Scree], [16, 62, Decor.Reeds], [18, 62, Decor.Log], [20, 62, Decor.Clover], [33, 43, Decor.LilyPads], [37, 46, Decor.LilyPads]] as const)
     m.decor[m.idx(i, j)] = d;
   return {
     name: 'gallery', map: m,
     squads: [
       { species: 'eevee', team: PLAYER, x: 9.5, y: 10.5 },
       { species: 'snorlax', team: PLAYER, x: 25.5, y: 10.5 },
-      { species: 'zigzagoon', team: PLAYER, x: 6.5, y: 38.5 },
+      { species: 'zigzagoon', team: PLAYER, x: 6.5, y: 44.5 },
     ],
     start: { x: 18, y: 12 },
   };

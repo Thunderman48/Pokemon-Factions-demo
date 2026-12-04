@@ -8,12 +8,13 @@
 //
 // Footprint is [0, w] × [0, h] tiles, z up. The camera sees the +x side (screen lower right) and
 // the +y side (screen lower left), so doors, windows and signs go on those faces.
+import { CONFIG } from '../config';
 import { M } from '../render/materials';
 import type { Prim } from '../render/trace';
 import type { BuildingSpec } from '../packs/types';
 import {
   beam, box, coneRoof, crate, crenels, cyl, cone, discY, dome, doorY, ell, fence, gable, gambrel, hip, ironLamp, move, sack, shed,
-  thinGable, topOf, vRing, windowX, windowY,
+  stretchUp, thinGable, topOf, vRing, windowX, windowY,
 } from './parts';
 
 type Parts = Prim[];
@@ -799,12 +800,17 @@ export function buildingModel(b: BuildingSpec): Prim[] {
     case 'campfire': parts = campfire(w, h); break;
     case 'converter': parts = converter(); break;
   }
-  return b.construction ? underConstruction(parts, w, h) : parts;
+  const full = b.construction ? underConstruction(parts, w, h) : parts;
+  const A = CONFIG.art.buildings;
+  return stretchUp(full, A.height, A.keepBelow, RIGID);
 }
+
+/** Decals, lamps, crystals and trims: moved up with the building but never stretched. */
+const RIGID = new Set<M>([M.PokeBall, M.SignP, M.SignM, M.Unown, M.Lamp, M.Crystal, M.Gold, M.Fire, M.GlassLit]);
 
 /** Height of the solid block used for the building's ground shadow. */
 export function buildingHeight(b: BuildingSpec): number {
   // the altars are mostly open: shadow the Arceus platform and the Snowpoint Temple's lower mass only
-  if (b.kind === 'altar' && !b.construction) return b.variant === 1 ? 0.8 : 1.7;
-  return Math.min(4.5, topOf(buildingModel(b)));
+  if (b.kind === 'altar' && !b.construction) return (b.variant === 1 ? 0.8 : 1.7) * CONFIG.art.buildings.height;
+  return Math.min(CONFIG.art.buildings.maxShadowHeight, topOf(buildingModel(b)));
 }

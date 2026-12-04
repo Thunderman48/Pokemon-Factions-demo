@@ -107,6 +107,15 @@ export const CONFIG = {
       /** 0 = borders follow the tiles closely (Catmull-Rom), 1 = very round (B-spline). */
       smooth: 0.55,
     },
+    /** Building models (src/models/buildings.ts). */
+    buildings: {
+      /** Height multiplier: a building's top ends up this many times higher (RTS buildings tower over units). */
+      height: 1.6,
+      /** Nothing below this height (tiles) is stretched, so doors, crates and fences keep their size. */
+      keepBelow: 0.7,
+      /** Cap for the solid block that casts a building's ground shadow (tiles). */
+      maxShadowHeight: 7,
+    },
     /** WC3-style decorative boundary around the playable map (src/sim/boundary.ts). */
     boundary: {
       /** Ring width in tiles. */

@@ -212,6 +212,68 @@ export function topOf(parts: Prim[]): number {
   return z;
 }
 
+/**
+ * Taller buildings: everything above `keep` (door height) is stretched so the model's top reaches
+ * k × its old height. Below `keep` nothing changes (doors, crates and fences keep their size). Round
+ * parts and parts made of `rigid` materials (decals, lamps, crystals) keep their shape; only their
+ * centre moves up.
+ */
+export function stretchUp(parts: Prim[], k: number, keep: number, rigid: Set<M>): Prim[] {
+  const top = topOf(parts);
+  if (k === 1 || top <= keep + 0.05) return parts;
+  const s = (k * top - keep) / (top - keep);
+  const f = (z: number) => (z <= keep ? z : keep + (z - keep) * s);
+  // an affine z map (z' = a + b z) that takes the part's [z0, z1] to [f(z0), f(z1)], or just moves it
+  const affine = (z0: number, z1: number, keepShape: boolean): [number, number] => {
+    if (keepShape || z1 - z0 < 1e-6) { const c = (z0 + z1) / 2; return [f(c) - c, 1]; }
+    const b = (f(z1) - f(z0)) / (z1 - z0);
+    return [f(z0) - b * z0, b];
+  };
+  return parts.map((p): Prim => {
+    const keepShape = rigid.has(p.mat);
+    switch (p.t) {
+      case 'box': {
+        const [a, b] = affine(p.min[2], p.max[2], keepShape);
+        return { ...p, min: [p.min[0], p.min[1], a + b * p.min[2]], max: [p.max[0], p.max[1], a + b * p.max[2]] };
+      }
+      case 'ell': return { ...p, c: [p.c[0], p.c[1], f(p.c[2])] };
+      case 'cyl': case 'cone': {
+        const [a, b] = affine(p.z0, p.z1, keepShape);
+        return { ...p, z0: a + b * p.z0, z1: a + b * p.z1 };
+      }
+      case 'poly': {
+        const [z0, z1] = polyRange(p.planes);
+        const [a, b] = affine(z0, z1, keepShape);
+        // plane n·p <= d with z = (z' - a) / b  →  (nx, ny, nz / b)·p' <= d + nz a / b, renormalised
+        const planes = p.planes.map(([nx, ny, nz, d]): P4 => {
+          const nz2 = nz / b, d2 = d + (nz * a) / b, l = Math.hypot(nx, ny, nz2);
+          return [nx / l, ny / l, nz2 / l, d2 / l];
+        });
+        return { ...p, planes };
+      }
+    }
+  });
+}
+
+/** Lowest and highest vertex of a convex polyhedron given as planes (a·p <= d). */
+function polyRange(planes: P4[]): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  const n = planes.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      for (let k = j + 1; k < n; k++) {
+        const [a, b, c] = [planes[i], planes[j], planes[k]];
+        const det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+        if (Math.abs(det) < 1e-9) continue;
+        const dx = a[3] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[3] * c[2] - b[2] * c[3]) + a[2] * (b[3] * c[1] - b[1] * c[3]);
+        const dy = a[0] * (b[3] * c[2] - b[2] * c[3]) - a[3] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[3] - b[3] * c[0]);
+        const dz = a[0] * (b[1] * c[3] - b[3] * c[1]) - a[1] * (b[0] * c[3] - b[3] * c[0]) + a[3] * (b[0] * c[1] - b[1] * c[0]);
+        const p = [dx / det, dy / det, dz / det];
+        if (planes.every((q) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] <= q[3] + 1e-6)) { lo = Math.min(lo, p[2]); hi = Math.max(hi, p[2]); }
+      }
+  return lo === Infinity ? [0, 0] : [lo, hi];
+}
+
 /** Highest vertex of a convex polyhedron given as planes (a·p <= d). */
 function polyTop(planes: P4[]): number {
   let best = -Infinity;
