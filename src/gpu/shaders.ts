@@ -108,9 +108,17 @@ void main(void) {
 const COMMON = `
 precision highp float;
 precision highp int;
+// PIXEL (the 3D Pixel style): hard cel bands, and detail finer than one art pixel faded out
+#ifdef PIXEL
+#define PX_FINE 0.0
+const int BAYER4[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+#else
+#define PX_FINE 1.0
+#endif
 ${DEFS}
 uniform sampler2D uPalette;
 uniform highp float uTime;
+uniform highp float uTile;
 uniform float uSeason;
 uniform float uMapN;
 // integer hash: the old fract(sin)-style hash lost precision far from the map origin, which showed up
@@ -136,7 +144,16 @@ float fbm(vec2 p) {
 vec3 tone(int m, float t) {
   float x = clamp(t, 0.0, 1.0) * 3.0;
   float i = min(floor(x), 2.0);
+#ifdef PIXEL
+  // hard cel bands; only a narrow strip where two bands meet is dithered (4×4 Bayer, locked to the
+  // world's art pixels so it never crawls), the way pixel artists shade between two ramp colours
+  vec2 wp = floor(vec2(vWorld.x - vWorld.y, (vWorld.x + vWorld.y) * 0.5 - vWorld.z) * uTile);
+  ivec2 bp = ivec2(mod(wp, 4.0));
+  float bayer = (float(BAYER4[bp.y * 4 + bp.x]) + 0.5) / 16.0;
+  float r = step(bayer, clamp((x - i - 0.5 + PX_DITHER) / (2.0 * PX_DITHER), 0.0, 1.0));
+#else
   float r = smoothstep(0.22, 0.78, x - i);
+#endif
   vec3 a = texelFetch(uPalette, ivec2(int(i), m), 0).rgb;
   vec3 b = texelFetch(uPalette, ivec2(int(i) + 1, m), 0).rgb;
   return mix(a, b, r);
@@ -242,7 +259,7 @@ void main(void) {
   }
 
   float sw = fbm(w.xy * 0.22) - 0.5;                                        // big light swaths
-  float stroke = noise(vec2((w.x - w.y) * 2.6, (w.x + w.y) * 11.0)) - 0.5;  // brush strokes along screen x
+  float stroke = (noise(vec2((w.x - w.y) * 2.6, (w.x + w.y) * 11.0)) - 0.5) * PX_FINE;  // brush strokes along screen x
   float shore = texture(uShore, w.xy / uMapN).r * 3.2;
 
   if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
@@ -251,7 +268,7 @@ void main(void) {
     float t = 0.12 + 0.62 * light + sw * 0.4 + mottle * 0.22 + stroke * 0.08 + level * 0.04;
     col = tone(gm, t);
     float blade = noise(vec2((w.x - w.y) * 15.0, (w.x + w.y) * 34.0));
-    if (blade > 0.8) col = mix(col, tone(gm, t + 0.3), 0.55);
+    if (blade > 0.8 && PX_FINE > 0.5) col = mix(col, tone(gm, t + 0.3), 0.55);
     if (edge < 0.07) col = mix(col, tone(gm, 0.95), 0.6);                  // sunlit lip of a cliff
     if (shore < 0.25) col = mix(col, tone(M_SAND, 0.6), (1.0 - shore / 0.25) * 0.35);
     // flowers (dense in flower fields) and autumn leaves
@@ -381,7 +398,7 @@ void main(void) {
     // layered leaf clumps: dark teal on the shade side, a light crown on top
     float clump = noise(w.xy * 5.0 + w.z * 3.0) - 0.5;
     float fine = noise(w.xy * 13.0 - w.z * 7.0) - 0.5;
-    t = clamp(ndl * 0.85 + 0.2, 0.0, 1.0) + clump * 0.5 + fine * 0.12 + smoothstep(0.55, 0.9, n.z) * 0.12;
+    t = clamp(ndl * 0.85 + 0.2, 0.0, 1.0) + clump * 0.5 + fine * 0.12 * PX_FINE + smoothstep(0.55, 0.9, n.z) * 0.12;
     if (m == M_PINE) t -= fract(w.z * 3.4) < 0.2 ? 0.18 : 0.0;
     col = tone(m, t);
   } else if (m == M_BLADE) {
@@ -454,6 +471,32 @@ void main(void) {
   float rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0) * clamp(dot(n.xy, SUN.xy) * 2.0, 0.0, 1.0);
   col += vec3(1.0, 0.92, 0.75) * rim * 0.12;
   finalColor = vec4(col, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------- 3D Pixel G-buffer
+
+/**
+ * Normal or depth of the visible surface, drawn with the same meshes in the same order as the colour
+ * pass (GMODE 0 = normal packed in rgb, 1 = camera depth packed in 24 bits). Depth 0 means "raw":
+ * pixels the final pass copies untouched (Pokémon are drawn black for that).
+ */
+export const GBUF_FRAG = (mode: 0 | 1, kz: number) => `
+precision highp float;
+precision highp int;
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+${DEFS}
+void main(void) {
+${mode === 0 ? `  finalColor = vec4(normalize(vNormal) * 0.5 + 0.5, 1.0);` : `  // camera depth: larger = nearer the camera; scaled so the whole map fits and 0 stays free
+  float near = (vWorld.x + vWorld.y) * ${f(kz)} + vWorld.z;
+  uint v = uint(clamp((near + 8.0) / 256.0, 0.0, 1.0) * 16777215.0 + 0.5);
+  v = max(v, 1u);
+  finalColor = vec4(float(v >> 16u), float((v >> 8u) & 255u), float(v & 255u), 255.0) / 255.0;`}
 }
 `;
 

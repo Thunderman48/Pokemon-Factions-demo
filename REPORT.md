@@ -4,13 +4,14 @@
 
 ## Art styles (December 2026)
 
-Five switchable art styles, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
+Six switchable art styles, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
 
-| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation, tile 24; Retro at tile 16) | FPS on the software GPU here (desktop / iPad) |
+| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation; Retro and 3D Pixel measured at tile 16, the others earlier at tile 24) | FPS on the software GPU here (desktop / iPad) |
 | --- | --- | --- | --- | --- |
 | **Classic** (Gen 3) | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | ~2.5 s / ~2.7 s | 13 / 4 |
 | **Pixel** (Lush) | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, dark purple outlines, heavy shadows | ~2.4 s / ~2.0 s | 13 / 5 |
-| **Retro** (Painterly) | Your pick: "just a pixelization shader" over Painted | The Painted look (same colours, light, water, swaying grass) drawn on the GPU at the art resolution and shown with hard square pixels, world-locked so they don't crawl when panning. Drawn at 2× and averaged down, so edges stay clean. Below zoom 1 it looks like Painted. No dither, grain or pixel textures | ~1.5 s / not measured | – / – |
+| **Retro** (Painterly) | Your pick: "just a pixelization shader" over Painted | The Painted look (same colours, light, water, swaying grass) drawn on the GPU at the art resolution and shown with hard square pixels, world-locked so they don't crawl when panning. Drawn at 2× and averaged down, so edges stay clean. Below zoom 1 it looks like Painted. No dither, grain or pixel textures | ~1.3 s / ~1.4 s | 5 / 4 |
+| **3D Pixel** (new) | Your pick: a "real pixel shader", researched (t3ssel8r-style 3D pixel art, the Godot / Unity outline-and-highlight shaders, palette dithering, Dead Cells' 3D→pixel pipeline) | Painted's colours as true pixel art: drawn at 16 px per tile with no anti-aliasing, hard cel light bands, dithering only where two bands meet, 1 px darker outlines where an object is in front of something farther away, light pixels on convex edges, and every pixel snapped to a palette of Painted's own colours. Pixels never crawl when panning. Pokémon are copied untouched | ~1.1 s / ~1.2 s | 6 / 4 |
 | **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
 | **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Fixed: the thin vertical lines in the grass (the shaders' random-number function lost precision away from the map corner; it is now an integer hash, in Toon too). Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
 
@@ -52,6 +53,8 @@ Every building also has an under-construction stage (half-built with scaffolding
 - On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
 - Toon colours, outline width and shadow length are my first pass (all in `src/gpu/palette.ts` and `src/gpu/styles.ts`).
 - Retro supersampling (2×) is in `RETRO` in `src/gpu/styles.ts`; Retro is not yet checked for speed on a phone.
+- 3D Pixel: the name, outline and highlight strength, the dither strip width and the palette grade are first-pass numbers in `PIXEL3D` in `src/gpu/styles.ts`. Not yet checked on a real phone.
+- Pokémon are never pixelated or resampled in any style: they sit on whole pixels, and 3D Pixel copies them untouched (no palette, outline or highlight). Fixed on the way: Retro's colour grade drew at low resolution and blurred everything in Retro, Pokémon included.
 
 My first impressions from building the test. Your own play on a real PC and phone should decide.
 

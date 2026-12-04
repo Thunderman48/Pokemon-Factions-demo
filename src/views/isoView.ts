@@ -3,7 +3,7 @@
 // frame; fog is drawn into a render texture and multiplied over the scene; runtime shaders animate
 // water and colour-grade the world per art pack.
 import {
-  Application, BufferImageSource, Container, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
+  Application, BufferImageSource, Container, type Filter, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
 } from 'pixi.js';
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
@@ -17,7 +17,8 @@ import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
-import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
+import { GPU_STYLES, gpuStyleOf, PIXEL3D, RETRO } from '../gpu/styles';
+import { PixelPass } from '../gpu/pixelPass';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
@@ -69,7 +70,8 @@ export class IsoView implements View {
   private cache = new Map<string, BakeResult>();
   private client = new BakeClient();
   private water = new WaterFilter();
-  private grade = new GradeFilter();
+  // the grade draws at the resolution of its target, so the supersampled Retro pass stays sharp
+  private grade = Object.assign(new GradeFilter(), { resolution: 'inherit' as const });
   private time = 0;
   private cam = { x: 0, y: 0 }; // world px at screen centre
   zoom = CONFIG.camera.startZoom;
@@ -79,6 +81,10 @@ export class IsoView implements View {
   private pixHolder = new Container();
   private pixHi: RenderTexture | null = null;
   private pixLo: RenderTexture | null = null;
+  private pixNormal: RenderTexture | null = null;
+  private pixDepth: RenderTexture | null = null;
+  private pixSs = 0;
+  private pixPass: PixelPass | null = null;
   private pixDown = new Sprite();
   private pixSprite = new Sprite();
   private sh = 0;
@@ -132,7 +138,7 @@ export class IsoView implements View {
       await new Promise((r) => setTimeout(r, 0));
       const t0 = performance.now();
       this.clearStatic();
-      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, gpuStyleOf(this.ctx.packId));
+      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, gpuStyleOf(this.ctx.packId), { pixel: this.ctx.packId === 'pixel3d' });
       this.gpuSeason = this.ctx.season;
       this.lastBakeMs = performance.now() - t0;
       this.builtFor = key;
@@ -239,8 +245,8 @@ export class IsoView implements View {
   }
 
   private setGpuGrade() {
-    const style = GPU_STYLES[gpuStyleOf(this.ctx.packId)];
-    this.grade.set(style.grade[this.ctx.season]);
+    const grades = this.ctx.packId === 'pixel3d' ? PIXEL3D.grade : GPU_STYLES[gpuStyleOf(this.ctx.packId)].grade;
+    this.grade.set(grades[this.ctx.season]);
     this.worldLayer.filters = [this.grade];
   }
 
@@ -295,7 +301,7 @@ export class IsoView implements View {
     this.time += dt;
     const z = this.zoom;
     const ox = Math.round(this.sw / 2 - this.cam.x * z), oy = Math.round(this.sh / 2 - this.cam.y * z);
-    if (this.ctx.packId === 'retro' && this.gpu && z >= 1) this.pixelize(z, ox, oy);
+    if (this.gpu && ((this.ctx.packId === 'retro' && z >= 1) || this.ctx.packId === 'pixel3d')) this.pixelize(z, ox, oy);
     else {
       this.unpixelize();
       this.worldLayer.position.set(ox, oy);
@@ -322,15 +328,24 @@ export class IsoView implements View {
     this.syncFog();
   }
 
-  /** Draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when panning), then scale up. */
+  /**
+   * Retro and 3D Pixel: draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when
+   * panning), then scale it up with hard pixels. 3D Pixel also draws normals and depth and runs its
+   * final pass (src/gpu/pixelPass.ts); below zoom 1 it runs at screen resolution instead.
+   */
   private pixelize(z: number, ox: number, oy: number) {
-    const x0 = Math.floor(this.cam.x - this.sw / 2 / z) - 1, y0 = Math.floor(this.cam.y - this.sh / 2 / z) - 1;
-    const w = Math.ceil(this.sw / z) + 3, h = Math.ceil(this.sh / z) + 3;
-    const ss = RETRO.supersample;
-    if (!this.pixLo || this.pixLo.width !== w || this.pixLo.height !== h) {
-      this.pixHi?.destroy(true); this.pixLo?.destroy(true);
-      this.pixHi = RenderTexture.create({ width: w, height: h, resolution: ss, scaleMode: 'linear', antialias: false });
+    const p3 = this.ctx.packId === 'pixel3d';
+    const q = Math.min(1, z), D = z / q; // render scale, display scale
+    const x0 = Math.floor(this.cam.x * q - this.sw / 2 / D) - 1, y0 = Math.floor(this.cam.y * q - this.sh / 2 / D) - 1;
+    const w = Math.ceil(this.sw / D) + 3, h = Math.ceil(this.sh / D) + 3;
+    const ss = p3 ? 1 : RETRO.supersample;
+    if (!this.pixLo || this.pixLo.width !== w || this.pixLo.height !== h || this.pixSs !== ss) {
+      for (const t of [this.pixHi, this.pixLo, this.pixNormal, this.pixDepth]) t?.destroy(true);
+      this.pixSs = ss;
+      this.pixHi = RenderTexture.create({ width: w, height: h, resolution: ss, scaleMode: p3 ? 'nearest' : 'linear', antialias: false });
       this.pixLo = RenderTexture.create({ width: w, height: h, resolution: 1, scaleMode: 'nearest', antialias: false });
+      this.pixNormal = RenderTexture.create({ width: w, height: h, resolution: 1, scaleMode: 'nearest', antialias: false });
+      this.pixDepth = RenderTexture.create({ width: w, height: h, resolution: 1, scaleMode: 'nearest', antialias: false });
       this.pixDown.texture = this.pixHi;
       this.pixSprite.texture = this.pixLo;
     }
@@ -339,12 +354,33 @@ export class IsoView implements View {
       this.root.addChildAt(this.pixSprite, 0);
     }
     this.worldLayer.position.set(-x0, -y0);
-    this.worldLayer.scale.set(1);
+    this.worldLayer.scale.set(q);
     const r = this.app.renderer;
-    r.render({ container: this.pixHolder, target: this.pixHi!, clear: true, clearColor: [0, 0, 0, 0] });
-    r.render({ container: this.pixDown, target: this.pixLo!, clear: true, clearColor: [0, 0, 0, 0] });
-    this.pixSprite.position.set(ox + x0 * z, oy + y0 * z);
-    this.pixSprite.scale.set(z);
+    const clear = { clear: true, clearColor: [0, 0, 0, 0] as [number, number, number, number] };
+    r.render({ container: this.pixHolder, target: this.pixHi!, ...clear });
+    if (!p3 || !this.gpu) {
+      r.render({ container: this.pixDown, target: this.pixLo!, ...clear });
+    } else {
+      // normal and depth of the same scene; Pokémon drawn black = "raw" (copied untouched), rings hidden
+      const filters = this.worldLayer.filters as Filter[] | null;
+      this.worldLayer.filters = null;
+      const hidden: Sprite[] = [];
+      for (const u of this.units.values()) { u.body.tint = 0x000000; if (u.ring.visible) { u.ring.visible = false; hidden.push(u.ring); } }
+      for (const m of this.markers) if (m.visible) { m.visible = false; hidden.push(m); }
+      this.gpu.setPass('normal');
+      r.render({ container: this.pixHolder, target: this.pixNormal!, ...clear });
+      this.gpu.setPass('depth');
+      r.render({ container: this.pixHolder, target: this.pixDepth!, ...clear });
+      this.gpu.setPass('color');
+      for (const u of this.units.values()) u.body.tint = 0xffffff;
+      for (const s of hidden) s.visible = true;
+      this.worldLayer.filters = filters;
+      this.pixPass ??= new PixelPass(CONFIG.cliffHeightTiles);
+      this.pixPass.set(r, this.pixHi!.source, this.pixNormal!.source, this.pixDepth!.source, w, h, x0, y0, this.ctx.season);
+      r.render({ container: this.pixPass.mesh, target: this.pixLo!, ...clear });
+    }
+    this.pixSprite.position.set(ox + x0 * D, oy + y0 * D);
+    this.pixSprite.scale.set(D);
   }
 
   private unpixelize() {
@@ -385,7 +421,6 @@ export class IsoView implements View {
       let u = this.units.get(m.id);
       if (!u) {
         u = { body: new Sprite(), ring: new Sprite(), member: m };
-        u.body.anchor.set(0.5, 0.5);
         this.objects.addChild(u.ring, u.body);
         this.units.set(m.id, u);
       }
@@ -398,7 +433,8 @@ export class IsoView implements View {
       const a = sp.anims[m.anim];
       u.body.texture = this.frameTex(m.squad.species, m.anim, pmdRow(dx, dy), frameAt(a, m.animTime));
       const rx = Math.round(sx), ry = Math.round(sy);
-      u.body.position.set(rx, ry - a.footY);
+      // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
+      u.body.position.set(Math.round(rx - a.fw / 2), Math.round(ry - a.footY - a.fh / 2));
       const key = this.proj.keyAt(m.x, m.y, m.z);
       u.body.zIndex = key + 0.0005;
       const sel = world.selected.has(m.squad);

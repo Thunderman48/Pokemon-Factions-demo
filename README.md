@@ -6,7 +6,7 @@ A test page for PokeWar's look: an **isometric view with height** (chosen on 202
 
 | Menu row | Options |
 | --- | --- |
-| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (the Painted look through a pixelization shader: big square pixels, non-pixel below zoom 1), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
+| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (the Painted look through a pixelization shader: big square pixels, non-pixel below zoom 1), **3D Pixel** (a real pixel-art shader: cel light bands, 1 px outlines and edge highlights, a palette with band dithering), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
 | SEASON | **Summer** / **Autumn** (Toon and Painted only) |
 | CC TIER | Command Center tier 1–6 on the map |
 | BUILD | Buildings finished or under construction |
@@ -59,13 +59,19 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 
 Classic and Pixel work this way.
 
-### Retro, Toon and Painted: drawn live on the GPU
+### Retro, 3D Pixel, Toon and Painted: drawn live on the GPU
 
-The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Painted are never turned into an image, so they stay smooth at any zoom. Retro is Painted plus a pixelization pass (see below):
+The **Retro**, **3D Pixel**, **Toon** and **Painted** styles skip the worker bake. Toon and Painted are never turned into an image, so they stay smooth at any zoom. Retro and 3D Pixel start from Painted and add pixel passes (see below):
 1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
 2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`). Each style has its own terrain, water and object shaders:
    - **Painted:** soft light with gentle colour bands; soft painted grass swaths and brush strokes; old stone slabs with moss in the gaps; light sky-blue water with a stone rim and foam; layered leaf clumps; swaying tall grass and canopies.
    - **Retro:** the Painted scene is drawn into a texture at the art resolution (1 px per 1/16 tile, at 2× and averaged down), then shown with hard square pixels (`pixelize` in `src/views/isoView.ts`, settings in `RETRO` in `src/gpu/styles.ts`). The pixels are locked to the world, so they don't crawl when the camera pans. Below zoom 1 it draws like Painted.
+   - **3D Pixel:** built like the common "3D pixel art" shaders ([t3ssel8r-style write-up by David Holland](https://davidholland.netlify.app/articles/3d-pixel-art-rendering), [leopeltola's Godot outline/highlight shader](https://godotshaders.com/shader/3d-pixel-art-outline-highlight-post-processing-shader/), [Kyriota's Unity URP version](https://kyriota.com/2022/08/02/UnityPixelatedArtStyleInURP/), [The Code Cop's real-time pixel art](https://thecodecofficial.github.io/Blog/PixelArt/), [palette ordered dithering](https://godotshaders.com/shader/arbitrary-color-reduction-ordered-dithering/)):
+     1. The Painted shaders, compiled with `#define PIXEL`, draw at the art resolution with no anti-aliasing. Light falls into hard bands of each material's 4 colours (cel shading); only a narrow strip where two bands meet is dithered with a 4×4 Bayer pattern locked to the world's pixels. Detail finer than a pixel is left out.
+     2. The same meshes are drawn twice more with a G-buffer shader (`GBUF_FRAG` in `src/gpu/shaders.ts`): normals, then camera depth (24 bits). Pokémon are drawn black there, which marks them "raw".
+     3. A final pass (`src/gpu/pixelPass.ts`) compares each pixel with its 4 neighbours: where a neighbour is farther away the nearer pixel gets a darker copy of its colour (a 1 px outline); on convex edges at the same depth the side facing the sun gets lighter (a highlight). Then every pixel snaps to the palette: a 64³ lookup table, built on the GPU, of the nearest of Painted's own material colours. Raw pixels (Pokémon) are copied untouched.
+     4. Pixels are world-locked like Retro; below zoom 1 the same passes run at screen resolution. All numbers are in `PIXEL3D` in `src/gpu/styles.ts`.
+   - **Pokémon are never resampled:** every unit sprite is placed on a whole-pixel corner, so its pixels land on the art-pixel grid and come out exactly as in the other styles.
    - **Toon:** flat colours with one hard shadow tone, ink lines at cliff tops and bottoms and along the shore, a white foam band, simple wave marks.
 3. **Toon ink outlines:** every model part is convex, so its outline on screen is the convex hull of its corners. That hull, grown a few pixels, is drawn in ink just before the part, so the line shows wherever the part meets something behind it (`Builder` in `src/gpu/tessellate.ts`). Glass, decals and thin plates get no outline.
 4. **Seasons:** Summer and Autumn are palettes per style (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.

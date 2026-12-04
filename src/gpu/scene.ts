@@ -14,8 +14,8 @@ import type { Prim } from '../render/trace';
 import { hash2 } from '../render/util';
 import { Decor, Ground, Prop, type GameMap } from '../sim/map';
 import { BLADE, INK, litColor, paletteData, ROWS, type GpuStyle, type Season } from './palette';
-import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
-import { GPU_STYLES } from './styles';
+import { FLAME_FRAG, GBUF_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
+import { GPU_STYLES, PIXEL3D } from './styles';
 import { Builder, tessellate, type InkOptions } from './tessellate';
 
 type V3 = [number, number, number];
@@ -53,6 +53,8 @@ export interface GpuScene {
   minimap: Uint8ClampedArray;
   setSeason(s: Season): void;
   update(time: number): void;
+  /** 3D Pixel only: draw the colour, normal or depth of every mesh (same meshes, same order). */
+  setPass(pass: 'color' | 'normal' | 'depth'): void;
   destroy(): void;
 }
 
@@ -97,7 +99,7 @@ function decorPrims(d: Decor, v: number): Prim[] {
 /** Materials that never get a Toon outline (glass, decals, glowing flat bits). */
 const NO_INK = new Set<number>([M.Glass, M.GlassLit, M.DoorGlass, M.PokeBall, M.SignP, M.SignM, M.Fire, M.FieldLine, M.WaterPool, BLADE]);
 
-export function buildGpuScene(map: GameMap, T: number, season: Season, style: GpuStyle): GpuScene {
+export function buildGpuScene(map: GameMap, T: number, season: Season, style: GpuStyle, opts: { pixel?: boolean } = {}): GpuScene {
   const n = map.n;
   const st = GPU_STYLES[style];
   const ink: InkOptions | undefined = st.ink
@@ -185,14 +187,16 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     uInk: { value: st.terrainInk, type: 'f32' },
   });
   const palette = () => (season === 'autumn' ? textures.autumn : textures.summer).source;
+  const def = opts.pixel ? `#define PIXEL 1\n#define PX_DITHER ${PIXEL3D.bandDither.toFixed(4)}\n` : '';
+  const tag = opts.pixel ? `${style}-px` : style;
   const mk = (frag: string, name: string, extra: Record<string, unknown>) =>
-    new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
+    new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${def}${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
   const toon = style === 'toon';
   const shaders = {
-    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source }),
-    water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
-    object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${style}-object`, {}),
-    flame: mk(FLAME_FRAG, `${style}-flame`, {}),
+    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${tag}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source }),
+    water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${tag}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
+    object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${tag}-object`, {}),
+    flame: mk(FLAME_FRAG, `${tag}-flame`, {}),
   };
 
   // ---------------- terrain ----------------
@@ -281,7 +285,15 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   const groundMesh = makeMesh(ground, shaders.terrain, proj);
   const waterMesh = makeMesh(waterB, shaders.water, proj);
 
-  const allShaders = Object.values(shaders);
+  const gbuf = opts.pixel
+    ? {
+      normal: new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${GBUF_FRAG(0, kz)}`, name: 'gbuf-normal' }), resources: { gpuUniforms: uniforms } }),
+      depth: new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${GBUF_FRAG(1, kz)}`, name: 'gbuf-depth' }), resources: { gpuUniforms: uniforms } }),
+    }
+    : null;
+  const allMeshes: { mesh: Mesh; shader: Shader }[] = [];
+  for (const m of [groundMesh, waterMesh, ...objects.map((o) => o.mesh)]) if (m && !flames.includes(m)) allMeshes.push({ mesh: m, shader: m.shader as Shader });
+  const allShaders: Shader[] = [...Object.values(shaders), ...(gbuf ? [gbuf.normal, gbuf.depth] : [])];
   return {
     ground: groundMesh ? [groundMesh] : [],
     water: waterMesh ? [waterMesh] : [],
@@ -295,6 +307,12 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     },
     update(time) {
       uniforms.uniforms.uTime = time;
+    },
+    setPass(pass) {
+      if (!gbuf) return;
+      // flames are left out of the normal and depth passes: their pixels take the ground's depth
+      for (const f of flames) f.visible = pass === 'color';
+      for (const { mesh, shader } of allMeshes) (mesh as unknown as { shader: Shader }).shader = pass === 'color' ? shader : gbuf[pass];
     },
     destroy() {
       for (const t of Object.values(textures)) t.destroy(true);

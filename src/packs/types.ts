@@ -6,7 +6,7 @@ import type { M } from '../render/materials';
 import type { Prim } from '../render/trace';
 import type { RGB } from '../render/util';
 
-export type PackId = 'classic' | 'pixel' | 'retro' | 'toon' | 'painted';
+export type PackId = 'classic' | 'pixel' | 'retro' | 'pixel3d' | 'toon' | 'painted';
 
 /** One surface sample handed to a pack's shader (reused object; read it, don't keep it). */
 export interface Surface {
