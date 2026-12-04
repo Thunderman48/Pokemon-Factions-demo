@@ -1,6 +1,6 @@
 // What a view provides. The input, HUD and minimap only talk to the view through this,
 // so a different renderer (e.g. a future 3D one) could be swapped in.
-import type { BuildingLook, PackId } from '../packs/types';
+import type { PackId } from '../packs/types';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
 import type { SpeciesSprites } from '../sprites/pmd';
@@ -16,7 +16,6 @@ export interface ViewCtx {
   /** Which test scene is shown: the 64×64 map or the building gallery. */
   scene: 'map' | 'gallery';
   packId: PackId;
-  look: BuildingLook;
   /** Command Center tier shown on the map (1–6). */
   tier: number;
   /** Show map buildings under construction. */
@@ -31,7 +30,7 @@ export interface ViewCtx {
 
 export interface View {
   readonly canvas: HTMLCanvasElement;
-  /** Show the view (rebuilds art if the tile size or building look changed). */
+  /** Show the view (rebuilds art if the tile size or style changed). */
   activate(progress?: (fraction: number, label: string) => void): Promise<void>;
   deactivate(): void;
   /** Rebuild static art after any art setting changes (resolves when the new art is shown). */

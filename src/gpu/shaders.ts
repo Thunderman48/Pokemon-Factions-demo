@@ -59,6 +59,9 @@ const DEFS = `
 #define M_LAMP ${M.Lamp}
 #define M_CRATE ${M.Crate}
 #define M_UNOWN ${M.Unown}
+#define M_ROOFTILE ${M.RoofTile}
+#define M_CANVAS ${M.Canvas}
+#define M_PLANTERN ${M.PaperLantern}
 #define M_BLADE ${BLADE}
 #define M_LEAFPILE ${LEAF_PILE}
 const vec3 SUN = normalize(vec3(${f(SUN[0])}, ${f(SUN[1])}, ${f(SUN[2])}));
@@ -387,7 +390,7 @@ void main(void) {
     vec3 board = m == M_SIGNP ? vec3(0.85, 0.24, 0.2) : vec3(0.2, 0.4, 0.85);
     col = edgeB ? vec3(0.16) : glyph(m == M_SIGNP ? 0 : 1, vUV) ? vec3(0.99) : board;
     col *= 0.7 + 0.35 * light;
-  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT) {
+  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT || m == M_PLANTERN) {
     float flick = 0.85 + 0.15 * sin(uTime * 6.0 + w.x * 9.0);
     t = m == M_CRYSTAL ? 0.35 + clamp(ndl, 0.0, 1.0) * 0.55 + 0.15 * sin(uTime * 2.0 + w.z * 8.0) : 0.6 + 0.4 * flick;
     col = tone(m, t) * (m == M_CRYSTAL ? 1.15 : 1.05);
@@ -408,6 +411,12 @@ void main(void) {
       px = (q - 0.5) * 0.28 - (1.0 - smoothstep(0.0, 0.14, q)) * 0.25;
       if (m != M_THATCH) px -= (1.0 - smoothstep(0.0, 0.05, fract(uv.x / 0.22 + floor(uv.y / rh) * 0.5))) * 0.12;
       else px += (noise(vec2(uv.x * 30.0, uv.y * 4.0)) - 0.5) * 0.3;
+    } else if (m == M_ROOFTILE) {
+      // kawara: rounded channels down the slope, a soft shadow under each course
+      float fu = fract(uv.x / 0.12), fv = fract(uv.y / 0.16);
+      px = (0.5 - abs(fu - 0.5)) * 0.5 - 0.12 - (1.0 - smoothstep(0.0, 0.18, fv)) * 0.22;
+    } else if (m == M_CANVAS) {
+      px = (noise(uv * 14.0) - 0.5) * 0.08 - (1.0 - smoothstep(0.0, 0.04, fract(uv.x / 0.45))) * 0.1;
     } else if (m == M_PLANK || m == M_DOORWOOD || m == M_CRATE || m == M_LOG) {
       float q = fract((m == M_LOG ? uv.y : uv.x) / 0.14);
       px = -(1.0 - smoothstep(0.0, 0.1, min(q, 1.0 - q))) * 0.25 + (hash(vec2(floor(uv.x / 0.14), 3.0)) - 0.5) * 0.12;

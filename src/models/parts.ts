@@ -38,11 +38,84 @@ export function hip(x0: number, y0: number, x1: number, y1: number, zb: number, 
   };
 }
 
-/** Lean-to roof sloping down toward +y (or -y). */
-export function shed(x0: number, y0: number, x1: number, y1: number, zLow: number, zHigh: number, mat: M, downTo: '+y' | '-y' = '+y'): Prim {
-  const d = y1 - y0, rise = zHigh - zLow;
-  const plane: P4 = downTo === '+y' ? [0, rise, d, rise * y1 + d * zLow] : [0, -rise, d, -rise * y0 + d * zLow];
-  return { t: 'poly', mat, planes: [[0, 0, -1, -Math.min(zLow, zHigh) + 0.0001 - 0.06], [-1, 0, 0, -x0], [1, 0, 0, x1], [0, -1, 0, -y0], [0, 1, 0, y1], plane] };
+/** Lean-to roof over [x0,x1]×[y0,y1] sloping down toward `downTo`, from zHigh to zLow. */
+export function shed(x0: number, y0: number, x1: number, y1: number, zLow: number, zHigh: number, mat: M, downTo: '+y' | '-y' | '+x' | '-x' = '+y'): Prim {
+  const rise = zHigh - zLow;
+  let plane: P4;
+  if (downTo === '+y') plane = [0, rise, y1 - y0, rise * y1 + (y1 - y0) * zLow];
+  else if (downTo === '-y') plane = [0, -rise, y1 - y0, -rise * y0 + (y1 - y0) * zLow];
+  else if (downTo === '+x') plane = [rise, 0, x1 - x0, rise * x1 + (x1 - x0) * zLow];
+  else plane = [-rise, 0, x1 - x0, -rise * x0 + (x1 - x0) * zLow];
+  return { t: 'poly', mat, uAxis: downTo === '+x' || downTo === '-x' ? 'y' : 'x', planes: [[0, 0, -1, -zLow + 0.06], [-1, 0, 0, -x0], [1, 0, 0, x1], [0, -1, 0, -y0], [0, 1, 0, y1], plane] };
+}
+
+type V3 = [number, number, number];
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** A square beam of half-width r from point a to point b (any direction: braces, poles, telescopes). */
+export function beam(a: V3, b: V3, r: number, mat: M): Prim {
+  const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+  const ref: V3 = Math.abs(d[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
+  const u = unit([d[1] * ref[2] - d[2] * ref[1], d[2] * ref[0] - d[0] * ref[2], d[0] * ref[1] - d[1] * ref[0]]);
+  const v: V3 = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  const pl = (n: V3, p: V3, off = 0): P4 => [n[0], n[1], n[2], dot3(n, p) + off];
+  const neg = (n: V3): V3 => [-n[0], -n[1], -n[2]];
+  return { t: 'poly', mat, planes: [pl(d, b), pl(neg(d), a), pl(u, a, r), pl(neg(u), a, r), pl(v, a, r), pl(neg(v), a, r)] };
+}
+
+/** A round disc standing upright, facing +y (round doors, windows, plaques): centre (cx, cz), radius r, from y0 to y1. */
+export function discY(cx: number, cz: number, r: number, y0: number, y1: number, mat: M, sides = 12): Prim {
+  const planes: P4[] = [[0, -1, 0, -y0], [0, 1, 0, y1]];
+  for (let i = 0; i < sides; i++) {
+    const a = ((i + 0.5) / sides) * Math.PI * 2;
+    const nx = Math.cos(a), nz = Math.sin(a);
+    planes.push([nx, 0, nz, nx * cx + nz * cz + r]);
+  }
+  if (cz - r < 0) planes.push([0, 0, -1, 0]);
+  return { t: 'poly', mat, planes };
+}
+
+/**
+ * Thin two-slope roof (the gable wall shows underneath). Footprint [x0,x1]×[y0,y1] is the wall top;
+ * `ov` is the eave overhang down the slopes and `ovEnd` past the gable ends. Returns the two slabs
+ * and the roof's ridge height.
+ */
+export function thinGable(x0: number, y0: number, x1: number, y1: number, wallH: number, rise: number, mat: M, axis: 'x' | 'y', ov: number, ovEnd: number, th = 0.07): { parts: Prim[]; top: number } {
+  // work in (s, t) where s runs across the slopes and t along the ridge
+  const [s0, s1, t0, t1] = axis === 'x' ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
+  const hw = (s1 - s0) / 2, sc = (s0 + s1) / 2;
+  const k = rise / hw;
+  const HW = hw + ov;
+  const L = Math.hypot(k, 1);
+  const lift = th * L + 0.01;
+  const zb = wallH - ov * k + lift;
+  const top = zb + HW * k;
+  const S0 = s0 - ov, S1 = s1 + ov, T0 = t0 - ovEnd, T1 = t1 + ovEnd;
+  // plane helper: coefficients on (s, t, z) mapped to (x, y, z)
+  const P = (cs: number, ct: number, cz: number, d: number): P4 => (axis === 'x' ? [ct, cs, cz, d] : [cs, ct, cz, d]);
+  const slab = (side: 1 | -1): Prim => {
+    // outer: side*k*s + z <= side*k*Sedge + zb ; inner: offset by th along the normal
+    const edge = side > 0 ? S1 : S0;
+    const d = side * k * edge + zb;
+    return {
+      t: 'poly', mat, uAxis: axis,
+      planes: [
+        P(side * k, 0, 1, d),
+        P(-side * k, 0, -1, -d + th * L),
+        P(-side, 0, 0, -side * sc),
+        P(0, -1, 0, -T0), P(0, 1, 0, T1),
+        [0, 0, -1, -zb],
+      ],
+    };
+  };
+  return { parts: [slab(1), slab(-1)], top };
+}
+
+/** A thin flat panel lying on a roof slope (skylights, patches). `lift` above the roof surface. */
+export function onSlope(plane: P4, lift: number, th: number, bounds: P4[], mat: M): Prim {
+  const L = Math.hypot(plane[0], plane[1], plane[2]);
+  return { t: 'poly', mat, planes: [[plane[0], plane[1], plane[2], plane[3] + (lift + th) * L], [-plane[0], -plane[1], -plane[2], -plane[3] - lift * L], ...bounds] };
 }
 
 export const cyl = (cx: number, cy: number, r: number, z0: number, z1: number, mat: M, top?: M, tint?: number): Prim =>
@@ -134,10 +207,28 @@ export function topOf(parts: Prim[]): number {
     if (p.t === 'box') z = Math.max(z, p.max[2]);
     else if (p.t === 'ell') z = Math.max(z, p.c[2] + p.r[2]);
     else if (p.t === 'cyl' || p.t === 'cone') z = Math.max(z, p.z1);
-    else {
-      // roofs: estimate from the slope planes (ridge height)
-      for (const [, , c, d] of p.planes) if (c > 0) z = Math.max(z, d / c);
-    }
+    else z = Math.max(z, polyTop(p.planes));
   }
   return z;
+}
+
+/** Highest vertex of a convex polyhedron given as planes (a·p <= d). */
+function polyTop(planes: P4[]): number {
+  let best = -Infinity;
+  const n = planes.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      for (let k = j + 1; k < n; k++) {
+        const [a, b, c] = [planes[i], planes[j], planes[k]];
+        const det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+        if (Math.abs(det) < 1e-9) continue;
+        // Cramer's rule
+        const dx = a[3] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[3] * c[2] - b[2] * c[3]) + a[2] * (b[3] * c[1] - b[1] * c[3]);
+        const dy = a[0] * (b[3] * c[2] - b[2] * c[3]) - a[3] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[3] - b[3] * c[0]);
+        const dz = a[0] * (b[1] * c[3] - b[3] * c[1]) - a[1] * (b[0] * c[3] - b[3] * c[0]) + a[3] * (b[0] * c[1] - b[1] * c[0]);
+        const p = [dx / det, dy / det, dz / det];
+        if (p[2] <= best) continue;
+        if (planes.every((q) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] <= q[3] + 1e-6)) best = p[2];
+      }
+  return best === -Infinity ? 0 : best;
 }

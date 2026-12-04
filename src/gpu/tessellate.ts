@@ -226,6 +226,8 @@ export interface TessOptions {
   toCam: V3;
   /** Tessellation detail multiplier. */
   detail?: number;
+  /** Cut round shapes at local z = 0 (buildings: no mound or dome pokes out under the ground). */
+  clipGround?: boolean;
 }
 
 /** Add a polygon (convex, coplanar) as a fan of triangles. */
@@ -288,6 +290,7 @@ function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det:
           const th = (i / L) * Math.PI, ph = (j / S) * Math.PI * 2 + (pr.tint ?? 0) * 0.37;
           const u: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
           const p: V3 = [pr.c[0] + u[0] * pr.r[0], pr.c[1] + u[1] * pr.r[1], pr.c[2] + u[2] * pr.r[2]];
+          if (opt.clipGround && p[2] < 0) p[2] = 0;
           return [p, norm([u[0] / pr.r[0], u[1] / pr.r[1], u[2] / pr.r[2]])];
         };
         const uvOf = (p: V3): [number, number] => (pr.mat === M.Berry ? [pr.tint ?? 0, 0] : [Math.atan2(p[1] - pr.c[1], p[0] - pr.c[0]) * 0.3 + p[0] * 0, p[2]]);
@@ -295,6 +298,7 @@ function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det:
           for (let j = 0; j < S; j++) {
             const [a, na] = P(i, j), [bb, nb] = P(i + 1, j), [c, nc] = P(i + 1, j + 1), [d, nd] = P(i, j + 1);
             const tri = (p: V3, q: V3, r: V3, np: V3, nq: V3, nr: V3) => {
+              if (opt.clipGround && p[2] <= 0 && q[2] <= 0 && r[2] <= 0) return;
               let fn = cross(sub(q, p), sub(r, p));
               if (Math.hypot(...fn) < 1e-9) return;
               fn = norm(fn);

@@ -1,9 +1,9 @@
-// Bakes all static art for one (scene, art pack, tile size, building look): terrain chunks, water,
+// Bakes all static art for one (scene, art pack, tile size): terrain chunks, water,
 // cliff occluders, prop sprites and building sprites. Runs in a Web Worker (see bake.worker.ts).
 import { CONFIG } from '../config';
 import { buildingModel, buildingHeight } from '../models/buildings';
 import { getPixelPack } from '../packs';
-import type { BuildingLook, PackId, PixelPack, Sprite2D } from '../packs/types';
+import type { PackId, PixelPack, Sprite2D } from '../packs/types';
 import { Decor, GameMap, Ground, Prop, type MapData } from '../sim/map';
 import { packAtlas, type AtlasFrame, type Img } from './atlas';
 import { ShadowGrids, type Caster } from './shadows';
@@ -13,7 +13,6 @@ import { traceSprite, type Prim } from './trace';
 export interface BakeRequest {
   pack: PackId;
   T: number;
-  look: BuildingLook;
   map: MapData;
 }
 
@@ -46,10 +45,6 @@ export interface BakeResult {
   occluders: { frame: AtlasFrame; x: number; y: number; key: number; tile: number }[];
   buildings: { id: number; x: number; y: number; w: number; h: number; data: Uint8ClampedArray; key: number; scale: number }[];
   minimap: Uint8ClampedArray;
-  /** True when the pack draws terrain as vector shapes (no chunks/occluders were baked). */
-  vector: boolean;
-  /** Shadow casters (used to draw soft vector shadows). */
-  casters: Caster[];
   ms: number;
 }
 
@@ -65,7 +60,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const H = T * CONFIG.cliffHeightTiles;
   const proj = makeProj(T, H);
   const n = map.n;
-  const S = pack.vector?.scale ?? 1;
+  const S = 1; // sprite render scale (all packs are pixel, drawn at 1:1)
   const traceOpt = { T, H, scale: S };
 
   // ---------------- props ----------------
@@ -156,7 +151,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   progress(0.1, 'Building the buildings');
   const buildings: BakeResult['buildings'] = [];
   for (const b of map.buildings) {
-    const spec = { kind: b.kind, look: req.look, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
+    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
     const prims = buildingModel(spec);
     const spr = traceSprite(prims, pack, traceOpt);
     const [sx, sy] = proj.p(b.x, b.y, b.level);
@@ -167,27 +162,6 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
       addInst('flame', frames[0], cx, cy, b.level + 0.12, cx + cy + b.level + 0.2, map.idx(b.x, b.y), frames);
     }
-  }
-
-  if (pack.vector) {
-    // terrain, water and shadows are drawn as vector shapes in the view; add decor as small sprites
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const k = map.idx(i, j);
-        const d = map.decor[k];
-        if (d === Decor.None) continue;
-        const spr = pack.decor(d, T * S, map.variant[k] % 3);
-        if (!spr) continue;
-        const f = sprite(`decor:${d}:${map.variant[k] % 3}`, () => from2d(spr));
-        const z = map.heightAt(i + 0.5, j + 0.5);
-        addInst('prop', f, i + 0.5, j + 0.5, z, i + j + 1 + z - 0.4, k);
-      }
-    progress(0.9, 'Packing');
-    const propAtlas = packAtlas(spriteImgs);
-    return {
-      T, chunks: [], propPages: propAtlas.pages, propFrames: propAtlas.frames, instances, occPages: [], occluders: [],
-      buildings, minimap: minimapOf(map, pack), vector: true, casters, ms: performance.now() - t0,
-    };
   }
 
   // ---------------- shadows ----------------
@@ -265,8 +239,6 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     occluders: occList.map((p, i) => ({ frame: occAtlas.frames[i], x: p.x, y: p.y, key: p.key, tile: p.tile })),
     buildings,
     minimap,
-    vector: false,
-    casters,
     ms: performance.now() - t0,
   };
 }

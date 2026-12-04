@@ -1,19 +1,19 @@
 // Art pack registry.
-import gen3 from './gen3';
-import lush from './lush';
-import painted from './painted';
-import painterly from './painterly';
+import classic from './classic';
+import pixel from './pixel';
+import retro from './retro';
 import type { PackId, PixelPack } from './types';
 
-const PACKS: Partial<Record<PackId, PixelPack>> = { gen3, lush, painterly, painted };
+/** Pixel packs, baked to sprites by the worker (src/render/bake.ts). */
+const PACKS: Partial<Record<PackId, PixelPack>> = { classic, pixel, retro };
 
-export const PACK_IDS: PackId[] = ['gen3', 'lush', 'painterly', 'painted', 'storybook'];
+export const PACK_IDS: PackId[] = ['classic', 'pixel', 'retro', 'toon', 'painted'];
 
 /** Packs drawn live by the GPU renderer (src/gpu) instead of the pixel bake. */
-export const GPU_PACKS = new Set<PackId>(['storybook']);
+export const GPU_PACKS = new Set<PackId>(['toon', 'painted']);
 
 export function getPixelPack(id: PackId): PixelPack {
-  return PACKS[id] ?? gen3;
+  return PACKS[id] ?? classic;
 }
 
 export function hasPack(id: PackId): boolean {

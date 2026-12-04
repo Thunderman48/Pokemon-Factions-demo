@@ -1,6 +1,8 @@
-// Building models: every wiki building in a medieval and a Pokémon (Gen 1–3 towns) design,
-// Command Center tiers 1–6, and a generated under-construction stage. Shared by all art packs
-// (each pack colours the materials its own way).
+// Building models, in an old Hisui style (Pokémon Legends: Arceus, Jubilife Village): white plaster
+// and dark timber, dark kawara roof tiles, canvas camp tents, paper lanterns. Each building has
+// its own silhouette. The Mega Stone Mine keeps its timber mine-mouth design. Command Center
+// tiers 1–6 and a generated under-construction stage. Shared by all art styles (each style colours
+// the materials its own way).
 //
 // Footprint is [0, w] × [0, h] tiles, z up. The camera sees the +x side (screen lower right) and
 // the +y side (screen lower left), so doors, windows and signs go on those faces.
@@ -8,48 +10,73 @@ import { M } from '../render/materials';
 import type { Prim } from '../render/trace';
 import type { BuildingSpec } from '../packs/types';
 import {
-  banner, box, cone, crate, crenels, cyl, doorY, ell, fence, gable, hip, move, sack, shed, topOf, windowX, windowY,
+  beam, box, crate, cyl, discY, doorY, ell, fence, gable, hip, move, onSlope, sack, shed, thinGable, topOf, windowX, windowY,
 } from './parts';
 
 type Parts = Prim[];
 
-// ---------------------------------------------------------------- house building blocks
+// ---------------------------------------------------------------- building blocks
 
-/** Walls + gable-end walls + roof with eaves. Ridge along `axis`. */
-function gableHouse(x0: number, y0: number, x1: number, y1: number, wallH: number, rise: number, wall: M, roof: M, axis: 'x' | 'y' = 'x', ov = 0.12): Parts {
-  const out: Parts = [box(x0, y0, 0, x1, y1, wallH, wall)];
-  if (axis === 'x') {
-    const hw = (y1 - y0) / 2;
-    out.push(gable(x0 - 0.006, y0, x1 + 0.006, y1, wallH, rise, wall, 'x'));
-    const drop = (ov * rise) / hw;
-    // lifted a little so the roof never shares a plane with the gable wall
-    out.push(gable(x0 + 0.01, y0 - ov, x1 - 0.01, y1 + ov, wallH - drop + 0.05, rise + drop, roof, 'x'));
-  } else {
-    const hw = (x1 - x0) / 2;
-    out.push(gable(x0, y0 - 0.006, x1, y1 + 0.006, wallH, rise, wall, 'y'));
-    const drop = (ov * rise) / hw;
-    out.push(gable(x0 - ov, y0 + 0.01, x1 + ov, y1 - 0.01, wallH - drop + 0.05, rise + drop, roof, 'y'));
+/**
+ * A Hisui house: walls, a plaster gable triangle under a thin tiled roof, a ridge cap with raised
+ * end tiles, and an optional dark timber frame on the visible faces.
+ */
+function house(
+  x0: number, y0: number, x1: number, y1: number, wallH: number, rise: number,
+  o: { wall?: M; roof?: M; axis?: 'x' | 'y'; ov?: number; ovEnd?: number; frame?: boolean; base?: number } = {},
+): Parts {
+  const wall = o.wall ?? M.PlasterWhite, roof = o.roof ?? M.RoofTile, axis = o.axis ?? 'x';
+  const out: Parts = [];
+  const base = o.base ?? 0;
+  if (base > 0) out.push(box(x0 - 0.05, y0 - 0.05, 0, x1 + 0.05, y1 + 0.05, base, M.StoneBlock));
+  out.push(box(x0, y0, base, x1, y1, wallH, wall), gable(x0, y0, x1, y1, wallH, rise, wall, axis));
+  const r = thinGable(x0, y0, x1, y1, wallH, rise, roof, axis, o.ov ?? 0.18, o.ovEnd ?? 0.12);
+  out.push(...r.parts, ...ridge(x0, y0, x1, y1, r.top, axis, o.ovEnd ?? 0.12));
+  if (o.frame !== false) {
+    out.push(...timber(x0, y0, x1, y1, base, wallH));
+    // king post on the visible gable end
+    if (axis === 'y') out.push(box((x0 + x1) / 2 - 0.03, y1 - 0.015, wallH, (x0 + x1) / 2 + 0.03, y1 + 0.02, wallH + rise * 0.78, M.Timber));
+    else out.push(box(x1 - 0.015, (y0 + y1) / 2 - 0.03, wallH, x1 + 0.02, (y0 + y1) / 2 + 0.03, wallH + rise * 0.78, M.Timber));
   }
   return out;
 }
 
-function hipHouse(x0: number, y0: number, x1: number, y1: number, wallH: number, rise: number, wall: M, roof: M, ov = 0.12): Parts {
-  const h = Math.min(x1 - x0, y1 - y0) / 2;
-  const drop = (ov * rise) / h;
-  return [box(x0, y0, 0, x1, y1, wallH, wall), hip(x0 - ov, y0 - ov, x1 + ov, y1 + ov, wallH - drop, rise + drop, roof)];
+/** Ridge cap along the roof top with raised end tiles (onigawara). */
+function ridge(x0: number, y0: number, x1: number, y1: number, top: number, axis: 'x' | 'y', ovEnd: number): Parts {
+  const t = 0.055;
+  if (axis === 'x') {
+    const yc = (y0 + y1) / 2, a = x0 - ovEnd, b = x1 + ovEnd;
+    return [box(a, yc - t, top - 0.07, b, yc + t, top + 0.04, M.RoofTile), box(a - 0.02, yc - t - 0.01, top - 0.07, a + 0.09, yc + t + 0.01, top + 0.12, M.RoofTile), box(b - 0.09, yc - t - 0.01, top - 0.07, b + 0.02, yc + t + 0.01, top + 0.12, M.RoofTile)];
+  }
+  const xc = (x0 + x1) / 2, a = y0 - ovEnd, b = y1 + ovEnd;
+  return [box(xc - t, a, top - 0.07, xc + t, b, top + 0.04, M.RoofTile), box(xc - t - 0.01, a - 0.02, top - 0.07, xc + t + 0.01, a + 0.09, top + 0.12, M.RoofTile), box(xc - t - 0.01, b - 0.09, top - 0.07, xc + t + 0.01, b + 0.02, top + 0.12, M.RoofTile)];
 }
 
-/** Timber framing on the two visible faces (+y and +x) of a box. */
+/** Hipped tile roof over walls, with a ridge cap on its top line. */
+function hipRoof(x0: number, y0: number, x1: number, y1: number, wallH: number, rise: number, ov = 0.2): Parts {
+  const X0 = x0 - ov, Y0 = y0 - ov, X1 = x1 + ov, Y1 = y1 + ov;
+  const h = Math.min(X1 - X0, Y1 - Y0) / 2;
+  const k = rise / Math.min(x1 - x0, y1 - y0) * 2;
+  const zb = wallH - ov * k;
+  const top = zb + h * k;
+  const out: Parts = [hip(X0, Y0, X1, Y1, zb, h * k, M.RoofTile)];
+  const t = 0.055;
+  if (X1 - X0 > Y1 - Y0 + 0.05) out.push(box(X0 + h, (Y0 + Y1) / 2 - t, top - 0.07, X1 - h, (Y0 + Y1) / 2 + t, top + 0.04, M.RoofTile));
+  else if (Y1 - Y0 > X1 - X0 + 0.05) out.push(box((X0 + X1) / 2 - t, Y0 + h, top - 0.07, (X0 + X1) / 2 + t, Y1 - h, top + 0.04, M.RoofTile));
+  return out;
+}
+
+/** Dark timber framing on the two visible faces (+y and +x) of a wall box. */
 function timber(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, mat: M = M.Timber): Parts {
   const out: Parts = [];
   const t = 0.05, p = 0.022;
   const posts = (a0: number, a1: number) => {
-    const n = Math.max(1, Math.round((a1 - a0) / 0.55));
+    const n = Math.max(1, Math.round((a1 - a0) / 0.7));
     return Array.from({ length: n + 1 }, (_, i) => a0 + ((a1 - a0) * i) / n);
   };
   for (const x of posts(x0, x1)) out.push(box(x - t / 2, y1 - p, z0, x + t / 2, y1 + p, z1, mat));
   for (const y of posts(y0, y1)) out.push(box(x1 - p, y - t / 2, z0, x1 + p, y + t / 2, z1, mat));
-  for (const z of [z0 + 0.02, (z0 + z1) / 2, z1 - 0.03]) {
+  for (const z of [z0 + 0.02, z1 - 0.03]) {
     out.push(box(x0, y1 - p, z - t / 2, x1, y1 + p, z + t / 2, mat));
     out.push(box(x1 - p, y0, z - t / 2, x1 + p, y1, z + t / 2, mat));
   }
@@ -77,145 +104,231 @@ function chimney(x: number, y: number, z0: number, z1: number, mat = M.StoneBric
   return [box(x, y, z0, x + 0.2, y + 0.2, z1, mat), box(x - 0.02, y - 0.02, z1, x + 0.22, y + 0.22, z1 + 0.05, M.StoneDark)];
 }
 
-/** Round tower with a cone (or flat crenellated) top. */
-function tower(cx: number, cy: number, r: number, h: number, wall: M, roof: M | null, roofH = 0.9): Parts {
-  const out: Parts = [cyl(cx, cy, r, 0, h, wall, wall)];
-  if (roof) out.push(cone(cx, cy, r + 0.08, 0.02, h, h + roofH, roof));
-  else {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      out.push(box(cx + Math.cos(a) * r * 0.85 - 0.07, cy + Math.sin(a) * r * 0.85 - 0.07, h, cx + Math.cos(a) * r * 0.85 + 0.07, cy + Math.sin(a) * r * 0.85 + 0.07, h + 0.14, wall));
-    }
-  }
-  return out;
-}
-
-/** A Poké Ball on a short pillar (Gym entrance statues). */
-function ballStatue(x: number, y: number, h = 0.5): Parts {
+/** Paper lantern (glows) with dark caps, hanging with its centre at z. */
+function lantern(x: number, y: number, z: number, s = 1): Parts {
   return [
-    box(x - 0.14, y - 0.14, 0, x + 0.14, y + 0.14, h, M.PlasterWhite),
-    ell(x, y, h + 0.13, 0.13, 0.13, 0.13, M.ClothRed),
-    box(x - 0.135, y - 0.135, h + 0.11, x + 0.135, y + 0.135, h + 0.125, M.StoneDark),
+    box(x - 0.05 * s, y - 0.05 * s, z + 0.1 * s, x + 0.05 * s, y + 0.05 * s, z + 0.13 * s, M.Timber),
+    ell(x, y, z, 0.075 * s, 0.075 * s, 0.11 * s, M.PaperLantern),
+    box(x - 0.045 * s, y - 0.045 * s, z - 0.13 * s, x + 0.045 * s, y + 0.045 * s, z - 0.1 * s, M.Timber),
+  ];
+}
+/** A lantern on a post. */
+function lampPost(x: number, y: number, h: number): Parts {
+  return [box(x - 0.03, y - 0.03, 0, x + 0.03, y + 0.03, h, M.Timber), box(x - 0.06, y - 0.06, h, x + 0.06, y + 0.06, h + 0.03, M.Timber), ...lantern(x, y, h + 0.15)];
+}
+/** Stone lantern (tōrō). */
+function stoneLantern(x: number, y: number): Parts {
+  return [
+    box(x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 0.08, M.StoneBlock), box(x - 0.04, y - 0.04, 0.08, x + 0.04, y + 0.04, 0.36, M.StoneBlock),
+    box(x - 0.09, y - 0.09, 0.36, x + 0.09, y + 0.09, 0.5, M.StoneBlock, M.StoneBlock), box(x - 0.05, y - 0.05, 0.38, x + 0.05, y + 0.095, 0.48, M.PaperLantern),
+    hip(x - 0.14, y - 0.14, x + 0.14, y + 0.14, 0.5, 0.14, M.StoneBlock),
   ];
 }
 
-/** Poké Ball emblem decal on the +y wall. */
-const emblemY = (x: number, y: number, z: number, s: number): Prim => box(x - s / 2, y - 0.01, z, x + s / 2, y + 0.04, z + s, M.PokeBall);
-
-// ---------------------------------------------------------------- Command Center
-
-function commandMedieval(w: number, h: number, tier: number): Parts {
+/** Doorway curtain (noren) in strips, hanging from zTop on the +y wall at y. */
+function noren(x0: number, x1: number, y: number, zTop: number, drop: number, mat: M, n = 3): Parts {
   const out: Parts = [];
-  if (tier <= 2) {
-    const stone = tier === 2;
-    const x0 = 0.4, y0 = 0.7, x1 = w - 0.4, y1 = h - 0.9;
-    const wallH = stone ? 1.0 : 0.85;
-    out.push(...gableHouse(x0, y0, x1, y1, wallH, 1.0, M.PlasterCream, stone ? M.RoofSlate : M.Thatch, 'x', 0.16));
-    if (stone) out.push(box(x0 - 0.03, y0 - 0.03, 0, x1 + 0.03, y1 + 0.03, 0.28, M.StoneBlock));
-    out.push(...timber(x0, y0, x1, y1, stone ? 0.28 : 0, wallH));
-    out.push(...doorY((x0 + x1) / 2 - 0.25, y1, 0.5, 0.62));
-    out.push(...windowsY(x0 + 0.2, (x0 + x1) / 2 - 0.4, y1, 0.42, 0.2, 0.24, 2), ...windowsY((x0 + x1) / 2 + 0.4, x1 - 0.2, y1, 0.42, 0.2, 0.24, 2));
-    out.push(...windowsX(y0 + 0.2, y1 - 0.2, x1, 0.42, 0.2, 0.24, 2));
-    out.push(...chimney(x0 + 0.5, y0 + 0.35, 1.2, 2.0));
-    out.push(...banner(x1 + 0.2, y1 + 0.35, 1.3, M.ClothRed));
-    if (stone) {
-      // side wing (lean-to)
-      out.push(box(x1 - 0.1, y0 + 0.2, 0, w - 0.1, y1 - 0.4, 0.6, M.StoneBlock), shed(x1 - 0.15, y0 + 0.1, w - 0.05, y1 - 0.3, 0.6, 1.0, M.RoofSlate, '-y'));
-      out.push(...banner(x0 - 0.15, y1 + 0.35, 1.3, M.ClothRed));
-    }
-    out.push(crate(w - 0.7, h - 0.5), crate(w - 0.45, h - 0.6), sack(0.55, h - 0.4), sack(0.8, h - 0.35));
-    return out;
-  }
-  // tier 3+: stone keep with a hall
-  const keepH = tier >= 6 ? 3.0 : tier >= 4 ? 2.4 : 2.0;
-  const k0 = w / 2 - 1.1, k1 = w / 2 + 1.1;
-  const kx0 = k0, ky0 = 0.6, kx1 = k1, ky1 = 0.6 + 2.2;
-  out.push(box(kx0, ky0, 0, kx1, ky1, keepH, M.StoneBlock));
-  out.push(...crenels(kx0 - 0.04, ky0 - 0.04, kx1 + 0.04, ky1 + 0.04, keepH, M.StoneBlock, 0.16));
-  out.push(...windowsY(kx0 + 0.3, kx1 - 0.3, ky1, keepH * 0.62, 0.14, 0.3, 3, tier >= 5 ? M.GlassLit : M.Glass, M.StoneDark));
-  out.push(...windowsX(ky0 + 0.3, ky1 - 0.3, kx1, keepH * 0.62, 0.14, 0.3, 2, tier >= 5 ? M.GlassLit : M.Glass, M.StoneDark));
-  // hall in front of the keep
-  const hy0 = ky1 - 0.2, hy1 = h - 0.7;
-  out.push(...gableHouse(k0 + 0.25, hy0, k1 - 0.25, hy1, 0.95, 0.7, M.StoneBrick, M.RoofSlate, 'y', 0.12));
-  out.push(...doorY(w / 2 - 0.25, hy1, 0.5, 0.7, M.DoorWood, M.StoneDark));
-  out.push(...banner(k0 + 0.1, ky1 + 0.15, keepH + 0.6, tier >= 6 ? M.ClothPurple : M.ClothRed));
-  out.push(...banner(k1 - 0.1, ky1 + 0.15, keepH + 0.6, tier >= 6 ? M.ClothPurple : M.ClothBlue));
-  if (tier >= 4) {
-    // curtain wall around the yard with a gate on the front
-    const wh = tier >= 5 ? 0.95 : 0.6, t = 0.22;
-    const gx0 = w / 2 - 0.45, gx1 = w / 2 + 0.45;
-    out.push(box(0.15, 0.15, 0, w - 0.15, 0.15 + t, wh, M.StoneBlock));
-    out.push(box(0.15, 0.15, 0, 0.15 + t, h - 0.15, wh, M.StoneBlock));
-    out.push(box(w - 0.15 - t, 0.15, 0, w - 0.15, h - 0.15, wh, M.StoneBlock));
-    out.push(box(0.15, h - 0.15 - t, 0, gx0, h - 0.15, wh, M.StoneBlock), box(gx1, h - 0.15 - t, 0, w - 0.15, h - 0.15, wh, M.StoneBlock));
-    out.push(box(gx0 - 0.1, h - 0.15 - t - 0.05, 0, gx1 + 0.1, h - 0.1, wh + 0.35, M.StoneBlock), box(gx0, h - 0.11, 0, gx1, h - 0.06, wh * 0.85, M.DoorWood));
-    out.push(...crenels(0.15, h - 0.15 - t, gx0, h - 0.15, wh, M.StoneBlock, 0.12), ...crenels(gx1, h - 0.15 - t, w - 0.15, h - 0.15, wh, M.StoneBlock, 0.12));
-    out.push(...crenels(w - 0.15 - t, 0.15, w - 0.15, h - 0.15, wh, M.StoneBlock, 0.12));
-    // the hall sits inside the walls: shrink it
-    const tr = tier >= 5 ? 0.45 : 0.3;
-    const th = tier >= 5 ? 1.7 : 1.15;
-    const roof = tier >= 5 ? M.RoofSlate : null;
-    for (const [cx, cy] of [[0.35, 0.35], [w - 0.35, 0.35], [0.35, h - 0.35], [w - 0.35, h - 0.35]]) out.push(...tower(cx, cy, tr, th, M.StoneBlock, roof, 0.8));
-  }
-  if (tier >= 6) {
-    // spires on the keep corners and a Mega Stone beacon on top
-    for (const [cx, cy] of [[kx0 + 0.2, ky0 + 0.2], [kx1 - 0.2, ky0 + 0.2], [kx0 + 0.2, ky1 - 0.2], [kx1 - 0.2, ky1 - 0.2]])
-      out.push(cyl(cx, cy, 0.18, keepH, keepH + 0.5, M.StoneBlock), cone(cx, cy, 0.24, 0.01, keepH + 0.5, keepH + 1.2, M.RoofSlate));
-    out.push(cyl(w / 2, (ky0 + ky1) / 2, 0.32, keepH, keepH + 0.25, M.Gold));
-    out.push(...move(crystalParts(0.9), w / 2, (ky0 + ky1) / 2, keepH + 0.25));
+  const sw = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) out.push(box(x0 + i * sw + 0.008, y, zTop - drop, x0 + (i + 1) * sw - 0.008, y + 0.025, zTop, mat));
+  return out;
+}
+
+/** A tall pole with a cloth flag facing +x, optionally with a Poké Ball crest. */
+function flag(x: number, y: number, h: number, cloth: M, crest = true): Parts {
+  const out: Parts = [cyl(x, y, 0.035, 0, h, M.Timber), ell(x, y, h + 0.03, 0.05, 0.05, 0.05, M.Gold)];
+  const z0 = h - 0.62, z1 = h - 0.06, ya = y + 0.04, yb = y + 0.62;
+  out.push(box(x - 0.012, ya, z0, x + 0.018, yb, z1, cloth));
+  if (crest) out.push(emblemX(x + 0.018, (ya + yb) / 2, (z0 + z1) / 2, 0.3));
+  return out;
+}
+
+/** A canvas A-frame tent, ridge along `axis`; its door faces +y (axis 'y') or +x (axis 'x'). */
+function tent(x0: number, y0: number, x1: number, y1: number, h: number, axis: 'x' | 'y', mat = M.Canvas): Parts {
+  const out: Parts = [gable(x0, y0, x1, y1, 0, h, mat, axis)];
+  if (axis === 'y') {
+    const c = (x0 + x1) / 2;
+    out.push(box(c - 0.1, y1 - 0.01, 0, c + 0.1, y1 + 0.012, h * 0.55, M.StoneDark), cyl(c, y1 + 0.02, 0.02, h - 0.05, h + 0.15, M.Timber));
+  } else {
+    const c = (y0 + y1) / 2;
+    out.push(box(x1 - 0.01, c - 0.1, 0, x1 + 0.012, c + 0.1, h * 0.55, M.StoneDark), cyl(x1 + 0.02, c, 0.02, h - 0.05, h + 0.15, M.Timber));
   }
   return out;
 }
 
-function commandPokemon(w: number, h: number, tier: number): Parts {
-  const out: Parts = [];
-  if (tier <= 2) {
-    // town hall house (Gen 3 town house, two storeys at tier 2)
-    const x0 = 0.5, y0 = 0.8, x1 = w - 0.5, y1 = h - 0.8;
-    const wallH = tier === 2 ? 1.5 : 0.95;
-    out.push(...gableHouse(x0, y0, x1, y1, wallH, 0.85, M.PlasterCream, tier === 2 ? M.RoofBlue : M.RoofOrange, 'x', 0.18));
-    out.push(box(x0 - 0.02, y0 - 0.02, 0, x1 + 0.02, y1 + 0.02, 0.12, M.StoneBlock));
-    out.push(...doorY((x0 + x1) / 2 - 0.22, y1, 0.44, 0.6, M.DoorWood, M.PlasterWhite));
-    out.push(...windowsY(x0 + 0.2, (x0 + x1) / 2 - 0.35, y1, 0.36, 0.3, 0.26, 1, M.Glass, M.PlasterWhite), ...windowsY((x0 + x1) / 2 + 0.35, x1 - 0.2, y1, 0.36, 0.3, 0.26, 1, M.Glass, M.PlasterWhite));
-    if (tier === 2) out.push(...windowsY(x0 + 0.2, x1 - 0.2, y1, 1.0, 0.3, 0.26, 3, M.Glass, M.PlasterWhite));
-    out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.36, 0.3, 0.26, 2, M.Glass, M.PlasterWhite));
-    out.push(box(w - 0.4, h - 0.45, 0, w - 0.36, h - 0.41, 0.45, M.Timber), box(w - 0.6, h - 0.45, 0.45, w - 0.16, h - 0.4, 0.68, M.Plank)); // sign post
-    out.push(emblemY((x0 + x1) / 2, y1 + 0.01, 0.72, 0.22));
-    return out;
-  }
-  if (tier <= 4) {
-    // Gym: wide hall with a big roof, Poké Ball statues at the door (tier 4: domed)
-    const x0 = 0.3, y0 = 0.5, x1 = w - 0.3, y1 = h - 0.8;
-    out.push(box(x0, y0, 0, x1, y1, 1.15, M.PlasterWhite), box(x0 - 0.04, y0 - 0.04, 0, x1 + 0.04, y1 + 0.04, 0.18, M.StoneDark));
-    out.push(box(x0 - 0.05, y0 - 0.05, 1.15, x1 + 0.05, y1 + 0.05, 1.3, M.RoofSlate));
-    if (tier === 3) out.push(hip(x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, 1.3, 0.75, M.RoofGreen));
-    else out.push(ell((x0 + x1) / 2, (y0 + y1) / 2, 1.3, (x1 - x0) / 2 - 0.25, (y1 - y0) / 2 - 0.25, 1.1, M.RoofBlue), cyl((x0 + x1) / 2, (y0 + y1) / 2, 0.12, 2.3, 2.6, M.Gold));
-    out.push(...doorY(w / 2 - 0.35, y1, 0.7, 0.75, M.DoorGlass, M.StoneDark));
-    out.push(emblemY(w / 2, y1 + 0.01, 0.82, 0.3));
-    out.push(...windowsY(x0 + 0.2, w / 2 - 0.5, y1, 0.5, 0.36, 0.3, 1, M.Glass, M.StoneDark), ...windowsY(w / 2 + 0.5, x1 - 0.2, y1, 0.5, 0.36, 0.3, 1, M.Glass, M.StoneDark));
-    out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.5, 0.36, 0.3, 3, M.Glass, M.StoneDark));
-    out.push(...ballStatue(w / 2 - 0.75, h - 0.35), ...ballStatue(w / 2 + 0.75, h - 0.35));
-    return out;
-  }
-  // tier 5–6: Pokémon League hall / castle (Indigo Plateau-like)
-  const x0 = 0.25, y0 = 0.4, x1 = w - 0.25, y1 = h - 0.75;
-  out.push(box(x0, y0, 0, x1, y1, 1.1, M.PlasterWhite), box(x0 - 0.05, y0 - 0.05, 0, x1 + 0.05, y1 + 0.05, 0.2, M.StoneDark));
-  out.push(hip(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, 1.05, 0.45, M.RoofRed));
-  const ch = tier === 6 ? 2.9 : 2.3;
-  out.push(box(w / 2 - 0.7, y0 + 0.4, 0, w / 2 + 0.7, y0 + 1.8, ch, M.PlasterWhite));
-  out.push(...windowsY(w / 2 - 0.55, w / 2 + 0.55, y0 + 1.8, ch - 0.75, 0.22, 0.4, 3, M.GlassLit, M.Gold));
-  if (tier === 6) {
-    out.push(ell(w / 2, y0 + 1.1, ch, 0.72, 0.72, 0.65, M.RoofBlue), cyl(w / 2, y0 + 1.1, 0.12, ch + 0.6, ch + 0.8, M.Gold));
-    out.push(...move(crystalParts(0.7), w / 2, y0 + 1.1, ch + 0.8));
-    for (const cx of [x0 + 0.35, x1 - 0.35]) out.push(cyl(cx, y0 + 0.35, 0.3, 0, 1.9, M.PlasterWhite), cone(cx, y0 + 0.35, 0.36, 0.01, 1.9, 2.6, M.RoofRed), cyl(cx, y0 + 0.35, 0.05, 2.6, 2.75, M.Gold));
-  } else out.push(hip(w / 2 - 0.8, y0 + 0.3, w / 2 + 0.8, y0 + 1.9, ch, 0.55, M.RoofRed));
-  out.push(...doorY(w / 2 - 0.35, y1, 0.7, 0.75, M.DoorGlass, M.Gold));
-  out.push(emblemY(w / 2, y1 + 0.01, 0.78, 0.3));
-  out.push(...windowsY(x0 + 0.25, w / 2 - 0.5, y1, 0.45, 0.3, 0.32, 2, M.Glass, M.Gold), ...windowsY(w / 2 + 0.5, x1 - 0.25, y1, 0.45, 0.3, 0.32, 2, M.Glass, M.Gold));
-  out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.45, 0.3, 0.32, 3, M.Glass, M.Gold));
-  out.push(...ballStatue(w / 2 - 0.8, h - 0.3, 0.55), ...ballStatue(w / 2 + 0.8, h - 0.3, 0.55));
-  out.push(...banner(x0 + 0.1, h - 0.4, 1.4, M.ClothBlue), ...banner(x1 - 0.1, h - 0.4, 1.4, M.ClothRed));
+/** Poké Ball emblem decals on the +y or +x face. */
+const emblemY = (x: number, y: number, z: number, s: number): Prim => box(x - s / 2, y - 0.01, z, x + s / 2, y + 0.03, z + s, M.PokeBall);
+const emblemX = (x: number, y: number, z: number, s: number): Prim => box(x - 0.01, y - s / 2, z - s / 2, x + 0.03, y + s / 2, z + s / 2, M.PokeBall);
+
+function crates(x: number, y: number): Parts {
+  return [crate(x, y, 0.26), crate(x + 0.28, y + 0.02, 0.22), crate(x + 0.04, y + 0.03, 0.2, 0.26)];
+}
+
+// ---------------------------------------------------------------- Command Center
+
+/** Tier 1: a Galaxy-style base camp: a big wall tent, two small tents, supplies, a flag. */
+function baseCamp(): Parts {
+  const out: Parts = [box(0.6, 2.8, 0, 4.4, 4.5, 0.015, M.Sand)];
+  // command tent (wall tent), its gable end with the door faces the camera
+  const x0 = 0.9, y0 = 0.5, x1 = 3.1, y1 = 2.6, c = (x0 + x1) / 2;
+  out.push(box(x0, y0, 0, x1, y1, 0.55, M.Canvas));
+  out.push(gable(x0 - 0.12, y0 - 0.06, x1 + 0.12, y1 + 0.08, 0.45, 0.85, M.Canvas, 'y'));
+  out.push(box(x0 - 0.004, y0, 0.36, x1 + 0.004, y1 + 0.004, 0.44, M.ClothBlue));
+  out.push(box(c - 0.28, y1 + 0.075, 0, c + 0.28, y1 + 0.095, 0.62, M.StoneDark));
+  out.push(box(c - 0.36, y1 + 0.08, 0, c - 0.26, y1 + 0.12, 0.64, M.Canvas), box(c + 0.26, y1 + 0.08, 0, c + 0.36, y1 + 0.12, 0.64, M.Canvas));
+  out.push(emblemY(c, y1 + 0.1, 0.8, 0.26));
+  out.push(cyl(c, y1 + 0.12, 0.025, 1.1, 1.5, M.Timber));
+  // small tents
+  out.push(...tent(0.25, 3.0, 1.15, 4.35, 0.8, 'y'), ...tent(3.45, 3.2, 4.7, 4.1, 0.75, 'x'));
+  // supplies, bench, lantern, flag
+  out.push(...crates(3.4, 0.55), sack(3.55, 1.25), sack(3.8, 1.3), sack(3.66, 1.45, 0.16));
+  out.push(box(1.7, 3.55, 0, 2.9, 3.75, 0.16, M.Log), box(1.9, 4.05, 0, 2.9, 4.25, 0.16, M.Log));
+  out.push(...lampPost(3.3, 2.85, 0.75));
+  out.push(...flag(4.35, 0.6, 2.4, M.ClothBlue));
   return out;
+}
+
+/** Tier 2: a timber hall with a tiled gable roof, a lean-to woodshed and a fenced yard. */
+function timberHall(): Parts {
+  const x0 = 0.4, y0 = 0.4, x1 = 3.6, y1 = 2.4, c = (x0 + x1) / 2;
+  const out: Parts = house(x0, y0, x1, y1, 1.0, 0.8, { axis: 'x', ov: 0.2, base: 0.2 });
+  out.push(...doorY(c - 0.3, y1, 0.6, 0.72));
+  out.push(...noren(c - 0.3, c + 0.3, y1 + 0.04, 0.72, 0.24, M.ClothBlue));
+  out.push(...windowsY(x0 + 0.2, c - 0.45, y1, 0.42, 0.3, 0.28, 2), ...windowsY(c + 0.45, x1 - 0.2, y1, 0.42, 0.3, 0.28, 2));
+  out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.42, 0.3, 0.28, 2));
+  // woodshed lean-to on the right
+  for (const [x, y] of [[4.5, 0.6], [4.5, 2.2]]) out.push(box(x - 0.04, y - 0.04, 0, x + 0.04, y + 0.04, 0.6, M.Timber));
+  out.push(shed(x1 + 0.02, 0.5, 4.65, 2.3, 0.58, 0.82, M.RoofTile, '+x'));
+  for (let i = 0; i < 3; i++) out.push(box(3.75, 0.8 + i * 0.12, 0, 4.4, 0.9 + i * 0.12, 0.1 + (i % 2) * 0.1, M.Log), box(3.75, 1.4 + i * 0.12, 0, 4.4, 1.5 + i * 0.12, 0.12, M.Log));
+  // yard fence with a gate gap, water trough, crates, flag
+  out.push(...fence(0.2, 4.75, 2.0, 4.75), ...fence(3.0, 4.75, 4.8, 4.75), ...fence(4.8, 2.75, 4.8, 4.75), ...fence(0.2, 2.75, 0.2, 4.75));
+  out.push(box(1.93, 4.68, 0, 2.07, 4.82, 0.6, M.Log), box(2.93, 4.68, 0, 3.07, 4.82, 0.6, M.Log));
+  out.push(box(3.6, 3.2, 0, 4.4, 3.5, 0.24, M.Plank, M.WaterPool));
+  out.push(...crates(0.6, 3.0), sack(1.3, 3.2), sack(1.5, 3.3));
+  out.push(...lampPost(1.75, 2.85, 0.8), ...lampPost(3.25, 2.85, 0.8));
+  out.push(...flag(0.25, 0.3, 2.5, M.ClothBlue));
+  return out;
+}
+
+/** A two-storey lodge: plaster and timber, a hipped tile roof, a front veranda and a pent roof. */
+function lodge(x0: number, y0: number, x1: number, y1: number): Parts {
+  const H = 1.85, c = (x0 + x1) / 2;
+  const out: Parts = [box(x0 - 0.05, y0 - 0.05, 0, x1 + 0.05, y1 + 0.05, 0.2, M.StoneBlock), box(x0, y0, 0.2, x1, y1, H, M.PlasterWhite)];
+  out.push(...timber(x0, y0, x1, y1, 0.2, H), box(x0, y1 - 0.022, 1.05, x1, y1 + 0.022, 1.1, M.Timber), box(x1 - 0.022, y0, 1.05, x1 + 0.022, y1, 1.1, M.Timber));
+  out.push(...hipRoof(x0, y0, x1, y1, H, 0.75, 0.24));
+  // upper floor windows
+  out.push(...windowsY(x0 + 0.25, x1 - 0.25, y1, 1.28, 0.3, 0.34, 4), ...windowsX(y0 + 0.25, y1 - 0.25, x1, 1.28, 0.3, 0.34, 3));
+  // pent roof on the +x side between the storeys
+  out.push(shed(x1 + 0.005, y0 - 0.12, x1 + 0.42, y1 - 0.005, 0.96, 1.16, M.RoofTile, '+x'));
+  // ground floor: door, windows, veranda with a deck, posts and a pent roof
+  out.push(...doorY(c - 0.3, y1, 0.6, 0.75), ...noren(c - 0.3, c + 0.3, y1 + 0.04, 0.75, 0.24, M.ClothBlue));
+  out.push(...windowsY(x0 + 0.2, c - 0.5, y1, 0.42, 0.34, 0.3, 1), ...windowsY(c + 0.5, x1 - 0.2, y1, 0.42, 0.34, 0.3, 1));
+  out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.42, 0.3, 0.3, 2));
+  out.push(box(x0, y1, 0, x1 + 0.42, y1 + 0.6, 0.14, M.Plank));
+  const n = Math.max(2, Math.round((x1 - x0) / 0.85));
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + 0.06 + ((x1 - x0 - 0.12) * i) / n;
+    out.push(box(x - 0.035, y1 + 0.5, 0.14, x + 0.035, y1 + 0.57, 0.92, M.Timber));
+  }
+  out.push(shed(x0 - 0.12, y1 + 0.005, x1 + 0.42, y1 + 0.7, 0.9, 1.14, M.RoofTile, '+y'));
+  out.push(...lantern(x0 + 0.5, y1 + 0.53, 0.7), ...lantern(x1 - 0.5, y1 + 0.53, 0.7));
+  return out;
+}
+
+/** A plaster wall with a small tile cap, from (x0, y0) to (x1, y1) (axis-aligned). */
+function capWall(x0: number, y0: number, x1: number, y1: number, h: number): Parts {
+  const alongX = x1 - x0 > y1 - y0;
+  return [
+    box(x0, y0, 0, x1, y1, 0.18, M.StoneBlock), box(x0, y0, 0.18, x1, y1, h, M.PlasterWhite),
+    gable(x0 - (alongX ? 0 : 0.06), y0 - (alongX ? 0.06 : 0), x1 + (alongX ? 0 : 0.06), y1 + (alongX ? 0.06 : 0), h, 0.12, M.RoofTile, alongX ? 'x' : 'y'),
+  ];
+}
+
+/** Roofed gatehouse (yakuimon) between x0 and x1 at the front edge y. */
+function gatehouse(x0: number, x1: number, y: number, crest: boolean): Parts {
+  const c = (x0 + x1) / 2;
+  const out: Parts = [];
+  for (const x of [x0, x1]) out.push(box(x - 0.09, y - 0.09, 0, x + 0.09, y + 0.09, 1.15, M.Timber));
+  out.push(box(x0 - 0.12, y - 0.07, 1.0, x1 + 0.12, y + 0.07, 1.12, M.Timber));
+  const r = thinGable(x0 - 0.05, y - 0.12, x1 + 0.05, y + 0.12, 1.15, 0.12, M.RoofTile, 'x', 0.22, 0.16, 0.06);
+  out.push(...r.parts, ...ridge(x0 - 0.05, y - 0.12, x1 + 0.05, y + 0.12, r.top, 'x', 0.16));
+  if (crest) out.push(emblemY(c, y + 0.08, 0.78, 0.22));
+  return out;
+}
+
+/** Tier 3: the lodge. Tier 4: a smaller lodge, a side wing and a walled front yard with a gatehouse. */
+function lodgeTier(tier: number): Parts {
+  if (tier === 3) {
+    const out = lodge(0.4, 0.4, 3.6, 2.9);
+    out.push(...crates(4.2, 0.5), ...flag(4.55, 1.6, 2.7, M.ClothBlue));
+    out.push(...stoneLantern(0.5, 4.3), ...stoneLantern(3.5, 4.3));
+    return out;
+  }
+  const out = lodge(0.35, 0.3, 2.85, 2.35);
+  // side wing (ridge along y, gable end facing the yard)
+  out.push(...house(3.45, 0.35, 4.65, 3.1, 0.95, 0.6, { axis: 'y', ov: 0.16, base: 0.15 }));
+  out.push(...windowsX(0.6, 2.9, 4.65, 0.4, 0.28, 0.3, 3), ...doorY(3.85, 3.1, 0.4, 0.62));
+  // walled yard and gatehouse
+  out.push(...capWall(0.15, 4.5, 1.7, 4.68, 0.6), ...capWall(3.3, 4.5, 4.85, 4.68, 0.6), ...capWall(4.67, 3.35, 4.85, 4.5, 0.6));
+  out.push(...gatehouse(1.75, 3.25, 4.59, true));
+  out.push(...stoneLantern(1.4, 3.9), ...stoneLantern(3.6, 3.9));
+  out.push(...flag(0.2, 2.9, 2.9, M.ClothBlue));
+  return out;
+}
+
+/** Tiers 5–6: Galaxy-HQ-style hall with a clock tower (tier 6: taller, with a Mega Stone beacon). */
+function headquarters(tier: number): Parts {
+  const out: Parts = [];
+  const x0 = 0.3, y0 = 0.35, x1 = 4.7, y1 = 3.4, H = 1.25, c = (x0 + x1) / 2;
+  out.push(box(x0 - 0.06, y0 - 0.06, 0, x1 + 0.06, y1 + 0.06, 0.24, M.StoneBlock), box(x0, y0, 0.24, x1, y1, H, M.PlasterWhite));
+  out.push(...timber(x0, y0, x1, y1, 0.24, H));
+  out.push(...hipRoof(x0, y0, x1, y1, H, 0.5, 0.22));
+  out.push(...windowsY(x0 + 0.2, c - 0.75, y1, 0.55, 0.3, 0.38, 3), ...windowsY(c + 0.75, x1 - 0.2, y1, 0.55, 0.3, 0.38, 3));
+  out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.55, 0.3, 0.38, 4));
+  // clock tower at the back
+  const TH = tier >= 6 ? 3.35 : 2.85;
+  const tx0 = c - 0.65, tx1 = c + 0.65, ty0 = 0.6, ty1 = 1.9;
+  out.push(box(tx0, ty0, H, tx1, ty1, TH, M.PlasterWhite), ...timber(tx0, ty0, tx1, ty1, H + 0.35, TH));
+  const ringAt = (z: number, ov: number) => [
+    shed(tx0 - ov, ty1 + 0.005, tx1 + ov, ty1 + ov, z, z + 0.2, M.RoofTile, '+y'),
+    shed(tx1 + 0.005, ty0 - ov, tx1 + ov, ty1 + 0.004, z, z + 0.2, M.RoofTile, '+x'),
+    shed(tx0 - ov, ty0 - ov, tx1 + ov, ty0 - 0.005, z, z + 0.2, M.RoofTile, '-y'),
+    shed(tx0 - ov, ty0 - 0.004, tx0 - 0.005, ty1 + 0.004, z, z + 0.2, M.RoofTile, '-x'),
+  ];
+  out.push(...ringAt(TH - 1.05, 0.28));
+  if (tier >= 6) out.push(...ringAt(TH - 1.95, 0.3));
+  // clock face on the front
+  const zc = TH - 0.45;
+  out.push(box(c - 0.3, ty1 - 0.01, zc - 0.3, c + 0.3, ty1 + 0.035, zc + 0.3, M.Gold), box(c - 0.24, ty1 + 0.03, zc - 0.24, c + 0.24, ty1 + 0.05, zc + 0.24, M.PlasterWhite));
+  out.push(box(c - 0.02, ty1 + 0.05, zc - 0.02, c + 0.02, ty1 + 0.065, zc + 0.18, M.StoneDark), box(c - 0.02, ty1 + 0.05, zc - 0.02, c + 0.15, ty1 + 0.065, zc + 0.02, M.StoneDark));
+  out.push(...windowsX(ty0 + 0.35, ty1 - 0.35, tx1, TH - 0.65, 0.22, 0.38, 1, M.GlassLit));
+  // tower roof
+  if (tier >= 6) {
+    const R = 0.22;
+    out.push({ t: 'poly', mat: M.RoofTile, planes: [...(hip(tx0 - R, ty0 - R, tx1 + R, ty1 + R, TH, 0.75, M.RoofTile) as Extract<Prim, { t: 'poly' }>).planes, [0, 0, 1, TH + 0.5]] });
+    out.push(cyl(c, (ty0 + ty1) / 2, 0.3, TH + 0.5, TH + 0.62, M.Gold), ...move(crystalParts(0.95), c, (ty0 + ty1) / 2, TH + 0.62));
+  } else {
+    out.push(hip(tx0 - 0.22, ty0 - 0.22, tx1 + 0.22, ty1 + 0.22, TH, 0.75, M.RoofTile), cyl(c, (ty0 + ty1) / 2, 0.03, TH + 0.6, TH + 1.0, M.Gold), ell(c, (ty0 + ty1) / 2, TH + 1.0, 0.06, 0.06, 0.06, M.Gold));
+  }
+  // entrance porch with a crest on its gable
+  const px0 = c - 0.62, px1 = c + 0.62, py1 = y1 + 0.72;
+  for (const x of [px0 + 0.06, px1 - 0.06]) out.push(box(x - 0.05, py1 - 0.12, 0, x + 0.05, py1 - 0.02, 0.98, M.Timber));
+  out.push(box(px0, y1, 0, px1, py1, 0.1, M.StoneBlock));
+  out.push(gable(px0 + 0.04, y1 + 0.004, px1 - 0.04, py1 - 0.06, 0.98, 0.42, M.PlasterWhite, 'y'));
+  const pr = thinGable(px0 + 0.04, y1 + 0.004, px1 - 0.04, py1 - 0.06, 0.98, 0.42, M.RoofTile, 'y', 0.14, 0.08);
+  out.push(...pr.parts, ...ridge(px0 + 0.04, y1, px1 - 0.04, py1 - 0.06, pr.top, 'y', 0.08));
+  out.push(emblemY(c, py1 - 0.06, 1.04, 0.24));
+  out.push(...doorY(c - 0.3, y1, 0.6, 0.78, M.DoorWood), ...noren(c - 0.3, c + 0.3, y1 + 0.04, 0.78, 0.22, M.ClothBlue));
+  out.push(...lantern(px0 + 0.06, py1 - 0.07, 0.78), ...lantern(px1 - 0.06, py1 - 0.07, 0.78));
+  out.push(...flag(0.15, 4.65, tier >= 6 ? 2.6 : 2.2, M.ClothBlue), ...flag(4.85, 3.7, tier >= 6 ? 2.6 : 2.2, M.ClothBlue));
+  if (tier >= 6) out.push(...stoneLantern(1.1, 4.4), ...stoneLantern(3.9, 4.4), ...flag(4.85, 0.25, 2.6, M.ClothBlue), ...flag(0.15, 2.9, 2.6, M.ClothBlue));
+  return out;
+}
+
+function command(tier: number): Parts {
+  if (tier <= 1) return baseCamp();
+  if (tier === 2) return timberHall();
+  if (tier <= 4) return lodgeTier(tier);
+  return headquarters(tier);
 }
 
 // ---------------------------------------------------------------- other buildings
@@ -235,163 +348,133 @@ function crystalParts(s: number): Parts {
   return [bip(0, 0, 0.16 * s, 0.2 * s, 0.75 * s, 0), bip(0.15 * s, 0.08 * s, 0.09 * s, 0.1 * s, 0.42 * s, 1), bip(-0.12 * s, 0.12 * s, 0.08 * s, 0.08 * s, 0.36 * s, 2)];
 }
 
-function center(w: number, h: number, poke: boolean): Parts {
-  const out: Parts = [];
-  const x0 = 0.25, y0 = 0.35, x1 = w - 0.25, y1 = h - 0.45;
-  if (poke) {
-    // classic red-roofed Pokémon Center
-    out.push(box(x0, y0, 0, x1, y1, 1.05, M.PlasterWhite), box(x0 - 0.03, y0 - 0.03, 0, x1 + 0.03, y1 + 0.03, 0.14, M.StoneDark));
-    out.push(hip(x0 - 0.12, y0 - 0.12, x1 + 0.12, y1 + 0.12, 0.98, 0.62, M.RoofRed));
-    out.push(box(x0 - 0.12, y1 + 0.02, 0.98, x1 + 0.12, y1 + 0.14, 1.06, M.PlasterWhite)); // white eave band
-    out.push(...doorY(w / 2 - 0.36, y1, 0.72, 0.7, M.DoorGlass, M.PlasterWhite));
-    out.push(emblemY(w / 2, y1 + 0.03, 0.72, 0.3));
-    out.push(...windowsY(x0 + 0.2, w / 2 - 0.5, y1, 0.42, 0.36, 0.3, 1, M.Glass, M.PlasterWhite), ...windowsY(w / 2 + 0.5, x1 - 0.2, y1, 0.42, 0.36, 0.3, 1, M.Glass, M.PlasterWhite));
-    out.push(...windowsX(y0 + 0.25, y1 - 0.25, x1, 0.42, 0.36, 0.3, 2, M.Glass, M.PlasterWhite));
-    // P sign standing on the roof above the entrance
-    out.push(box(w / 2 - 0.03, y1 - 0.1, 1.0, w / 2 + 0.03, y1 - 0.04, 1.2, M.Metal), box(w / 2 - 0.22, y1 - 0.06, 1.12, w / 2 + 0.22, y1 - 0.0, 1.52, M.SignP));
-    return out;
-  }
-  // healer's abbey: stone hall, red tile roof, bell tower, herb garden
-  out.push(...gableHouse(x0, y0, x1 - 0.8, y1, 0.9, 0.8, M.StoneBrick, M.RoofRed, 'x', 0.12));
-  out.push(box(x1 - 0.85, y0 + 0.1, 0, x1, y0 + 1.0, 1.7, M.StoneBrick), hip(x1 - 0.92, y0 + 0.03, x1 + 0.07, y0 + 1.07, 1.7, 0.6, M.RoofRed));
-  out.push(box(x1 - 0.01, y0 + 0.35, 1.25, x1 + 0.03, y0 + 0.75, 1.55, M.StoneDark)); // belfry opening
-  out.push(...doorY((x0 + x1 - 0.8) / 2 - 0.22, y1, 0.44, 0.62, M.DoorWood, M.StoneDark));
-  out.push(...windowsY(x0 + 0.2, x1 - 1.0, y1, 0.45, 0.16, 0.3, 3, M.Glass, M.StoneDark));
-  out.push(box(x0 + 0.4, y1 + 0.06, 0.74, x0 + 0.62, y1 + 0.09, 0.96, M.ClothWhite), box(x0 + 0.48, y1 + 0.085, 0.77, x0 + 0.54, y1 + 0.1, 0.93, M.ClothRed), box(x0 + 0.43, y1 + 0.085, 0.83, x0 + 0.59, y1 + 0.1, 0.87, M.ClothRed));
-  // herb garden beds
-  out.push(box(x1 - 0.75, y1 - 0.25, 0, x1 - 0.1, y1 + 0.3, 0.1, M.Sod), box(x1 - 0.75, y1 + 0.32, 0, x1 - 0.1, y1 + 0.42, 0.08, M.Sod));
-  out.push(...fence(x1 - 0.8, h - 0.08, x1, h - 0.08, M.Plank, 0.2));
+/** Pokémon Center: a low, wide wooden healing lodge under a big red-tiled roof, with a deck. */
+function center(w: number): Parts {
+  const x0 = 0.3, y0 = 0.3, x1 = w - 0.3, y1 = 1.85, c = (x0 + x1) / 2;
+  const out: Parts = house(x0, y0, x1, y1, 1.1, 0.62, { wall: M.Plank, roof: M.RoofRed, axis: 'x', ov: 0.5, ovEnd: 0.25, base: 0.14 });
+  // deck (engawa) under the front eave, with posts
+  out.push(box(x0 - 0.1, y1, 0, x1 + 0.1, y1 + 0.42, 0.14, M.Plank));
+  for (const x of [x0 + 0.05, c - 0.55, c + 0.55, x1 - 0.05]) out.push(box(x - 0.035, y1 + 0.36, 0.14, x + 0.035, y1 + 0.42, 0.84, M.Timber));
+  // doorway with a red noren carrying a Poké Ball, lanterns either side
+  out.push(box(c - 0.34, y1 - 0.01, 0.14, c + 0.34, y1 + 0.02, 0.82, M.StoneDark));
+  out.push(...noren(c - 0.34, c + 0.34, y1 + 0.025, 0.82, 0.34, M.ClothRed, 3), emblemY(c, y1 + 0.055, 0.5, 0.22));
+  out.push(...lantern(c - 0.55, y1 + 0.39, 0.66), ...lantern(c + 0.55, y1 + 0.39, 0.66));
+  out.push(...windowsY(x0 + 0.25, c - 0.6, y1, 0.42, 0.36, 0.3, 2, M.GlassLit), ...windowsY(c + 0.6, x1 - 0.25, y1, 0.42, 0.36, 0.3, 2, M.GlassLit));
+  out.push(...windowsX(y0 + 0.3, y1 - 0.3, x1, 0.42, 0.36, 0.3, 2, M.GlassLit));
+  // bench, water barrel and herb planter outside
+  out.push(box(x1 - 1.0, 2.5, 0, x1 - 0.35, 2.68, 0.2, M.Plank));
+  out.push(cyl(w - 0.17, 2.55, 0.14, 0, 0.32, M.Plank, M.WaterPool), cyl(w - 0.17, 2.55, 0.145, 0.06, 0.09, M.Metal), cyl(w - 0.17, 2.55, 0.145, 0.23, 0.26, M.Metal));
+  out.push(box(x0 + 0.1, 2.45, 0, x0 + 0.8, 2.75, 0.16, M.Plank, M.Sod), ell(x0 + 0.3, 2.6, 0.2, 0.12, 0.1, 0.1, M.Leaves, 1), ell(x0 + 0.6, 2.6, 0.19, 0.11, 0.1, 0.09, M.Leaves, 2));
   return out;
 }
 
-function storehouse(w: number, h: number, poke: boolean): Parts {
-  const out: Parts = [];
-  const x0 = 0.25, y0 = 0.3, x1 = w - 0.3, y1 = h - 0.6;
-  if (poke) {
-    // Poké Mart style: blue roof, white walls, glass door, M sign
-    out.push(box(x0, y0, 0, x1, y1, 0.95, M.PlasterWhite), box(x0 - 0.03, y0 - 0.03, 0, x1 + 0.03, y1 + 0.03, 0.12, M.StoneDark));
-    out.push(hip(x0 - 0.12, y0 - 0.12, x1 + 0.12, y1 + 0.12, 0.9, 0.5, M.RoofBlue));
-    out.push(box(x0 - 0.12, y1 + 0.02, 0.9, x1 + 0.12, y1 + 0.14, 0.97, M.ClothBlue));
-    out.push(...doorY(w / 2 - 0.28, y1, 0.56, 0.62, M.DoorGlass, M.PlasterWhite));
-    out.push(box(w / 2 + 0.36, y1 - 0.01, 0.3, w / 2 + 0.76, y1 + 0.05, 0.75, M.SignM));
-    out.push(...windowX(x1, (y0 + y1) / 2 - 0.2, 0.36, 0.4, 0.3, M.Glass, M.PlasterWhite));
-    out.push(...windowsY(x0 + 0.15, w / 2 - 0.4, y1, 0.36, 0.26, 0.26, 1, M.Glass, M.PlasterWhite));
-    out.push(crate(w - 0.35, h - 0.35, 0.2), crate(w - 0.55, h - 0.3, 0.18));
-    return out;
-  }
-  // granary / barn
-  out.push(...gableHouse(x0, y0, x1, y1, 0.85, 0.9, M.Plank, M.Thatch, 'y', 0.12));
-  out.push(box(x0 - 0.02, y0 - 0.02, 0, x1 + 0.02, y1 + 0.02, 0.16, M.StoneBlock));
-  out.push(...doorY((x0 + x1) / 2 - 0.32, y1, 0.64, 0.72, M.DoorWood, M.Timber));
-  out.push(box((x0 + x1) / 2 - 0.3, y1 + 0.05, 0.33, (x0 + x1) / 2 + 0.3, y1 + 0.07, 0.39, M.Timber));
-  out.push(...windowX(x1, (y0 + y1) / 2 - 0.12, 0.95, 0.24, 0.22, M.StoneDark, M.Timber));
-  out.push(crate(w - 0.35, h - 0.45), crate(w - 0.35, h - 0.45, 0.2, 0.22), sack(0.4, h - 0.3), sack(0.62, h - 0.25), sack(0.5, h - 0.32, 0.18));
+/** Storehouse: a kura with thick white walls on a stone base, a heavy tile roof, crest on the gable. */
+function storehouse(): Parts {
+  const x0 = 0.45, y0 = 0.35, x1 = 2.25, y1 = 2.3, c = (x0 + x1) / 2;
+  const out: Parts = [box(x0 - 0.08, y0 - 0.08, 0, x1 + 0.08, y1 + 0.08, 0.32, M.StoneBlock)];
+  out.push(box(x0 - 0.015, y0 - 0.015, 0.32, x1 + 0.015, y1 + 0.015, 0.7, M.StoneDark));
+  out.push(...house(x0, y0, x1, y1, 1.6, 0.62, { axis: 'y', ov: 0.22, ovEnd: 0.18, frame: false }));
+  // a thin eave skirt between the dark lower band and the plaster
+  out.push(box(x0 - 0.04, y0 - 0.04, 0.7, x1 + 0.04, y1 + 0.04, 0.76, M.RoofTile));
+  out.push(emblemY(c, y1 + 0.012, 1.72, 0.3));
+  // heavy door with a thick frame, small barred windows
+  out.push(box(c - 0.32, y1 - 0.01, 0.32, c + 0.32, y1 + 0.06, 1.15, M.PlasterWhite), box(c - 0.22, y1 + 0.05, 0.32, c + 0.22, y1 + 0.08, 1.02, M.DoorWood));
+  out.push(...windowX(x1, (y0 + y1) / 2 - 0.12, 1.15, 0.24, 0.2, M.StoneDark, M.PlasterWhite));
+  // stacked goods beside it
+  out.push(...crates(2.5, 0.45), crate(2.55, 1.0, 0.22), crate(2.52, 1.02, 0.18, 0.22));
+  out.push(cyl(2.65, 1.65, 0.15, 0, 0.22, M.Hay), cyl(2.65, 2.05, 0.13, 0, 0.2, M.Hay), ell(2.65, 1.65, 0.22, 0.12, 0.12, 0.05, M.Berry, 0), ell(2.65, 2.05, 0.2, 0.1, 0.1, 0.05, M.Berry, 2));
+  out.push(sack(0.55, 2.65), sack(0.8, 2.7), sack(0.67, 2.62, 0.17), sack(1.75, 2.7));
   return out;
 }
 
-function training(w: number, h: number, poke: boolean): Parts {
-  const out: Parts = [];
-  if (poke) {
-    // battle field: white lines, centre circle with a Poké Ball, small stands at the back
-    out.push(box(0.2, 0.9, 0, w - 0.2, h - 0.2, 0.04, M.Field));
-    const L = (x0: number, y0: number, x1: number, y1: number) => out.push(box(x0, y0, 0.04, x1, y1, 0.05, M.FieldLine));
-    L(0.3, 1.0, w - 0.3, 1.05); L(0.3, h - 0.35, w - 0.3, h - 0.3); L(0.3, 1.0, 0.35, h - 0.3); L(w - 0.35, 1.0, w - 0.3, h - 0.3);
-    L(w / 2 - 0.025, 1.0, w / 2 + 0.025, h - 0.3);
-    out.push(cyl(w / 2, (1.0 + h - 0.3) / 2, 0.55, 0.04, 0.05, M.FieldLine), cyl(w / 2, (1.0 + h - 0.3) / 2, 0.5, 0.04, 0.055, M.Field));
-    out.push(box(w / 2 - 0.25, (1.0 + h - 0.3) / 2 - 0.25, 0.04, w / 2 + 0.25, (1.0 + h - 0.3) / 2 + 0.25, 0.06, M.Field, M.PokeBall));
-    // stands
-    for (let s = 0; s < 3; s++) out.push(box(0.4, 0.15 + s * 0.2, 0, w - 0.4, 0.35 + s * 0.2, 0.42 - s * 0.13, s === 0 ? M.ClothBlue : M.PlasterWhite));
-    out.push(...banner(0.25, 0.4, 1.0, M.ClothRed), ...banner(w - 0.25, 0.4, 1.0, M.ClothBlue));
-    return out;
+/** Training Ground: a fenced dirt arena with straw dummies, targets, an open shed and a gate. */
+function training(w: number, h: number): Parts {
+  const out: Parts = [box(0.2, 0.2, 0, w - 0.2, h - 0.2, 0.025, M.Sand)];
+  const gx0 = w / 2 - 0.5, gx1 = w / 2 + 0.5;
+  out.push(...fence(0.15, 0.15, w - 0.15, 0.15), ...fence(0.15, 0.15, 0.15, h - 0.15), ...fence(w - 0.15, 0.15, w - 0.15, h - 0.15));
+  out.push(...fence(0.15, h - 0.15, gx0, h - 0.15), ...fence(gx1, h - 0.15, w - 0.15, h - 0.15));
+  // gate: two log posts, two cross beams, a Poké Ball plaque
+  for (const x of [gx0, gx1]) out.push(cyl(x, h - 0.15, 0.07, 0, 1.15, M.Log));
+  out.push(box(gx0 - 0.22, h - 0.21, 1.08, gx1 + 0.22, h - 0.09, 1.2, M.Timber), box(gx0, h - 0.19, 0.86, gx1, h - 0.11, 0.93, M.Timber));
+  out.push(box(w / 2 - 0.17, h - 0.12, 0.9, w / 2 + 0.17, h - 0.1, 1.1, M.Plank), emblemY(w / 2, h - 0.09, 0.92, 0.17));
+  // open shed at the back left
+  for (const [x, y] of [[0.45, 0.4], [1.75, 0.4], [0.45, 1.25], [1.75, 1.25]]) out.push(box(x - 0.04, y - 0.04, 0, x + 0.04, y + 0.04, y > 1 ? 0.75 : 0.95, M.Timber));
+  out.push(shed(0.3, 0.3, 1.9, 1.4, 0.73, 0.97, M.RoofTile, '+y'));
+  out.push(box(0.6, 0.5, 0, 1.6, 0.7, 0.24, M.Plank), ...crates(0.6, 0.85));
+  // straw dummies
+  for (const [x, y] of [[2.6, 1.0], [3.5, 1.2], [4.3, 1.0]]) {
+    out.push(cyl(x, y, 0.04, 0, 0.55, M.Timber), ell(x, y, 0.5, 0.13, 0.11, 0.19, M.Hay), ell(x, y, 0.76, 0.09, 0.09, 0.09, M.Sack), box(x - 0.2, y - 0.025, 0.54, x + 0.2, y + 0.025, 0.59, M.Timber));
   }
-  // fenced yard with training dummies and a barracks hut
-  out.push(box(0.2, 0.2, 0, w - 0.2, h - 0.2, 0.03, M.Sand));
-  out.push(...fence(0.15, h - 0.15, w / 2 - 0.4, h - 0.15), ...fence(w / 2 + 0.4, h - 0.15, w - 0.15, h - 0.15), ...fence(w - 0.15, 1.4, w - 0.15, h - 0.15));
-  out.push(...gableHouse(0.3, 0.25, 2.6, 1.3, 0.75, 0.6, M.Plank, M.RoofSlate, 'x', 0.1));
-  out.push(...doorY(1.2, 1.3, 0.4, 0.55), ...windowY(0.6, 1.3, 0.4, 0.22, 0.2, M.Glass, M.Timber));
-  for (const [x, y] of [[2.0, 2.4], [3.0, 2.6], [3.9, 2.2], [2.6, 3.3]]) {
-    out.push(cyl(x, y, 0.04, 0, 0.55, M.Timber), ell(x, y, 0.48, 0.12, 0.1, 0.17, M.Hay), ell(x, y, 0.72, 0.08, 0.08, 0.08, M.Sack), box(x - 0.18, y - 0.025, 0.5, x + 0.18, y + 0.025, 0.55, M.Timber));
+  // targets
+  for (const [x, y] of [[1.2, 2.6], [3.9, 2.7]]) {
+    out.push(box(x - 0.03, y - 0.03, 0, x + 0.03, y + 0.03, 0.75, M.Log), box(x - 0.22, y + 0.03, 0.42, x + 0.22, y + 0.07, 0.86, M.Plank));
+    out.push(box(x - 0.15, y + 0.065, 0.5, x + 0.15, y + 0.08, 0.78, M.ClothWhite), box(x - 0.07, y + 0.075, 0.58, x + 0.07, y + 0.09, 0.7, M.ClothRed));
   }
-  // weapon rack
-  out.push(box(3.2, 0.5, 0, 4.4, 0.6, 0.5, M.Timber));
-  for (let i = 0; i < 4; i++) out.push(box(3.35 + i * 0.28, 0.6, 0.05, 3.38 + i * 0.28, 0.64, 0.62, M.Metal));
+  // practice boulders
+  out.push(ell(2.4, 2.4, 0.08, 0.22, 0.18, 0.18, M.Rock, 1), ell(2.7, 2.6, 0.06, 0.15, 0.13, 0.12, M.Rock, 2));
   return out;
 }
 
-function lab(w: number, h: number, poke: boolean): Parts {
+/** Pokémon Lab: a research house with a round observatory tower, telescope, chimney and skylight. */
+function lab(): Parts {
   const out: Parts = [];
-  if (poke) {
-    // professor's lab: white walls, grey roof, big windows, observatory dome and antenna
-    const x0 = 0.2, y0 = 0.3, x1 = w - 0.2, y1 = h - 0.45;
-    out.push(...gableHouse(x0, y0, x1, y1, 1.0, 0.55, M.PlasterWhite, M.RoofSlate, 'x', 0.14));
-    out.push(box(x0 - 0.02, y0 - 0.02, 0, x1 + 0.02, y1 + 0.02, 0.12, M.StoneDark));
-    out.push(...doorY(w / 2 - 0.22, y1, 0.44, 0.62, M.DoorGlass, M.Metal));
-    out.push(...windowsY(x0 + 0.15, w / 2 - 0.32, y1, 0.36, 0.42, 0.42, 1, M.Glass, M.Metal), ...windowsY(w / 2 + 0.32, x1 - 0.15, y1, 0.36, 0.42, 0.42, 1, M.Glass, M.Metal));
-    out.push(...windowsX(y0 + 0.2, y1 - 0.2, x1, 0.4, 0.5, 0.36, 2, M.Glass, M.Metal));
-    out.push(cyl(x0 + 0.6, y0 + 0.6, 0.34, 1.0, 1.45, M.PlasterWhite), ell(x0 + 0.6, y0 + 0.6, 1.45, 0.34, 0.34, 0.3, M.Metal));
-    out.push(cyl(x1 - 0.4, y0 + 0.4, 0.03, 1.2, 2.0, M.Metal), ell(x1 - 0.4, y0 + 0.4, 2.0, 0.05, 0.05, 0.05, M.ClothRed));
-    return out;
+  // observatory tower at the back
+  const tx = 0.8, ty = 0.62, tr = 0.48, th = 1.95;
+  out.push(cyl(tx, ty, tr + 0.04, 0, 0.25, M.StoneBlock), cyl(tx, ty, tr, 0.25, th, M.StoneBrick), cyl(tx, ty, tr + 0.03, th - 0.1, th, M.Timber));
+  out.push(ell(tx, ty, th, tr * 0.97, tr * 0.97, 0.42, M.Metal));
+  for (const a of [0.35, 1.2]) {
+    const x = tx + Math.cos(a) * (tr - 0.02), y = ty + Math.sin(a) * (tr - 0.02);
+    out.push(box(x - 0.07, y - 0.07, 1.05, x + 0.07, y + 0.07, 1.38, M.GlassLit));
   }
-  // alchemist's round tower with an annex
-  out.push(...tower(w - 1.05, 1.05, 0.85, 2.2, M.StoneBrick, M.RoofSlate, 1.3));
-  for (const a of [0.55, 1.1]) {
-    const x = w - 1.05 + Math.cos(a) * 0.84, y = 1.05 + Math.sin(a) * 0.84;
-    out.push(box(x - 0.09, y - 0.09, 1.25, x + 0.09, y + 0.09, 1.6, M.GlassLit));
-  }
-  out.push(box(w - 1.05 + 0.84 - 0.08, 0.95, 0.4, w - 1.05 + 0.88, 1.15, 0.7, M.GlassLit));
-  out.push(...gableHouse(0.25, 1.4, 1.7, h - 0.4, 0.7, 0.55, M.PlasterCream, M.RoofSlate, 'x', 0.1), ...timber(0.25, 1.4, 1.7, h - 0.4, 0, 0.7));
-  out.push(...doorY(0.75, h - 0.4, 0.36, 0.5), ...chimney(0.45, 1.6, 0.8, 1.55));
-  out.push(cyl(1.95, h - 0.3, 0.12, 0, 0.18, M.Metal), ell(1.95, h - 0.3, 0.2, 0.1, 0.1, 0.06, M.Crystal));
+  out.push(beam([tx - 0.05, ty + 0.05, th + 0.2], [tx + 0.5, ty - 0.3, th + 0.62], 0.055, M.Gold), beam([tx + 0.42, ty - 0.25, th + 0.56], [tx + 0.52, ty - 0.32, th + 0.64], 0.075, M.Metal));
+  // research house in front
+  const x0 = 0.25, y0 = 1.3, x1 = 2.55, y1 = 2.65, c = (x0 + x1) / 2;
+  const wallH = 0.88, rise = 0.55, ov = 0.16;
+  out.push(...house(x0, y0, x1, y1, wallH, rise, { axis: 'x', ov, base: 0.14 }));
+  out.push(...doorY(c - 0.22, y1, 0.44, 0.66), ...noren(c - 0.22, c + 0.22, y1 + 0.04, 0.66, 0.2, M.ClothWhite, 2));
+  out.push(...windowsY(x0 + 0.15, c - 0.35, y1, 0.36, 0.34, 0.36, 1), ...windowsY(c + 0.35, x1 - 0.15, y1, 0.36, 0.34, 0.36, 1));
+  out.push(...windowsX(y0 + 0.2, y1 - 0.2, x1, 0.38, 0.4, 0.34, 1, M.GlassLit));
+  out.push(...chimney(0.55, 1.55, 0.8, 1.75));
+  // skylight on the front slope (same plane as the thin roof's outer face)
+  const hw = (y1 - y0) / 2, k = rise / hw, zb = wallH - ov * k + 0.07 * Math.hypot(k, 1) + 0.01;
+  out.push(onSlope([0, k, 1, k * (y1 + ov) + zb], 0.005, 0.03, [[-1, 0, 0, -1.55], [1, 0, 0, 2.15], [0, -1, 0, -(y0 + hw + 0.12)], [0, 1, 0, y1 - 0.08]], M.Glass));
+  // book crates
+  out.push(...crates(2.62, 1.75), box(2.66, 1.8, 0.26, 2.8, 1.98, 0.32, M.ClothBlue), box(2.66, 1.8, 0.32, 2.78, 1.96, 0.37, M.ClothRed), crate(2.65, 2.3, 0.24));
   return out;
 }
 
-function altar(w: number, h: number, poke: boolean, variant: number): Parts {
+/** Altars: ancient stone monuments. Regigigas: a dotted trilithon. Arceus: a pillar ring on steps. */
+function altar(w: number, h: number, variant: number): Parts {
   const out: Parts = [];
   const cx = w / 2, cy = h / 2;
-  const arceus = variant === 1;
-  if (poke) {
-    // ancient shrine dais
-    out.push(box(0.25, 0.25, 0, w - 0.25, h - 0.25, 0.14, M.StoneBlock), box(0.55, 0.55, 0.14, w - 0.55, h - 0.55, 0.28, M.StoneBlock));
-    if (arceus) {
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        out.push(cyl(cx + Math.cos(a) * 1.05, cy + Math.sin(a) * 1.05, 0.1, 0.14, 1.1, M.PlasterWhite), box(cx + Math.cos(a) * 1.05 - 0.13, cy + Math.sin(a) * 1.05 - 0.13, 1.1, cx + Math.cos(a) * 1.05 + 0.13, cy + Math.sin(a) * 1.05 + 0.13, 1.18, M.Gold));
-      }
-      out.push(cyl(cx, cy, 0.5, 0.28, 0.34, M.Gold), cyl(cx, cy, 0.42, 0.28, 0.35, M.PlasterWhite), cyl(cx, cy, 0.16, 0.34, 0.5, M.Gold));
-      out.push(...move(crystalParts(0.6), cx, cy, 0.5));
-    } else {
-      out.push(box(cx - 0.32, cy - 0.12, 0.28, cx + 0.32, cy + 0.12, 1.35, M.Unown));
-      for (const [i, m] of [[0, M.Rock], [1, M.Glass], [2, M.Metal]] as const) {
-        const a = Math.PI * 0.35 + i * 0.6;
-        out.push(cyl(cx + Math.cos(a) * 0.9, cy + Math.sin(a) * 0.9, 0.14, 0.28, 0.42, M.StoneBlock), ell(cx + Math.cos(a) * 0.9, cy + Math.sin(a) * 0.9, 0.55, 0.13, 0.13, 0.13, m));
-      }
+  if (variant === 1) {
+    out.push(cyl(cx, cy, 1.38, 0, 0.12, M.Ruin, M.Ruin), cyl(cx, cy, 1.05, 0.12, 0.24, M.Ruin, M.Ruin), cyl(cx, cy, 0.72, 0.24, 0.36, M.Ruin, M.Ruin));
+    const tall = [1.5, 1.5, 0.75, 1.5, 1.5, 1.1, 1.5, 0.55];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const x = cx + Math.cos(a) * 1.2, y = cy + Math.sin(a) * 1.2, t = tall[i];
+      out.push(cyl(x, y, 0.1, 0.12, 0.12 + t, M.PlasterWhite));
+      if (t >= 1.5) out.push(box(x - 0.14, y - 0.14, 0.12 + t, x + 0.14, y + 0.14, 0.22 + t, M.Ruin));
     }
+    out.push(ell(cx + 1.3, cy + 0.95, 0.06, 0.18, 0.12, 0.08, M.Ruin, 2)); // fallen drum
+    out.push(cyl(cx, cy, 0.3, 0.36, 0.5, M.Gold), cyl(cx, cy, 0.2, 0.5, 0.56, M.PlasterWhite), ...move(crystalParts(0.75), cx, cy, 0.56));
     return out;
   }
-  // stone circle with a central altar and brazier
-  out.push(cyl(cx, cy, 1.3, 0, 0.12, M.Cobble, M.Cobble));
-  const n = 7;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + 0.2;
-    const x = cx + Math.cos(a) * 1.1, y = cy + Math.sin(a) * 1.1;
-    const tall = 0.75 + ((i * 37) % 5) * 0.08;
-    out.push(box(x - 0.12, y - 0.12, 0.05, x + 0.12, y + 0.12, tall, arceus ? M.StoneBlock : M.Unown));
+  // Regigigas: stepped base, two dotted standing stones and a heavy lintel, three Regi orbs
+  out.push(box(0.2, 0.3, 0, w - 0.2, h - 0.5, 0.14, M.Ruin), box(0.45, 0.55, 0.14, w - 0.45, h - 0.85, 0.28, M.Ruin));
+  out.push(box(0.6, 0.85, 0.28, 1.05, 1.4, 1.45, M.Unown), box(w - 1.05, 0.85, 0.28, w - 0.6, 1.4, 1.45, M.Unown));
+  out.push(box(0.45, 0.78, 1.45, w - 0.45, 1.47, 1.8, M.Unown));
+  out.push(box(cx - 0.3, 0.9, 0.28, cx + 0.3, 1.3, 0.62, M.StoneBlock));
+  for (const [i, m] of [[0, M.Rock], [1, M.Glass], [2, M.Metal]] as const) {
+    const x = 0.65 + i * 0.85, y = h - 0.3;
+    out.push(box(x - 0.15, y - 0.15, 0, x + 0.15, y + 0.15, 0.26, M.Ruin), ell(x, y, 0.4, 0.13, 0.13, 0.13, m));
   }
-  if (arceus) out.push(cyl(cx, cy, 1.18, 0.12, 0.15, M.Gold));
-  out.push(box(cx - 0.35, cy - 0.25, 0.1, cx + 0.35, cy + 0.25, 0.5, M.StoneBlock), cyl(cx, cy, 0.18, 0.5, 0.62, M.Metal), ell(cx, cy, 0.66, 0.13, 0.13, 0.08, M.Fire));
   return out;
 }
 
-function mine(w: number, h: number, poke: boolean): Parts {
+/** Mega Stone Mine: a rock mound with a timber-framed entrance, rails, a cart and crystals. */
+function mine(w: number, h: number): Parts {
   const out: Parts = [];
-  if (poke) {
-    out.push(cyl(w / 2 + 0.2, h / 2 - 0.1, 0.55, 0, 0.3, M.StoneBlock, M.StoneBlock), cyl(w / 2 + 0.2, h / 2 - 0.1, 0.35, 0.3, 0.42, M.Gold));
-    out.push(...move(crystalParts(1.5), w / 2 + 0.2, h / 2 - 0.1, 0.42));
-    out.push(...hipHouse(0.2, h - 1.15, 1.25, h - 0.2, 0.6, 0.35, M.PlasterWhite, M.RoofBlue, 0.08), ...doorY(0.55, h - 0.2, 0.34, 0.45, M.DoorGlass, M.PlasterWhite));
-    out.push(box(1.5, h - 0.45, 0, 2.7, h - 0.38, 0.03, M.Metal), box(1.5, h - 0.25, 0, 2.7, h - 0.18, 0.03, M.Metal));
-    return out;
-  }
-  // rock mound with a timber-framed entrance, mine cart and crystals
   out.push(ell(w / 2 - 0.1, h / 2 - 0.2, 0.25, 1.35, 1.2, 1.05, M.Rock, 0), ell(w - 0.8, 0.8, 0.2, 0.7, 0.6, 0.75, M.Rock, 1), ell(0.7, 1.0, 0.1, 0.6, 0.6, 0.55, M.Rock, 2));
   const ex = w / 2 - 0.35, ey = h - 0.55;
   out.push(box(ex, ey - 0.3, 0, ex + 0.7, ey + 0.08, 0.72, M.StoneDark));
@@ -402,92 +485,81 @@ function mine(w: number, h: number, poke: boolean): Parts {
   return out;
 }
 
-function watchtower(w: number, h: number, poke: boolean): Parts {
+/** Watchtower: a tall, thin lookout on four braced stilts, with a ladder, pointed roof and lantern. */
+function watchtower(w: number, h: number): Parts {
   const out: Parts = [];
-  const cx = w / 2, cy = h / 2;
-  if (poke) {
-    // pagoda tower (Sprout Tower-like)
-    let z = 0;
-    const tiers = [[0.75, 0.75], [0.6, 0.6], [0.45, 0.55]];
-    for (const [r, th] of tiers) {
-      out.push(box(cx - r, cy - r, z, cx + r, cy + r, z + th, M.Plank));
-      out.push(hip(cx - r - 0.2, cy - r - 0.2, cx + r + 0.2, cy + r + 0.2, z + th, 0.3, M.RoofGreen));
-      out.push(...windowY(cx - 0.1, cy + r, z + th * 0.35, 0.2, th * 0.35, M.GlassLit, M.Timber));
-      z += th + 0.22;
-    }
-    out.push(cyl(cx, cy, 0.04, z - 0.1, z + 0.5, M.Gold), ell(cx, cy, z + 0.55, 0.07, 0.07, 0.07, M.Gold));
-    return out;
-  }
-  // wooden lookout tower on a stone base
-  out.push(box(cx - 0.6, cy - 0.6, 0, cx + 0.6, cy + 0.6, 0.35, M.StoneBlock));
-  for (const [dx, dy] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) out.push(box(cx + dx - 0.06, cy + dy - 0.06, 0.35, cx + dx + 0.06, cy + dy + 0.06, 2.0, M.Log));
-  out.push(box(cx - 0.62, cy - 0.62, 1.95, cx + 0.62, cy + 0.62, 2.05, M.Plank));
-  out.push(box(cx - 0.55, cy + 0.5, 2.05, cx + 0.55, cy + 0.56, 2.35, M.Plank), box(cx + 0.5, cy - 0.55, 2.05, cx + 0.56, cy + 0.55, 2.35, M.Plank));
-  for (const [dx, dy] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) out.push(box(cx + dx - 0.04, cy + dy - 0.04, 2.05, cx + dx + 0.04, cy + dy + 0.04, 2.6, M.Log));
-  out.push(hip(cx - 0.72, cy - 0.72, cx + 0.72, cy + 0.72, 2.6, 0.55, M.Thatch));
-  out.push(box(cx + 0.05, cy + 0.62, 0.35, cx + 0.3, cy + 0.66, 1.95, M.Plank)); // ladder
-  out.push(...banner(cx + 0.5, cy + 0.5, 3.3, M.ClothRed));
+  const cx = w / 2, cy = h / 2, r = 0.42, P = 2.3;
+  const corners: [number, number][] = [[-r, -r], [r, -r], [-r, r], [r, r]];
+  for (const [dx, dy] of corners) out.push(box(cx + dx - 0.05, cy + dy - 0.05, 0, cx + dx + 0.05, cy + dy + 0.05, P + 0.6, M.Log));
+  // cross braces on the two visible sides
+  out.push(beam([cx - r, cy + r + 0.06, 0.25], [cx + r, cy + r + 0.06, 1.25], 0.025, M.Timber), beam([cx + r + 0.06, cy - r, 0.25], [cx + r + 0.06, cy + r, 1.25], 0.025, M.Timber));
+  out.push(beam([cx - r, cy + r + 0.06, 1.25], [cx + r, cy + r + 0.06, 2.2], 0.025, M.Timber), beam([cx + r + 0.06, cy - r, 1.25], [cx + r + 0.06, cy + r, 2.2], 0.025, M.Timber));
+  // platform and railing
+  out.push(box(cx - 0.58, cy - 0.58, P - 0.1, cx + 0.58, cy + 0.58, P, M.Plank));
+  out.push(box(cx - 0.56, cy + 0.52, P, cx + 0.56, cy + 0.56, P + 0.3, M.Plank), box(cx + 0.52, cy - 0.56, P, cx + 0.56, cy + 0.56, P + 0.3, M.Plank));
+  // pointed roof and lantern
+  out.push(hip(cx - 0.68, cy - 0.68, cx + 0.68, cy + 0.68, P + 0.58, 0.85, M.RoofTile), cyl(cx, cy, 0.025, P + 1.4, P + 1.65, M.Timber));
+  out.push(...lantern(cx + 0.45, cy + 0.45, P + 0.42, 0.9));
+  // ladder on the front
+  const lx0 = cx - 0.15, lx1 = cx + 0.15, ly = cy + r + 0.14;
+  out.push(box(lx0 - 0.025, ly - 0.02, 0, lx0 + 0.025, ly + 0.02, P, M.Timber), box(lx1 - 0.025, ly - 0.02, 0, lx1 + 0.025, ly + 0.02, P, M.Timber));
+  for (let z = 0.2; z < P; z += 0.25) out.push(box(lx0, ly - 0.015, z, lx1, ly + 0.015, z + 0.03, M.Timber));
   return out;
 }
 
-function safehouse(w: number, h: number, poke: boolean): Parts {
+/** Safe House: a shelter dug into a grass mound, with a round door, retaining wall and air vent. */
+function safehouse(w: number, h: number): Parts {
   const out: Parts = [];
-  if (poke) {
-    // Secret Base: a big bush mound with a door
-    out.push(ell(w / 2, h / 2 - 0.1, 0.35, 1.25, 0.85, 0.85, M.Leaves, 0), ell(w / 2 - 0.7, h / 2, 0.3, 0.6, 0.5, 0.55, M.Leaves, 1), ell(w / 2 + 0.75, h / 2 - 0.15, 0.3, 0.55, 0.5, 0.6, M.Leaves, 2));
-    out.push(box(w / 2 - 0.22, h - 0.55, 0, w / 2 + 0.22, h - 0.25, 0.48, M.StoneDark));
-    out.push(cyl(w / 2 + 0.7, h - 0.4, 0.025, 0, 0.9, M.Timber), box(w / 2 + 0.71, h - 0.4, 0.6, w / 2 + 0.73, h - 0.12, 0.85, M.ClothRed));
-    return out;
-  }
-  // earth-sheltered bunker: low stone walls, sod roof, heavy door
-  out.push(box(0.2, 0.2, 0, w - 0.2, h - 0.25, 0.5, M.StoneBlock));
-  out.push(hip(0.1, 0.1, w - 0.1, h - 0.15, 0.45, 0.45, M.Sod));
-  out.push(...doorY(w / 2 - 0.25, h - 0.25, 0.5, 0.45, M.DoorWood, M.StoneDark), box(w / 2 - 0.3, h - 0.26, 0.42, w / 2 + 0.3, h - 0.18, 0.5, M.StoneDark));
-  out.push(...windowY(0.5, h - 0.25, 0.2, 0.2, 0.12, M.StoneDark, M.StoneBlock), ...windowY(w - 0.7, h - 0.25, 0.2, 0.2, 0.12, M.StoneDark, M.StoneBlock));
+  const c = w / 2;
+  out.push(ell(c, 0.85, 0, 1.35, 0.85, 0.95, M.Sod, 0), ell(c - 0.95, 0.75, 0, 0.5, 0.5, 0.5, M.Sod, 1), ell(c + 0.95, 0.65, 0, 0.45, 0.45, 0.55, M.Sod, 2));
+  // stone retaining wall at the front, with a round door and a round window
+  out.push(box(c - 1.0, 1.42, 0, c + 1.0, 1.62, 0.62, M.StoneBlock));
+  out.push(discY(c, 0.3, 0.33, 1.6, 1.65, M.StoneDark), discY(c, 0.29, 0.27, 1.64, 1.68, M.DoorWood), ell(c + 0.14, 1.69, 0.29, 0.025, 0.02, 0.025, M.Gold));
+  out.push(discY(c + 0.68, 0.38, 0.12, 1.6, 1.66, M.Timber), discY(c + 0.68, 0.38, 0.085, 1.63, 1.675, M.GlassLit));
+  // stepping stones, air vent, lantern post
+  out.push(cyl(c, 1.82, 0.13, 0, 0.03, M.StoneBlock, M.StoneBlock));
+  out.push(cyl(c - 0.4, 0.55, 0.06, 0.7, 1.15, M.Metal), cyl(c - 0.4, 0.55, 0.1, 1.15, 1.2, M.Metal));
+  out.push(...lampPost(c - 0.75, 1.8, 0.6));
   return out;
 }
 
-function campfire(w: number, h: number, poke: boolean): Parts {
+/** Campfire: two small canvas tents, a stone and log ring, a pot on a tripod over the fire. */
+function campfire(w: number, h: number): Parts {
   const out: Parts = [];
-  const cx = w / 2, cy = h / 2;
+  const cx = w / 2 + 0.1, cy = h / 2 + 0.15;
+  out.push(...tent(0.05, 0.05, 0.8, 0.95, 0.62, 'y'), ...tent(1.0, 0.08, 1.95, 0.72, 0.55, 'x'));
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
-    out.push(ell(cx + Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, 0.05, 0.08, 0.08, 0.07, M.Rock, i));
+    out.push(ell(cx + Math.cos(a) * 0.28, cy + Math.sin(a) * 0.28, 0.04, 0.07, 0.07, 0.06, M.Rock, i));
   }
-  out.push(cyl(cx, cy, 0.24, 0, 0.03, M.Ash));
-  out.push(box(cx - 0.2, cy - 0.04, 0.03, cx + 0.2, cy + 0.04, 0.1, M.Log), box(cx - 0.04, cy - 0.2, 0.06, cx + 0.04, cy + 0.2, 0.13, M.Log));
-  if (poke) {
-    // camp tent with a Poké Ball on the front
-    out.push(gable(0.1, 0.1, 1.0, 0.9, 0, 0.7, M.ClothRed, 'y'), box(0.48, 0.905, 0.12, 0.62, 0.92, 0.26, M.PokeBall));
-    out.push(box(cx + 0.45, cy + 0.35, 0, cx + 0.85, cy + 0.5, 0.18, M.Log));
-  } else {
-    // log seats and a cooking pot on a tripod
-    out.push(box(cx - 0.85, cy - 0.1, 0, cx - 0.55, cy + 0.35, 0.16, M.Log), box(cx + 0.3, cy + 0.5, 0, cx + 0.75, cy + 0.78, 0.16, M.Log));
-    for (const [dx, dy] of [[-0.25, -0.15], [0.25, -0.15], [0, 0.27]]) out.push(box(cx + dx * 0.9 - 0.02, cy + dy * 0.9 - 0.02, 0, cx + dx * 0.9 + 0.02, cy + dy * 0.9 + 0.02, 0.62, M.Timber));
-    out.push(ell(cx, cy, 0.45, 0.13, 0.13, 0.1, M.Metal));
-  }
+  out.push(cyl(cx, cy, 0.22, 0, 0.03, M.Ash));
+  out.push(box(cx - 0.18, cy - 0.035, 0.03, cx + 0.18, cy + 0.035, 0.09, M.Log), box(cx - 0.035, cy - 0.18, 0.05, cx + 0.035, cy + 0.18, 0.11, M.Log));
+  // log seats
+  out.push(box(cx - 0.9, cy - 0.12, 0, cx - 0.55, cy + 0.32, 0.15, M.Log), box(cx - 0.25, cy + 0.5, 0, cx + 0.3, cy + 0.72, 0.15, M.Log));
+  // tripod and pot
+  const top: [number, number, number] = [cx, cy, 0.78];
+  for (const [dx, dy] of [[-0.3, -0.18], [0.3, -0.18], [0, 0.34]]) out.push(beam([cx + dx, cy + dy, 0], top, 0.02, M.Timber));
+  out.push(box(cx - 0.006, cy - 0.006, 0.52, cx + 0.006, cy + 0.006, 0.78, M.Rope), ell(cx, cy, 0.44, 0.12, 0.12, 0.09, M.Metal));
   return out;
 }
 
-function converter(w: number, h: number, poke: boolean): Parts {
+/** Stone converter: a Craftworks forge: an open timber pavilion over a kiln, chimney and anvil. */
+function converter(): Parts {
   const out: Parts = [];
-  if (poke) {
-    // Mega machine: metal housing, glass tank with a glowing Mega Stone, pipes, screen
-    out.push(box(0.3, 0.3, 0, w - 0.3, h - 0.6, 0.85, M.Metal), box(0.25, 0.25, 0.85, w - 0.25, h - 0.55, 0.95, M.PlasterWhite));
-    out.push(cyl(w / 2 + 0.3, h / 2 - 0.2, 0.42, 0.95, 1.7, M.Glass), cyl(w / 2 + 0.3, h / 2 - 0.2, 0.46, 1.7, 1.82, M.Metal));
-    out.push(...move(crystalParts(0.9), w / 2 + 0.3, h / 2 - 0.2, 1.0));
-    out.push(cyl(0.6, h - 0.7, 0.1, 0.95, 1.5, M.Metal), cyl(1.0, h - 0.7, 0.07, 0.95, 1.3, M.Metal));
-    out.push(box(0.6, h - 0.61, 0.35, 1.4, h - 0.56, 0.7, M.GlassLit), ...doorY(w - 1.0, h - 0.6, 0.45, 0.6, M.DoorGlass, M.Metal));
-    out.push(box(w - 0.3, 0.6, 0.4, w - 0.25, 1.2, 0.75, M.Crystal));
-    return out;
-  }
-  // stone kiln with a chimney and glowing furnace mouth
-  out.push(box(0.4, 0.4, 0, w - 0.5, h - 0.7, 0.8, M.StoneBrick), ell(w / 2 - 0.05, h / 2 - 0.15, 0.8, 1.0, 0.85, 0.55, M.StoneBrick));
-  out.push(box(w - 1.1, 0.5, 0.6, w - 0.7, 0.9, 2.3, M.StoneBrick), box(w - 1.14, 0.46, 2.3, w - 0.66, 0.94, 2.42, M.StoneDark));
-  out.push(box(w / 2 - 0.3, h - 0.71, 0.08, w / 2 + 0.25, h - 0.66, 0.5, M.Fire), box(w / 2 - 0.38, h - 0.7, 0.5, w / 2 + 0.33, h - 0.62, 0.58, M.StoneDark));
-  out.push(ell(0.55, h - 0.35, 0.1, 0.25, 0.2, 0.18, M.Rock, 1), ell(0.85, h - 0.25, 0.08, 0.18, 0.15, 0.13, M.Rock, 2));
-  out.push(...move(crystalParts(0.5), w - 0.45, h - 0.35, 0));
-  out.push(crate(w - 0.85, h - 0.45, 0.22));
+  // kiln with a chimney through the roof
+  out.push(box(0.45, 0.45, 0, 1.6, 1.55, 0.7, M.StoneBrick), ell(1.02, 1.0, 0.7, 0.55, 0.5, 0.35, M.StoneBrick));
+  out.push(box(1.0, 1.54, 0.08, 1.38, 1.57, 0.46, M.Fire), box(0.94, 1.53, 0.46, 1.44, 1.6, 0.54, M.StoneDark));
+  out.push(...chimney(0.62, 0.62, 0.8, 2.55));
+  // pavilion: four posts and a tile gable roof
+  for (const [x, y] of [[0.25, 0.25], [2.75, 0.25], [0.25, 2.45], [2.75, 2.45]]) out.push(box(x - 0.05, y - 0.05, 0, x + 0.05, y + 0.05, 1.35, M.Timber));
+  out.push(box(0.2, 2.4, 1.28, 2.8, 2.5, 1.38, M.Timber), box(2.7, 0.2, 1.28, 2.8, 2.5, 1.38, M.Timber));
+  const r = thinGable(0.25, 0.25, 2.75, 2.45, 1.38, 0.6, M.RoofTile, 'x', 0.16, 0.14);
+  out.push(...r.parts, ...ridge(0.25, 0.25, 2.75, 2.45, r.top, 'x', 0.14));
+  // anvil on a stump, quench barrel, glowing stones in a cart
+  out.push(cyl(2.1, 1.85, 0.16, 0, 0.3, M.Bark, M.Log), box(1.95, 1.78, 0.3, 2.25, 1.92, 0.36, M.Metal), box(1.9, 1.76, 0.36, 2.35, 1.94, 0.44, M.Metal));
+  out.push(cyl(2.45, 1.1, 0.15, 0, 0.32, M.Plank, M.WaterPool));
+  out.push(box(1.85, 2.55, 0.08, 2.45, 2.9, 0.3, M.Plank), cyl(1.95, 2.9, 0.08, 0, 0.16, M.Log), ...move(crystalParts(0.45), 2.15, 2.72, 0.3));
+  out.push(ell(0.5, 2.55, 0.08, 0.2, 0.16, 0.14, M.Rock, 1), ell(0.78, 2.7, 0.06, 0.15, 0.13, 0.11, M.Rock, 2));
   return out;
 }
 
@@ -516,7 +588,7 @@ function underConstruction(parts: Parts, w: number, h: number): Parts {
         break;
       }
       case 'ell':
-        if (p.c[2] - p.r[2] * 0.5 < cut && p.mat !== M.Crystal) out.push(p);
+        if (p.c[2] - p.r[2] * 0.5 < cut && p.mat !== M.Crystal && p.mat !== M.PaperLantern) out.push(p);
         break;
       default:
         break; // roofs and other polyhedra come later
@@ -532,31 +604,30 @@ function underConstruction(parts: Parts, w: number, h: number): Parts {
     out.push(box(0.1, h - 0.13, z - 0.03, w - 0.05, h - 0.03, z, M.Scaffold));
     out.push(box(w - 0.13, 0.1, z - 0.03, w - 0.03, h - 0.05, z, M.Scaffold));
   }
-  // materials: a pile of stone blocks, logs and a crate
+  // materials: a pile of stone blocks, logs, roof tiles and a crate
   out.push(box(0.25, h - 0.55, 0, 0.55, h - 0.3, 0.14, M.StoneBlock), box(0.3, h - 0.5, 0.14, 0.5, h - 0.33, 0.26, M.StoneBlock));
   out.push(box(w - 0.7, 0.25, 0, w - 0.3, 0.33, 0.08, M.Log), box(w - 0.7, 0.35, 0, w - 0.3, 0.43, 0.08, M.Log), box(w - 0.68, 0.3, 0.08, w - 0.32, 0.38, 0.16, M.Log));
-  out.push(crate(0.6, h - 0.45, 0.18));
+  out.push(box(0.65, h - 0.5, 0, 0.95, h - 0.3, 0.12, M.RoofTile), crate(1.0, h - 0.48, 0.18));
   return out;
 }
 
 // ---------------------------------------------------------------- entry points
 
 export function buildingModel(b: BuildingSpec): Prim[] {
-  const poke = b.look === 'pokemon';
   const { w, h } = b;
   let parts: Parts;
   switch (b.kind) {
-    case 'command': parts = poke ? commandPokemon(w, h, b.tier) : commandMedieval(w, h, b.tier); break;
-    case 'center': parts = center(w, h, poke); break;
-    case 'storehouse': parts = storehouse(w, h, poke); break;
-    case 'training': parts = training(w, h, poke); break;
-    case 'lab': parts = lab(w, h, poke); break;
-    case 'altar': parts = altar(w, h, poke, b.variant); break;
-    case 'mine': parts = mine(w, h, poke); break;
-    case 'watchtower': parts = watchtower(w, h, poke); break;
-    case 'safehouse': parts = safehouse(w, h, poke); break;
-    case 'campfire': parts = campfire(w, h, poke); break;
-    case 'converter': parts = converter(w, h, poke); break;
+    case 'command': parts = command(b.tier); break;
+    case 'center': parts = center(w); break;
+    case 'storehouse': parts = storehouse(); break;
+    case 'training': parts = training(w, h); break;
+    case 'lab': parts = lab(); break;
+    case 'altar': parts = altar(w, h, b.variant); break;
+    case 'mine': parts = mine(w, h); break;
+    case 'watchtower': parts = watchtower(w, h); break;
+    case 'safehouse': parts = safehouse(w, h); break;
+    case 'campfire': parts = campfire(w, h); break;
+    case 'converter': parts = converter(); break;
   }
   return b.construction ? underConstruction(parts, w, h) : parts;
 }

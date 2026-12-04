@@ -88,6 +88,9 @@ export const BASE_RAMPS = makeRamps({
   [M.WaterPool]: ['#1e4a8a', '#2e66b0', '#4a8ad0', '#7ab4ea', '#c4e4fa'],
   [M.Unown]: ['#2a2a32', '#3a3a46', '#50505e', '#6a6a78', '#8a8a98'],
   [M.Rope]: ['#6a5030', '#8e7044', '#b2925c', '#d0b27a'],
+  [M.RoofTile]: ['#262a3a', '#363c50', '#4c5468', '#667086', '#8c96a8'],
+  [M.Canvas]: ['#7a7260', '#a89e86', '#cfc6a8', '#e8e0c4', '#f8f2dc'],
+  [M.PaperLantern]: ['#a83a20', '#e0602a', '#f8a040', '#ffd27a', '#fff2c8'],
   [M.Berry]: ['#2a3a8a', '#3a5ad0', '#6a8af0', '#b0c8ff'],
   [M.Sand]: ['#9a7a48', '#bc9a62', '#d6b67c', '#ead096'],
   [M.Dirt]: ['#6a4a2a', '#8a643a', '#a88050', '#c49c6a'],
@@ -101,7 +104,7 @@ const BERRY: string[][] = [
 ];
 const BERRY_RAMPS = BERRY.map((b) => ramp(...b));
 
-const EMISSIVE = new Set([M.Fire, M.Crystal, M.Lamp, M.GlassLit]);
+const EMISSIVE = new Set([M.Fire, M.Crystal, M.Lamp, M.GlassLit, M.PaperLantern]);
 
 // 5×7 glyphs for the Pokémon Center (P) and Mart (M) signs
 const GLYPH_P = ['1111.', '1...1', '1...1', '1111.', '1....', '1....', '1....'];
@@ -180,6 +183,16 @@ function pattern(s: Surface): number {
       if (fu * tw < px) return -0.22;
       return (fv - 0.5) * 0.18 + (hash2(Math.floor((u + off) / tw), r, 13) - 0.5) * 0.08;
     }
+    case M.RoofTile: {
+      // kawara: rounded tile channels running down the slope, a shadow line under each tile course
+      const tw = 0.12, rh = 0.16;
+      const fu = frac(u / tw), fv = frac(v / rh);
+      if (fv * rh < px * 1.2) return -0.35;
+      if (fu * tw < px) return -0.3;
+      return (0.5 - Math.abs(fu - 0.5)) * 0.5 - 0.1 + (hash2(Math.floor(u / tw), Math.floor(v / rh), 17) - 0.5) * 0.06;
+    }
+    case M.Canvas:
+      return (noise2(u * 14, v * 14) - 0.5) * 0.1 + (frac(u / 0.45) < 0.06 ? -0.1 : 0);
     case M.Glass: case M.DoorGlass: {
       if (frac((u * 0.7 + v) * 2.2) < 0.2) return 0.32;
       return 0;

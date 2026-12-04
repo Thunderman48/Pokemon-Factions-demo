@@ -1,9 +1,9 @@
-// On-screen controls: art pack, building look, Command Center tier, construction, tile size, scene,
+// On-screen controls: art pack, season, Command Center tier, construction, tile size, scene,
 // fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
 import { CONFIG } from '../config';
 import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
-import type { BuildingLook, PackId } from '../packs/types';
+import type { PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
 import type { ViewCtx } from '../views/View';
 import { Minimap } from './minimap';
@@ -12,7 +12,6 @@ import { TEXT } from './strings';
 export interface HudActions {
   setPack(p: PackId): void;
   setTileSize(t: number): void;
-  setLook(l: BuildingLook): void;
   setTier(t: number): void;
   setConstruction(c: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
@@ -30,7 +29,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 export class Hud {
   private tileBtns = new Map<number, HTMLButtonElement>();
-  private lookBtns = new Map<string, HTMLButtonElement>();
   private packBtns = new Map<string, HTMLButtonElement>();
   private tierBtns = new Map<number, HTMLButtonElement>();
   private buildBtns = new Map<string, HTMLButtonElement>();
@@ -77,9 +75,7 @@ export class Hud {
       this.packBtns.set(p, b);
     }
     const rsea = row(TEXT.season);
-    for (const s of ['summer', 'autumn'] as const) this.seasonBtns.set(s, opt(rsea, TEXT.seasons[s], () => actions.setSeason(s), 'Storybook style only'));
-    const rb = row(TEXT.buildings);
-    for (const l of ['medieval', 'pokemon'] as BuildingLook[]) this.lookBtns.set(l, opt(rb, TEXT.looks[l], () => actions.setLook(l)));
+    for (const s of ['summer', 'autumn'] as const) this.seasonBtns.set(s, opt(rsea, TEXT.seasons[s], () => actions.setSeason(s), 'Toon and Painted styles only'));
     const rtier = row(TEXT.tier);
     for (let t = 1; t <= 6; t++) this.tierBtns.set(t, opt(rtier, `${t}`, () => actions.setTier(t)));
     const rbuild = row(TEXT.build);
@@ -134,13 +130,8 @@ export class Hud {
 
   refresh() {
     for (const [t, b] of this.tileBtns) b.classList.toggle('active', t === this.ctx.tileSize);
-    // the Storybook style always uses the Pokémon buildings; seasons only apply to it
+    // seasons only apply to the GPU styles (Toon, Painted)
     const story = GPU_PACKS.has(this.ctx.packId);
-    for (const [l, b] of this.lookBtns) {
-      b.classList.toggle('active', story ? l === 'pokemon' : l === this.ctx.look);
-      b.disabled = story && l === 'medieval';
-      b.classList.toggle('soon', story && l === 'medieval');
-    }
     for (const [s, b] of this.seasonBtns) {
       b.classList.toggle('active', story && s === this.ctx.season);
       b.disabled = !story;

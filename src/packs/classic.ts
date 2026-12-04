@@ -129,7 +129,7 @@ function pebbles(dx: number, dy: number, r: number): number {
 }
 
 const pack: PixelPack = {
-  id: 'gen3',
+  id: 'classic',
   name: 'Gen 3 Route',
   kind: 'pixel',
   outline: hex('#253028'),

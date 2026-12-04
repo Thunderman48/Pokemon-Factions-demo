@@ -16,7 +16,6 @@ import { EXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
-import { buildVectorTerrain } from './vectorTerrain';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
@@ -106,7 +105,7 @@ export class IsoView implements View {
   private artKey(): string {
     const c = this.ctx;
     if (GPU_PACKS.has(c.packId)) return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
-    return `${c.scene}:${c.packId}:${c.tileSize}:${c.look}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
+    return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
   }
 
   async rebuild(progress?: (fraction: number, label: string) => void) {
@@ -137,7 +136,7 @@ export class IsoView implements View {
     }
     let result = this.cache.get(key);
     if (!result) {
-      result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, look: this.ctx.look, map: map.toData() }, progress ?? (() => {}));
+      result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, map: map.toData() }, progress ?? (() => {}));
       this.cache.set(key, result);
       while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
     }
@@ -184,7 +183,7 @@ export class IsoView implements View {
       }
     }
     // atlas frames
-    const smooth = r.vector;
+    const smooth = false;
     const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data, smooth)));
     const occPages = pageTex(r.occPages);
     for (const o of r.occluders) {
@@ -214,19 +213,6 @@ export class IsoView implements View {
       s.position.set(b.x, b.y);
       s.scale.set(b.scale);
       s.zIndex = b.key;
-    }
-    if (r.vector && pack.vector) {
-      // non-pixel pack: terrain, water and shadows are vector shapes
-      const T = this.ctx.tileSize;
-      const vt = buildVectorTerrain(this.ctx.world.map, pack.vector, makeProj(T, T * CONFIG.cliffHeightTiles), r.casters);
-      this.groundLayer.addChild(vt.ground, vt.shadows);
-      this.waterLayer.addChild(vt.water);
-      this.staticSprites.push(vt.ground, vt.shadows, vt.water);
-      for (const b of vt.blocks) {
-        b.g.zIndex = b.key;
-        this.objects.addChild(b.g);
-        this.staticSprites.push(b.g);
-      }
     }
     this.ctx.minimap = r.minimap;
     this.grade.set(pack.grade);

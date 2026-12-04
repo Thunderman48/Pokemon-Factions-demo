@@ -5,7 +5,7 @@
 import { M } from '../render/materials';
 import { bayer, clamp01, fbm, hash2, hex, noise2, pick, put, ramp, type RGB } from '../render/util';
 import { brightness, makeProps, stamp } from './common';
-import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './gen3';
+import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './classic';
 import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Style } from './materials';
 import type { PixelPack, Surface } from './types';
 
@@ -82,7 +82,7 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
 }
 
 const pack: PixelPack = {
-  id: 'painterly',
+  id: 'retro',
   name: 'Painterly Light',
   kind: 'pixel',
   outline: null,
