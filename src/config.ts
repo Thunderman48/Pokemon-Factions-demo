@@ -107,6 +107,26 @@ export const CONFIG = {
       /** 0 = borders follow the tiles closely (Catmull-Rom), 1 = very round (B-spline). */
       smooth: 0.55,
     },
+    /** WC3-style decorative boundary around the playable map (src/sim/boundary.ts). */
+    boundary: {
+      /** Ring width in tiles. */
+      width: 8,
+      /** The ring fades to black from this far out (tiles) to its outer edge. */
+      fadeFrom: 2.5,
+      /** Hills: how fast they rise outward (levels per tile), noise strength and noise scale (tiles). */
+      rise: 0.36,
+      hillNoise: 2.4,
+      hillScale: 7,
+      /** Tree chance on open ring tiles (near the play edge → far out). */
+      treesNear: 0.45,
+      treesFar: 0.8,
+      /** Boulder chance per ring tile. */
+      rocks: 0.03,
+      /** No trees, rocks or decor this close to the outer edge (it is black there anyway). */
+      emptyEdge: 1.6,
+      /** Mesh detail of boundary trees in the GPU styles (1 = full, like playable-map trees at 0.85). */
+      treeDetail: 0.5,
+    },
     /** Ground variety (src/sim/groundDetail.ts): look only, placed by natural rules. */
     ground: {
       /** Trees within this many tiles darken the grass (forest floor); this much tree weight = full shade. */

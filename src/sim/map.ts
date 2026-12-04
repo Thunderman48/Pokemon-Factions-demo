@@ -59,7 +59,11 @@ export interface MapData {
   building: Int16Array;
   ramps: Ramp[];
   buildings: Building[];
+  play: PlayRect;
 }
+
+/** The playable part of the map (tiles x0 ≤ i < x1, y0 ≤ j < y1). Outside it is decorative boundary. */
+export interface PlayRect { x0: number; y0: number; x1: number; y1: number }
 
 export class GameMap {
   readonly n: number;
@@ -75,9 +79,23 @@ export class GameMap {
   readonly building: Int16Array;
   readonly ramps: Ramp[] = [];
   readonly buildings: Building[] = [];
+  /** Cached cliff cuts (see freezeCuts); null while the map is still being edited. */
+  private cuts: Int8Array | null = null;
+
+  /** Renderers call this once the map is final: cliff cuts are then looked up instead of recomputed. */
+  freezeCuts() {
+    this.cuts = null;
+    const c = new Int8Array(this.n * this.n);
+    for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) c[this.idx(i, j)] = this.cliffCut(i, j);
+    this.cuts = c;
+  }
+
+  /** The playable area; the rest is a decorative, unwalkable boundary (WC3 style). */
+  play: PlayRect;
 
   constructor(n: number, data?: MapData) {
     this.n = n;
+    this.play = data?.play ?? { x0: 0, y0: 0, x1: n, y1: n };
     const c = n * n;
     this.ground = data?.ground ?? new Uint8Array(c);
     this.level = data?.level ?? new Uint8Array(c);
@@ -98,6 +116,7 @@ export class GameMap {
     return {
       n: this.n, ground: this.ground, level: this.level, ramp: this.ramp, prop: this.prop, sub: this.sub,
       variant: this.variant, decor: this.decor, building: this.building, ramps: this.ramps, buildings: this.buildings,
+      play: this.play,
     };
   }
 
@@ -109,6 +128,24 @@ export class GameMap {
     return i >= 0 && j >= 0 && i < this.n && j < this.n;
   }
 
+  /** Is this tile inside the playable area? */
+  inPlay(i: number, j: number): boolean {
+    const p = this.play;
+    return i >= p.x0 && j >= p.y0 && i < p.x1 && j < p.y1;
+  }
+
+  /** Does the map have a decorative boundary around the playable area? */
+  get hasBoundary(): boolean {
+    const p = this.play;
+    return p.x0 > 0 || p.y0 > 0 || p.x1 < this.n || p.y1 < this.n;
+  }
+
+  /** How far (tiles) a point is outside the playable area (0 inside). */
+  outside(x: number, y: number): number {
+    const p = this.play;
+    return Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.y0 - y, 0, y - p.y1));
+  }
+
   isWater(i: number, j: number): boolean {
     const g = this.ground[this.idx(i, j)];
     return g === Ground.Water || g === Ground.Shallow;
@@ -116,7 +153,7 @@ export class GameMap {
 
   /** Can a unit stand on this tile at all? (Shallows and the bridge are walkable; deep water is not.) */
   walkable(i: number, j: number): boolean {
-    if (!this.inside(i, j)) return false;
+    if (!this.inside(i, j) || !this.inPlay(i, j)) return false;
     const k = this.idx(i, j);
     return this.ground[k] !== Ground.Water && this.prop[k] === Prop.None && this.building[k] < 0;
   }
@@ -203,6 +240,7 @@ export class GameMap {
   cliffCut(i: number, j: number): number {
     if (!this.inside(i, j)) return 0;
     const k = this.idx(i, j);
+    if (this.cuts) return this.cuts[k];
     if (this.ramp[k] >= 0 || this.prop[k] !== Prop.None || this.building[k] >= 0 || this.ground[k] === Ground.Bridge || this.isWater(i, j)) return 0;
     const h = this.level[k];
     const low = (a: number, b: number) => {

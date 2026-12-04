@@ -146,6 +146,7 @@ const NO_INK = new Set<number>([M.Glass, M.GlassLit, M.DoorGlass, M.PokeBall, M.
 
 export function buildGpuScene(map: GameMap, T: number, season: Season, style: GpuStyle): GpuScene {
   const n = map.n;
+  map.freezeCuts();
   const st = GPU_STYLES[style];
   const ink: InkOptions | undefined = st.ink
     ? { width: st.ink.width * T, fullSize: st.ink.fullSize * T, minScale: st.ink.minScale, minSize: st.ink.minSize * T, thin: st.ink.thin, skip: NO_INK, mat: INK }
@@ -286,7 +287,8 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
         case Prop.RuinWall: prims = PROPS.ruinWall(sub); break;
         case Prop.Statue: prims = PROPS.statue(); break;
       }
-      if (prims.length) tessellate(prims, objGroup(key), { origin: [cx, cy, z], toCam, detail: map.prop[k] === Prop.Tree ? 0.85 : 1 });
+      const ringTree = !map.inPlay(i, j) ? CONFIG.art.boundary.treeDetail : 0.85; // the dim boundary gets lighter meshes
+      if (prims.length) tessellate(prims, objGroup(key), { origin: [cx, cy, z], toCam, detail: map.prop[k] === Prop.Tree ? ringTree : 1 });
       const d = map.decor[k];
       if (d !== Decor.None && map.prop[k] === Prop.None) tessellate(decorPrims(d, map.variant[k]), objGroup(key - 0.3), { origin: [cx + (hash2(i, j, 2) - 0.5) * 0.3, cy + (hash2(i, j, 3) - 0.5) * 0.3, z], toCam, detail: 0.6 });
       if (map.prop[k] === Prop.None && map.building[k] < 0 && !edges.fixed[k] && (edges.prio[k] === 2 || edges.near[k])) addTallGrass(map, edges, i, j, z, objGroup(key - 0.45), objGroup(key + 0.45));

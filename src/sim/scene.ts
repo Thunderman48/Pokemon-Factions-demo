@@ -1,6 +1,7 @@
 // The hand-made 64×64 test map, and the flat gallery scene for reviewing building and prop designs.
 import { CONFIG } from '../config';
 import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKind } from './map';
+import { embedInBoundary } from './boundary';
 import { placeDecor } from './groundDetail';
 import { mulberry32 } from './rng';
 
@@ -205,7 +206,10 @@ export function buildScene(): SceneDef {
     const k = m.idx(Math.floor(s.x), Math.floor(s.y));
     if (!m.walkable(Math.floor(s.x), Math.floor(s.y))) throw new Error(`Squad ${s.species} placed on a blocked tile ${s.x},${s.y} (${m.ground[k]})`);
   }
-  return { name: 'map', map: m, squads, start: { x: 16, y: 44 } };
+  // the WC3-style boundary ring around the playable map (shifts every coordinate by the ring width)
+  const world = embedInBoundary(m, rnd);
+  const R = world.play.x0;
+  return { name: 'map', map: world, squads: squads.map((q) => ({ ...q, x: q.x + R, y: q.y + R })), start: { x: 16 + R, y: 44 + R } };
 }
 
 /** A flat showcase: every building (all Command Center tiers, finished and under construction) and every prop. */

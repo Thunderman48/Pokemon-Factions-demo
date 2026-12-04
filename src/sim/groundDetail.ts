@@ -70,8 +70,8 @@ export function detailAt(g: GroundDetail, f: Float32Array, x: number, y: number)
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
 }
 
-/** Scatter decor by natural rules. Only fills tiles that have no decor yet; `rnd` is the scene's seeded generator. */
-export function placeDecor(map: GameMap, rnd: () => number) {
+/** Scatter decor by natural rules. Only fills tiles that have no decor yet (and pass `only`); `rnd` is the scene's seeded generator. */
+export function placeDecor(map: GameMap, rnd: () => number, only?: (i: number, j: number) => boolean) {
   const n = map.n;
   const P = CONFIG.art.ground.decor;
   const g = buildGroundDetail(map);
@@ -85,6 +85,7 @@ export function placeDecor(map: GameMap, rnd: () => number) {
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const k = map.idx(i, j);
+      if (only && !only(i, j)) continue;
       if (map.decor[k] !== Decor.None || map.prop[k] !== Prop.None || map.building[k] >= 0 || map.ramp[k] >= 0) continue;
       const gr = map.ground[k], lv = map.level[k];
       const r = rnd();

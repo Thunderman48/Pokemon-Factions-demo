@@ -17,13 +17,13 @@ export class Minimap {
     this.el.width = size;
     this.el.height = size;
     this.base = document.createElement('canvas');
-    this.base.width = this.base.height = CONFIG.map.size;
+    this.base.width = this.base.height = 1;
 
     const jump = (e: PointerEvent) => {
       const r = this.el.getBoundingClientRect();
-      const n = this.ctx.world.map.n;
-      const x = ((e.clientX - r.left) / r.width) * n;
-      const y = ((e.clientY - r.top) / r.height) * n;
+      const p = this.ctx.world.map.play;
+      const x = p.x0 + ((e.clientX - r.left) / r.width) * (p.x1 - p.x0);
+      const y = p.y0 + ((e.clientY - r.top) / r.height) * (p.y1 - p.y0);
       this.getView()?.setCenter(x, y);
     };
     let down = false;
@@ -41,32 +41,35 @@ export class Minimap {
     if (this.ctx.minimap && this.ctx.minimap !== this.baseFrom) {
       this.baseFrom = this.ctx.minimap;
       const n = world.map.n;
+      if (this.base.width !== n) this.base.width = this.base.height = n;
       const bctx = this.base.getContext('2d')!;
       bctx.putImageData(new ImageData(new Uint8ClampedArray(this.ctx.minimap), n, n), 0, 0);
     }
-    const n = world.map.n;
+    // only the playable area is shown (the boundary ring is decoration)
+    const n = world.map.n, p = world.map.play, pw = p.x1 - p.x0;
     const size = this.el.width;
-    const s = size / n;
+    const s = size / pw;
+    const X = (x: number) => (x - p.x0) * s, Y = (y: number) => (y - p.y0) * s;
     const g = this.el.getContext('2d')!;
     g.imageSmoothingEnabled = false;
-    g.drawImage(this.base, 0, 0, size, size);
+    g.drawImage(this.base, p.x0, p.y0, pw, p.y1 - p.y0, 0, 0, size, size);
     if (fog.enabled) {
-      for (let j = 0; j < n; j++)
-        for (let i = 0; i < n; i++) {
+      for (let j = p.y0; j < p.y1; j++)
+        for (let i = p.x0; i < p.x1; i++) {
           const st = fog.state[j * n + i];
           if (st === VISIBLE) continue;
           g.fillStyle = st === EXPLORED ? 'rgba(0,0,0,0.5)' : '#000';
-          g.fillRect(i * s, j * s, Math.ceil(s), Math.ceil(s));
+          g.fillRect(X(i), Y(j), Math.ceil(s), Math.ceil(s));
         }
     }
     for (const b of world.map.buildings) {
       g.fillStyle = '#5aa0ff';
-      g.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
+      g.fillRect(X(b.x), Y(b.y), b.w * s, b.h * s);
     }
     for (const sq of world.squads) {
       if (sq.team !== PLAYER && !fog.visibleAt(sq.x, sq.y)) continue;
       g.fillStyle = world.selected.has(sq) ? '#a0ff80' : sq.team === PLAYER ? '#4890f8' : '#f04848';
-      g.fillRect(sq.x * s - 1.5, sq.y * s - 1.5, 3, 3);
+      g.fillRect(X(sq.x) - 1.5, Y(sq.y) - 1.5, 3, 3);
     }
     const v = this.getView();
     if (v) {
@@ -74,7 +77,7 @@ export class Minimap {
       g.strokeStyle = '#fff';
       g.lineWidth = 1;
       g.beginPath();
-      c.forEach((p, k) => (k ? g.lineTo(p.x * s, p.y * s) : g.moveTo(p.x * s, p.y * s)));
+      c.forEach((q, k) => (k ? g.lineTo(X(q.x), Y(q.y)) : g.moveTo(X(q.x), Y(q.y))));
       g.closePath();
       g.stroke();
     }

@@ -57,6 +57,7 @@ const CHUNK = 1024;
 export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const t0 = performance.now();
   const map = GameMap.fromData(req.map);
+  map.freezeCuts();
   const pack = getPixelPack(req.pack);
   const T = req.T;
   const H = T * CONFIG.cliffHeightTiles;

@@ -88,7 +88,7 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
   if (s.ao > 0.65) i -= 1;
   // mossy lip on cliff tops
   if (s.edge * s.T < 1) { put(out, o, G[5]); return; }
-  if (s.edge * s.T < 2.2) { put(out, o, G[Math.min(5, i + 1)]); return; }
+  if (s.edge * s.T < 2.2) { put(out, o, G[Math.max(0, Math.min(5, i + 1))]); return; }
   // darker rim where grass meets paths, light speckle where it meets sand
   if (s.border * s.T < 1.4 && (s.borderMat === M.Dirt || s.borderMat === M.Paved || s.borderMat === M.Stairs)) { put(out, o, G[Math.max(0, i - 2)]); return; }
   if (s.shore * s.T < 1.5) { put(out, o, G[Math.max(0, i - 2)]); return; }

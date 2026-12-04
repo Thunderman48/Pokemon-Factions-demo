@@ -13,7 +13,7 @@ import { getPixelPack } from '../packs';
 import type { BakeResult } from '../render/bake';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
-import { EXPLORED, VISIBLE } from '../sim/fog';
+import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
@@ -93,7 +93,8 @@ export class IsoView implements View {
     this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
-    const fr = CONFIG.map.size * CONFIG.art.fog.res;
+    // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
+    const fr = (CONFIG.map.size + 2 * CONFIG.art.boundary.width) * CONFIG.art.fog.res;
     this.fogCanvas = makeCanvas(fr, fr);
     this.fogTex = Texture.from(this.fogCanvas);
     this.fogTex.source.scaleMode = 'linear';
@@ -260,6 +261,7 @@ export class IsoView implements View {
     };
     polys.sort((a, b) => keyOf(a) - keyOf(b));
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const fogTiles = this.fogCanvas.width / CONFIG.art.fog.res;
     for (const q of polys) {
       const base = pos.length / 2;
       const ci = (q.owner % n) + 0.5, cj = Math.floor(q.owner / n) + 0.5;
@@ -268,7 +270,7 @@ export class IsoView implements View {
         pos.push(sx, sy);
         let ux = v[0], uy = v[1];
         if (q.face) { ux += (ci - ux) * 0.3; uy += (cj - uy) * 0.3; }
-        uv.push(ux / n, uy / n);
+        uv.push(ux / fogTiles, uy / fogTiles);
       }
       for (let k = 1; k + 1 < q.pts.length; k++) idx.push(base, base + k, base + k + 1);
     }
@@ -441,10 +443,13 @@ export class IsoView implements View {
 
   private syncFog() {
     const fog = this.ctx.fog;
-    this.fogSprite.visible = fog.enabled;
-    if (!fog.enabled) return;
-    if (fog.version !== this.fogVersion || this.fogWasEnabled !== fog.enabled) {
-      this.fogVersion = fog.version;
+    // the boundary ring fades to black even with fog off
+    const ring = this.ctx.world.map.hasBoundary;
+    this.fogSprite.visible = fog.enabled || ring;
+    if (!this.fogSprite.visible) return;
+    const ver = fog.enabled ? fog.version : -2; // -1 (set on rebuild) always redraws
+    if (ver !== this.fogVersion || this.fogWasEnabled !== fog.enabled) {
+      this.fogVersion = ver;
       this.fogWasEnabled = fog.enabled;
       this.drawFog();
     }
@@ -459,12 +464,24 @@ export class IsoView implements View {
    * world-locked noise bend, then blurred (StarCraft II / WC3-like soft fog instead of tile squares).
    */
   private drawFog() {
-    const fog = this.ctx.fog, n = fog.n, A = CONFIG.art.fog, R = A.res, W = n * R;
-    const f = CONFIG.fog;
+    const fog = this.ctx.fog, n = fog.n, A = CONFIG.art.fog, R = A.res, W = n * R, CW = this.fogCanvas.width;
+    const f = CONFIG.fog, Bd = CONFIG.art.boundary;
+    const map = this.ctx.world.map;
     const lv = new Float32Array(n * n);
+    const P = map.play;
     for (let k = 0; k < n * n; k++) {
       const s = fog.state[k];
-      lv[k] = s === VISIBLE ? f.visible : s === EXPLORED ? f.explored : f.unexplored;
+      lv[k] = !fog.enabled || s === VISIBLE ? f.visible : s === EXPLORED ? f.explored : f.unexplored;
+      const i = k % n, j = (k / n) | 0;
+      const d = map.outside(i + 0.5, j + 0.5);
+      if (d > 0) {
+        // the boundary ring shows once the nearest edge of the playable map has been explored...
+        const src = fog.state[Math.min(P.y1 - 1, Math.max(P.y0, j)) * n + Math.min(P.x1 - 1, Math.max(P.x0, i))];
+        if (fog.enabled && src === UNEXPLORED) lv[k] = f.unexplored;
+        // ...and fades to black toward the map's outer edge
+        const t = Math.max(0, Math.min(1, (d - Bd.fadeFrom) / (Bd.width - Bd.fadeFrom)));
+        lv[k] *= 1 - t * t * (3 - 2 * t);
+      }
     }
     if (!this.fogWarp || this.fogWarp.length !== W * W * 2) {
       this.fogWarp = new Float32Array(W * W * 2);
@@ -494,12 +511,14 @@ export class IsoView implements View {
       [a, b] = [b, a];
     }
     const c2 = this.fogCanvas.getContext('2d')!;
-    const img = c2.createImageData(W, W);
-    for (let k = 0; k < W * W; k++) {
-      const g = Math.round(255 * a[k]);
-      img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = g;
-      img.data[k * 4 + 3] = 255;
-    }
+    const img = c2.createImageData(CW, CW);
+    for (let y = 0; y < Math.min(W, CW); y++)
+      for (let x = 0; x < Math.min(W, CW); x++) {
+        const k = y * W + x, o = (y * CW + x) * 4;
+        const g = Math.round(255 * a[k]);
+        img.data[o] = img.data[o + 1] = img.data[o + 2] = g;
+      }
+    for (let k = 0; k < CW * CW; k++) img.data[k * 4 + 3] = 255;
     c2.putImageData(img, 0, 0);
     this.fogTex.source.update();
   }
@@ -534,9 +553,9 @@ export class IsoView implements View {
   }
 
   private clampCamera() {
-    const n = this.ctx.world.map.n;
+    const p = this.ctx.world.map.play; // the camera stays over the playable area
     const c = this.getCenter();
-    const x = Math.max(0, Math.min(n, c.x)), y = Math.max(0, Math.min(n, c.y));
+    const x = Math.max(p.x0, Math.min(p.x1, c.x)), y = Math.max(p.y0, Math.min(p.y1, c.y));
     if (x !== c.x || y !== c.y) this.setCenter(x, y);
   }
 

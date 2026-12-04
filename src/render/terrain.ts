@@ -55,7 +55,8 @@ const CUT_PROBE: ((i: number, j: number) => [number, number])[] = [
 
 /** Cliff wall material: cut stone for the ruin hilltop (level 2 and up), natural rock everywhere else. */
 function faceMat(map: GameMap, k: number): M {
-  return map.level[k] >= 2 ? M.Cliff : M.RockCliff;
+  // cut stone only for the ruin hilltop; every other cliff (and the boundary mountains) is natural rock
+  return map.level[k] >= 2 && map.inPlay(k % map.n, (k / map.n) | 0) ? M.Cliff : M.RockCliff;
 }
 
 /** Tile tops + visible faces (+x, +y, and the diagonal of a cut corner) with materials. */
@@ -114,7 +115,7 @@ export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
           // neighbour corner heights at the shared edge
           if (face === 1) { za = nc[0]; zb = nc[3]; } // neighbour's NW (shared with our NE), SW (our SE)
           else { za = nc[0]; zb = nc[1]; } // neighbour's NW (our SW), NE (our SE)
-        } else { za = Math.min(a[2], 0) - 0.4; zb = Math.min(b[2], 0) - 0.4; }
+        } else return; // the map simply ends (the boundary fades to black there): no skirt
         if (a[2] <= za + 1e-4 && b[2] <= zb + 1e-4) return;
         const nk = map.inside(ni, nj) ? map.idx(ni, nj) : -1;
         const g = map.ground[k];

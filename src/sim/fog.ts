@@ -19,6 +19,9 @@ export class Fog {
   constructor(private world: World) {
     this.n = world.map.n;
     this.state = new Uint8Array(this.n * this.n);
+    // the decorative boundary ring is always shown as explored ground
+    const map = world.map;
+    for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) if (!map.inPlay(i, j)) this.state[j * this.n + i] = EXPLORED;
     this.recalc();
   }
 
