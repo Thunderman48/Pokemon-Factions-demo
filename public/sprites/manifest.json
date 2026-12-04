@@ -46,7 +46,8 @@
      4
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  },
  "zigzagoon": {
   "name": "Zigzagoon",
@@ -100,7 +101,8 @@
      2
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  },
  "snorlax": {
   "name": "Snorlax",
@@ -149,7 +151,8 @@
      2
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  },
  "rattata": {
   "name": "Rattata",
@@ -203,7 +206,8 @@
      2
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  },
  "bidoof": {
   "name": "Bidoof",
@@ -250,7 +254,8 @@
      2
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  },
  "kangaskhan": {
   "name": "Kangaskhan",
@@ -301,6 +306,7 @@
      2
     ]
    }
-  }
+  },
+  "portrait": "portrait.png"
  }
 }

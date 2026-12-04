@@ -61,7 +61,13 @@ for (const s of SPECIES) {
     await writeFile(`${dir}/${file}`, await get(`${BASE}/sprite/${s.id}/${file}`, true));
     entry.anims[want.toLowerCase()] = { file, fw: a.fw, fh: a.fh, hit: a.hit, durations: a.durations };
   }
+  // portrait (the HUD's selection panel): Normal emotion, 40×40
+  await writeFile(`${dir}/portrait.png`, await get(`${BASE}/portrait/${s.id}/Normal.png`, true));
+  entry.portrait = 'portrait.png';
   manifest[s.key] = entry;
+  const prow = (await get(`${BASE}/portrait/${s.id}/credits.txt`)).trim().split('\n').map((l) => l.split('\t'));
+  let portrait = { author: 'unknown', license: 'unknown' };
+  for (const r of prow) if (r[2] === 'CUR' && (r[4] || '').split(',').includes('Normal')) portrait = { author: r[1], license: r[3] };
   // credits.txt: date \t author \t CUR|OLD \t license \t anims
   const rows = (await get(`${BASE}/sprite/${s.id}/credits.txt`)).trim().split('\n').map((l) => l.split('\t'));
   const used = {};
@@ -70,7 +76,7 @@ for (const s of SPECIES) {
     const anims = (r[4] || '').split(',');
     for (const w of WANT) if (anims.includes(w)) used[w] = { author: r[1], license: r[3] };
   }
-  credits.push({ s, used, rows });
+  credits.push({ s, used, rows, portrait, prow });
 }
 await writeFile('public/sprites/manifest.json', JSON.stringify(manifest, null, 1));
 
@@ -87,17 +93,20 @@ const lic = (l) => ({
 }[l] || l);
 
 let md = `# Credits\n\nPokémon sprites come from the [PMD Collab SpriteCollab](https://github.com/PMDCollab/SpriteCollab) repository ([sprites.pmdcollab.org](https://sprites.pmdcollab.org/)). The PMD Collab asks that every artist is credited. Fan-made sprites there are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial only). Sprites marked as official are ripped from the Pokémon Mystery Dungeon games and belong to their owners.\n\nPokémon and all related names and characters belong to Nintendo, The Pokémon Company and GAME FREAK. This is a personal, non-commercial fan test.\n\n## Sprites used\n\n| Pokémon | SpriteCollab ID | Animation | Artist | License |\n| --- | --- | --- | --- | --- |\n`;
-for (const { s, used } of credits) {
+for (const { s, used, portrait } of credits) {
   for (const w of WANT) {
     const u = used[w] || { author: 'unknown', license: 'unknown' };
     md += `| ${s.name} | ${s.id} | ${w} | ${who(u.author)} | ${lic(u.license)} |\n`;
   }
+  md += `| ${s.name} | ${s.id} | Portrait (Normal) | ${who(portrait.author)} | ${lic(portrait.license)} |\n`;
 }
-md += `\n**Note on official sprites:** every animation used in this test is an original Pokémon Mystery Dungeon sprite (credited in SpriteCollab to CHUNSOFT, license "Unspecified"). These are © Nintendo / Creatures / GAME FREAK / Spike Chunsoft, not CC-licensed, and are used here only for a personal, non-commercial fan test. Fan-made animations on the same sheets that this test does not use are listed below with their artists.\n`;
+md += `\n**Note on official sprites:** every animation used in this test is an original Pokémon Mystery Dungeon sprite (credited in SpriteCollab to CHUNSOFT, license "Unspecified"). These are © Nintendo / Creatures / GAME FREAK / Spike Chunsoft, not CC-licensed, and are used here only for a personal, non-commercial fan test. Fan-made animations on the same sheets that this test does not use are listed below with their artists. Some portraits are fan-made (PMD Collab license): their artists are named in the table above.\n`;
 md += `\n## Full credit history of each sprite sheet\n\nCopied from each sprite's \`credits.txt\` in SpriteCollab (date, artist, current/old, license, animations).\n`;
-for (const { s, rows } of credits) {
+for (const { s, rows, prow } of credits) {
   md += `\n### ${s.name} (${s.id})\n\n`;
   for (const r of rows) md += `- ${r[0].slice(0, 10)}: ${who(r[1])}, ${r[2]}, ${lic(r[3])}: ${r[4]}\n`;
+  md += `\nPortraits:\n\n`;
+  for (const r of prow) md += `- ${r[0].slice(0, 10)}: ${who(r[1])}, ${r[2]}, ${lic(r[3])}: ${r[4]}\n`;
 }
 md += `\n## Other art\n\nAll terrain, props, buildings and UI art is original and generated in code for this test (\`src/packs/\`, \`src/gpu/\`, \`src/models/\`, \`src/render/\`). No outside tile sets or images are used. The buildings are original designs in a rustic fantasy village style. The two altars are simplified original models based on screenshots of the Temple of Sinnoh / Spear Pillar and the Snowpoint Temple (*Pokémon Legends: Arceus*, BDSP); no game assets are copied.\n\nSome buildings carry a Poké Ball emblem (flags, the Pokémon Center door sign, banners, the gate plaques) at the owner's request. The Poké Ball is a trademark of Nintendo / The Pokémon Company, fine for a personal fan project; swap it before any public release (see the IP note in the wiki's Open Questions).\n`;
 await writeFile('CREDITS.md', md);

@@ -35,9 +35,30 @@ export const TEXT = {
   painting: (label: string, pct: number) => `${label}… ${pct}%`,
   help: '?',
   menu: 'MENU',
+  testOptions: 'TEST OPTIONS',
+  // resources (wiki Economy): none are gathered in this art test yet
+  berries: 'Berries',
+  stones: 'Stones',
+  megaStones: 'Mega Stones',
+  resourcesNote: 'Not gathered in this art test yet',
+  // selection panel
+  noSelection: 'Select a squad',
+  squadInfo: (n: number) => `Squad · ${n} Pokémon`,
+  hp: 'HP',
+  orders: { idle: 'Idle', move: 'Moving', attack: 'Attacking' } as Record<string, string>,
+  skills: 'Skills',
+  passive: 'Passive',
+  lockedSlot: 'Locked: unlocks come later',
+  // command card (StarCraft order and hotkeys)
+  cmd: {
+    move: 'Move', stop: 'Stop', attack: 'Attack', hold: 'Hold Position', patrol: 'Patrol',
+  } as Record<string, string>,
+  notWired: 'not in this test yet',
+  targetHint: { move: 'Move: click the ground (Esc cancels)', attack: 'Attack: click an enemy squad (Esc cancels)' } as Record<string, string>,
   helpPc: [
     'Left click: select a squad · Left drag: box select (Shift adds)',
-    'Right click: move / attack an enemy',
+    'Right click: move / attack an enemy · M move, A attack, S stop',
+    'Alt: show every HP bar',
     'Pan: screen edge, arrow keys or middle-drag · Zoom: wheel',
   ],
   helpTouch: [

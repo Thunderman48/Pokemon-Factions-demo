@@ -47,7 +47,7 @@ async function main() {
   };
   const first = sceneState('map');
   const ctx: ViewCtx = {
-    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, season: 'summer',
+    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer',
     tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false,
   };
 

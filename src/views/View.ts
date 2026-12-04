@@ -20,6 +20,8 @@ export interface ViewCtx {
   tier: number;
   /** Show map buildings under construction. */
   construction: boolean;
+  /** Screen px hidden by the bottom HUD console: the camera centre sits in the middle of the area above it. */
+  viewInsetBottom: number;
   /** Show finished buildings burning (test toggle for the damage VFX). */
   damaged: boolean;
   tileSize: number;

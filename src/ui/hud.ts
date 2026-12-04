@@ -1,10 +1,16 @@
-// On-screen controls: art pack, season, Command Center tier, construction, scene,
-// fog, spawn, FPS, selection, minimap.
-// Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
+// The HUD, laid out like a real RTS (references in README):
+// - bottom console (StarCraft / Warcraft III): minimap left, selection panel centre, 3×3 command card right;
+// - resource bar top-right (Warcraft III top bar): Berries, Stones, Mega Stones from the wiki's economy;
+// - the art-test options in a collapsible window top-left (not game UI).
+// Skin: Pokémon menu boxes (white box, dark rounded frame with a light inner border, ▶ cursor), the
+// Gen 4 battle HP bar, and a party-screen grid for several squads. Icons are pixel art drawn in code.
+import { CONFIG } from '../config';
 import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
 import type { PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
+import type { Squad } from '../sim/world';
 import type { ViewCtx } from '../views/View';
+import { icon } from './icons';
 import { Minimap } from './minimap';
 import { TEXT } from './strings';
 
@@ -26,15 +32,49 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
+function img(src: string, cls: string): HTMLImageElement {
+  const i = el('img', cls);
+  i.src = src;
+  i.alt = '';
+  i.draggable = false;
+  return i;
+}
+
+/** Gen 4 style HP bar: green, yellow below half, red below a fifth (same thresholds as the map bars). */
+function hpBar(hp: number, withLabel: boolean): HTMLDivElement {
+  const bar = el('div', 'hpbar');
+  if (withLabel) bar.appendChild(el('span', 'hp-label', TEXT.hp));
+  const track = el('div', 'hp-track');
+  const fill = el('div', 'hp-fill');
+  const U = CONFIG.unitUi;
+  fill.style.width = `${Math.round(Math.max(0, Math.min(1, hp)) * 100)}%`;
+  fill.classList.add(hp <= U.barRed ? 'red' : hp <= U.barYellow ? 'yellow' : 'green');
+  track.appendChild(fill);
+  bar.appendChild(track);
+  return bar;
+}
+
+interface CmdDef { id: string; key: string; wired: boolean }
+/** StarCraft's command card order: Move, Stop, Attack / Patrol, Hold; the rest are locked slots (unlocks later). */
+const COMMANDS: (CmdDef | null)[] = [
+  { id: 'move', key: 'M', wired: true }, { id: 'stop', key: 'S', wired: true }, { id: 'attack', key: 'A', wired: true },
+  { id: 'patrol', key: 'P', wired: false }, { id: 'hold', key: 'H', wired: false }, null,
+  null, null, null,
+];
+
 export class Hud {
   private packBtns = new Map<string, HTMLButtonElement>();
   private tierBtns = new Map<number, HTMLButtonElement>();
   private buildBtns = new Map<string, HTMLButtonElement>();
   private sceneBtns = new Map<string, HTMLButtonElement>();
   private seasonBtns = new Map<string, HTMLButtonElement>();
+  private cmdBtns = new Map<string, HTMLButtonElement>();
   private fogBtn: HTMLButtonElement;
   private stats: HTMLDivElement;
   private selPanel: HTMLDivElement;
+  private portraitBox: HTMLDivElement;
+  private console: HTMLDivElement;
+  private hint: HTMLDivElement;
   private deselect: HTMLButtonElement;
   private help: HTMLDivElement;
   private status: HTMLDivElement;
@@ -42,15 +82,18 @@ export class Hud {
   private fpsAcc = 0;
   private fps = 0;
   private selKey = '';
+  private selAcc = 0;
   readonly minimap: Minimap;
 
   constructor(root: HTMLElement, private ctx: ViewCtx, actions: HudActions, private controls: Controls, getView: () => import('../views/View').View | null) {
+    // ---------- test options window (top-left, collapsible) ----------
     const panel = el('div', 'box panel');
-    const toggle = el('button', 'menu-toggle', TEXT.menu);
+    const toggle = el('button', 'menu-toggle', TEXT.testOptions);
     toggle.addEventListener('click', () => panel.classList.toggle('collapsed'));
     panel.appendChild(toggle);
     const body = el('div', 'panel-body');
     panel.appendChild(body);
+    if (window.matchMedia('(max-width: 700px), (max-height: 500px)').matches) panel.classList.add('collapsed');
 
     const row = (label: string) => {
       const r = el('div', 'row');
@@ -88,35 +131,76 @@ export class Hud {
     const spawn = el('button', 'opt spawn', TEXT.spawn);
     spawn.addEventListener('click', () => actions.spawn());
     rf.appendChild(spawn);
+    this.stats = el('div', 'stats');
+    body.appendChild(this.stats);
     root.appendChild(panel);
 
-    this.stats = el('div', 'box stats');
-    const helpBtn = el('button', 'opt help-btn', TEXT.help);
+    // ---------- resource bar (top-right) and help ----------
+    const res = el('div', 'box resources');
+    res.title = TEXT.resourcesNote;
+    for (const [ic, name] of [['berry', TEXT.berries], ['stone', TEXT.stones], ['mega', TEXT.megaStones]] as const) {
+      const r = el('span', 'res');
+      r.title = `${name}: ${TEXT.resourcesNote}`;
+      r.append(img(icon(ic), 'res-icon'), el('span', 'res-val', '0'));
+      res.appendChild(r);
+    }
+    const helpBtn = el('button', 'help-btn', TEXT.help);
     this.help = el('div', 'box help');
     this.help.style.display = 'none';
     helpBtn.addEventListener('click', () => { this.help.style.display = this.help.style.display === 'none' ? 'block' : 'none'; });
-    const statsWrap = el('div', 'stats-wrap');
-    statsWrap.append(this.stats, helpBtn);
-    root.append(statsWrap, this.help);
+    const topRight = el('div', 'top-right');
+    topRight.append(res, helpBtn);
+    root.append(topRight, this.help);
 
     this.status = el('div', 'box status');
     this.status.style.display = 'none';
     root.appendChild(this.status);
+    this.hint = el('div', 'box target-hint');
+    this.hint.style.display = 'none';
+    root.appendChild(this.hint);
 
+    // ---------- bottom console ----------
+    this.console = el('div', 'console');
     const mm = el('div', 'box minimap-box');
     this.minimap = new Minimap(ctx, getView);
     mm.appendChild(this.minimap.el);
-    root.appendChild(mm);
-
     this.selPanel = el('div', 'box selection');
-    root.appendChild(this.selPanel);
+    // portrait box between the selection and the command card (StarCraft)
+    this.portraitBox = el('div', 'box portrait-box');
+    const card = el('div', 'box card');
+    COMMANDS.forEach((c) => {
+      const b = el('button', 'slot');
+      if (!c) {
+        b.classList.add('locked');
+        b.disabled = true;
+        b.title = TEXT.lockedSlot;
+        b.appendChild(img(icon('lock'), 'slot-icon'));
+      } else {
+        b.title = c.wired ? `${TEXT.cmd[c.id]} (${c.key})` : `${TEXT.cmd[c.id]}: ${TEXT.notWired}`;
+        b.append(img(icon(c.id), 'slot-icon'), el('span', 'slot-key', c.key));
+        if (!c.wired) b.classList.add('unwired');
+        b.addEventListener('click', () => {
+          if (!c.wired) return;
+          if (c.id === 'stop') controls.stopSelected();
+          else controls.setTargeting(controls.targeting === c.id ? null : (c.id as 'move' | 'attack'));
+        });
+        this.cmdBtns.set(c.id, b);
+      }
+      card.appendChild(b);
+    });
+    this.console.append(mm, this.selPanel, this.portraitBox, card);
+    root.appendChild(this.console);
+    // keep the camera centred on the part of the screen above the console
+    const inset = () => { ctx.viewInsetBottom = this.console.getBoundingClientRect().height; };
+    new ResizeObserver(inset).observe(this.console);
+    inset();
 
     this.deselect = el('button', 'box deselect', TEXT.deselect);
     this.deselect.addEventListener('click', () => ctx.world.selected.clear());
     root.appendChild(this.deselect);
 
-    // stop HUD touches from reaching the game
-    for (const e of [panel, statsWrap, this.help, mm, this.selPanel, this.deselect])
+    // stop HUD clicks and touches from reaching the game
+    for (const e of [panel, topRight, this.help, this.console, this.deselect])
       e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   }
 
@@ -157,29 +241,76 @@ export class Hud {
 
     const sel = [...this.ctx.world.selected];
     const key = sel.map((s) => s.id).join(',');
-    if (key !== this.selKey) {
+    this.selAcc += dt;
+    if (key !== this.selKey || this.selAcc > 0.25) {
+      if (key !== this.selKey) this.deselect.style.display = sel.length && this.controls.touchUsed ? 'block' : 'none';
       this.selKey = key;
-      this.selPanel.innerHTML = '';
-      this.selPanel.style.display = sel.length ? 'block' : 'none';
-      this.deselect.style.display = sel.length && this.controls.touchUsed ? 'block' : 'none';
-      if (sel.length) {
-        this.selPanel.appendChild(el('div', 'label', `${TEXT.selected}: ${sel.length}`));
-        const counts = new Map<string, number>();
-        for (const s of sel) counts.set(s.species, (counts.get(s.species) ?? 0) + 1);
-        const list = el('div', 'sel-list');
-        let shown = 0;
-        for (const [sp, c] of counts) {
-          if (shown++ >= 4) { list.appendChild(el('span', 'sel-item', TEXT.more(counts.size - 4))); break; }
-          list.appendChild(el('span', 'sel-item', TEXT.squadOf(this.ctx.sprites[sp].name, c)));
-        }
-        this.selPanel.appendChild(list);
-      }
+      this.selAcc = 0;
+      this.drawSelection(sel);
     }
+    const t = this.controls.targeting;
+    for (const [id, b] of this.cmdBtns) {
+      b.classList.toggle('active', id === t);
+      b.disabled = !sel.length;
+    }
+    this.hint.style.display = t ? 'block' : 'none';
+    if (t) this.hint.textContent = TEXT.targetHint[t];
     if (this.help.style.display !== 'none' && !this.help.dataset.filled) {
       this.help.dataset.filled = '1';
       const lines = this.controls.touchUsed ? TEXT.helpTouch : TEXT.helpPc;
       this.help.innerHTML = '';
       for (const l of lines) this.help.appendChild(el('div', '', l));
     }
+  }
+
+  private selShown = '';
+
+  /** One squad: name, HP, order and locked skill slots, portrait in its own box. Several: a party-screen grid (12 shown, like StarCraft). */
+  private drawSelection(sel: Squad[]) {
+    const sig = sel.map((s) => `${s.id}:${s.order?.type ?? 'idle'}:${s.hp}:${s.members.length}`).join('|');
+    if (sig === this.selShown) return;
+    this.selShown = sig;
+    const p = this.selPanel;
+    p.innerHTML = '';
+    p.classList.toggle('many', sel.length > 1);
+    this.portraitBox.innerHTML = '';
+    if (!sel.length) { p.appendChild(el('div', 'sel-empty', TEXT.noSelection)); return; }
+    const sprites = this.ctx.sprites;
+    if (sel.length === 1) {
+      const s = sel[0], sp = sprites[s.species];
+      const one = el('div', 'sel-one');
+      if (sp.portrait) this.portraitBox.appendChild(img(sp.portrait, 'portrait'));
+      const info = el('div', 'sel-info');
+      info.append(el('div', 'sel-name', sp.name), el('div', 'sel-sub', TEXT.squadInfo(s.members.length)), hpBar(s.hp, true));
+      info.appendChild(el('div', 'sel-order', TEXT.orders[s.order?.type ?? 'idle']));
+      // room for unlocks: skill and passive slots, all locked in this test
+      const slots = el('div', 'sel-slots');
+      slots.appendChild(el('span', 'slots-label', TEXT.skills));
+      for (let k = 0; k < 3; k++) { const l = img(icon('lock'), 'mini-lock'); l.title = TEXT.lockedSlot; slots.appendChild(l); }
+      slots.appendChild(el('span', 'slots-label', TEXT.passive));
+      const pl = img(icon('lock'), 'mini-lock'); pl.title = TEXT.lockedSlot; slots.appendChild(pl);
+      info.appendChild(slots);
+      one.append(info);
+      p.appendChild(one);
+      return;
+    }
+    const grid = el('div', 'party');
+    const max = 12;
+    for (const s of sel.slice(0, max)) {
+      const sp = sprites[s.species];
+      const cell = el('button', 'party-cell');
+      cell.title = `${sp.name} (${s.members.length})`;
+      if (sp.portrait) cell.appendChild(img(sp.portrait, 'party-icon'));
+      cell.append(el('span', 'party-count', `${s.members.length}`), hpBar(s.hp, false));
+      // StarCraft: click selects just that squad, Shift+click drops it from the selection
+      cell.addEventListener('click', (e) => {
+        const w = this.ctx.world.selected;
+        if (e.shiftKey) w.delete(s);
+        else { w.clear(); w.add(s); }
+      });
+      grid.appendChild(cell);
+    }
+    if (sel.length > max) grid.appendChild(el('div', 'party-more', TEXT.more(sel.length - max)));
+    p.appendChild(grid);
   }
 }

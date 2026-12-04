@@ -21,6 +21,8 @@ export class Controls {
   private boxEl: HTMLDivElement;
   /** Set when the page is being used with touch, so the HUD can show touch help and the Deselect button. */
   touchUsed = false;
+  /** Command card targeting (StarCraft): the next click or tap on the map gives this order; Esc or right click cancels. */
+  targeting: 'move' | 'attack' | null = null;
 
   constructor(
     surface: HTMLElement,
@@ -43,11 +45,29 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
       if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
+      if (e.key === 'Escape') this.setTargeting(null);
+      // command card hotkeys (StarCraft: M move, S stop, A attack)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && this.ctx.world.selected.size) {
+        const k = e.key.toLowerCase();
+        if (k === 'm') this.setTargeting('move');
+        else if (k === 'a') this.setTargeting('attack');
+        else if (k === 's') this.stopSelected();
+      }
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.key);
       if (e.key === 'Alt') this.ctx.showAllBars = false;
     });
+  }
+
+  setTargeting(t: 'move' | 'attack' | null) {
+    this.targeting = t && this.ctx.world.selected.size ? t : null;
+    document.body.classList.toggle('targeting', !!this.targeting);
+  }
+
+  stopSelected() {
+    this.setTargeting(null);
+    this.ctx.world.stop(this.selection());
   }
 
   /** Arrow keys and screen-edge panning. */
@@ -77,9 +97,10 @@ export class Controls {
   private onDown = (e: PointerEvent) => {
     if (e.pointerType === 'touch') { this.touchDown(e); return; }
     this.mouse = { x: e.clientX, y: e.clientY, inside: true };
+    if (e.button === 0 && this.targeting) { this.command(e.clientX, e.clientY, this.targeting); this.setTargeting(null); return; }
     if (e.button === 0) this.leftDown = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
     else if (e.button === 1) { this.midDrag = { x: e.clientX, y: e.clientY }; e.preventDefault(); }
-    else if (e.button === 2) this.command(e.clientX, e.clientY);
+    else if (e.button === 2) { if (this.targeting) this.setTargeting(null); else this.command(e.clientX, e.clientY); }
   };
 
   private onMove = (e: PointerEvent) => {
@@ -208,13 +229,14 @@ export class Controls {
     for (const s of found) sel.add(s);
   }
 
-  /** Right click (PC) or tap (touch) with squads selected. */
-  private command(sx: number, sy: number) {
+  /** Right click (PC), tap (touch) or a command card order. 'move' ignores enemies under the cursor;
+   *  'attack' on open ground moves for now (there is no attack-move yet). */
+  private command(sx: number, sy: number, kind: 'smart' | 'move' | 'attack' = 'smart') {
     const v = this.getView();
     if (!v) return;
     const sel = this.selection();
     if (!sel.length) return;
-    const target = v.pickSquad(sx, sy);
+    const target = kind === 'move' ? null : v.pickSquad(sx, sy);
     if (target && target.team !== PLAYER) {
       this.ctx.world.orderAttack(sel, target);
       this.ctx.markers.push({ x: target.x, y: target.y, age: 0, color: 0xf04848 });
@@ -229,6 +251,7 @@ export class Controls {
   private tap(sx: number, sy: number) {
     const v = this.getView();
     if (!v) return;
+    if (this.targeting) { this.command(sx, sy, this.targeting); this.setTargeting(null); return; }
     const sq = v.pickSquad(sx, sy);
     if (sq && sq.team === PLAYER) {
       this.ctx.world.selected.clear();

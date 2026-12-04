@@ -23,10 +23,12 @@ export interface SpeciesSprites {
   footY: number;
   /** Visible body box around the feet point, in sprite px (for clicking). */
   box: { left: number; right: number; top: number; bottom: number };
+  /** PMD portrait (40×40, Normal emotion) for the HUD, or null if the manifest has none. */
+  portrait: string | null;
 }
 
 interface ManifestAnim { file: string; fw: number; fh: number; hit?: number; durations: number[] }
-interface ManifestEntry { name: string; id: string; shadow: number; anims: Record<string, ManifestAnim> }
+interface ManifestEntry { name: string; id: string; shadow: number; anims: Record<string, ManifestAnim>; portrait?: string }
 
 const LOAD_TIMEOUT_MS = 15000;
 
@@ -68,7 +70,7 @@ export async function loadSprites(base = 'sprites/', onProgress?: (done: number,
       const { footY, box } = measure(anims.idle, anims.walk);
       // sheets don't always share one anchor, so find the feet in each animation's first facing-down frame
       for (const a of Object.values(anims)) a.footY = scan(a).y1 - 1;
-      out[key] = { key, name: e.name, shadow: e.shadow, anims, footY, box };
+      out[key] = { key, name: e.name, shadow: e.shadow, anims, footY, box, portrait: e.portrait ? `${base}${key}/${e.portrait}` : null };
     }),
   );
   return out;
