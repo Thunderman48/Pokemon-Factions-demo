@@ -84,6 +84,19 @@ export const CONFIG = {
     sizePx: 168,
   },
 
+  /** Look-only numbers for the art polish pass (no gameplay effect). */
+  art: {
+    fog: {
+      /** Fog canvas samples per tile (soft edges are drawn at this resolution). */
+      res: 4,
+      /** How far (tiles) noise bends the fog edge, and the noise scale (tiles per wiggle). */
+      warp: 0.45,
+      warpScale: 2.6,
+      /** Blur passes over the fog canvas (each a 3×3 box at fog resolution). */
+      blur: 2,
+    },
+  },
+
   /** PMD frame durations are in 1/60 s game frames. */
   pmdFrameSeconds: 1 / 60,
 };

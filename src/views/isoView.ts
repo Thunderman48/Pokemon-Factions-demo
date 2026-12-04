@@ -8,6 +8,7 @@ import {
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
 import { makeCanvas } from '../art/pixel';
+import { fbm } from '../render/util';
 import { getPixelPack } from '../packs';
 import type { BakeResult } from '../render/bake';
 import { BakeClient } from '../render/client';
@@ -92,7 +93,8 @@ export class IsoView implements View {
     this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
-    this.fogCanvas = makeCanvas(CONFIG.map.size, CONFIG.map.size);
+    const fr = CONFIG.map.size * CONFIG.art.fog.res;
+    this.fogCanvas = makeCanvas(fr, fr);
     this.fogTex = Texture.from(this.fogCanvas);
     this.fogTex.source.scaleMode = 'linear';
     this.waterLayer.filters = [this.water];
@@ -444,20 +446,62 @@ export class IsoView implements View {
     if (fog.version !== this.fogVersion || this.fogWasEnabled !== fog.enabled) {
       this.fogVersion = fog.version;
       this.fogWasEnabled = fog.enabled;
-      const n = fog.n;
-      const c2 = this.fogCanvas.getContext('2d')!;
-      const img = c2.createImageData(n, n);
-      const f = CONFIG.fog;
-      for (let k = 0; k < n * n; k++) {
-        const s = fog.state[k];
-        const g = Math.round(255 * (s === VISIBLE ? f.visible : s === EXPLORED ? f.explored : f.unexplored));
-        img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = g;
-        img.data[k * 4 + 3] = 255;
-      }
-      c2.putImageData(img, 0, 0);
-      this.fogTex.source.update();
+      this.drawFog();
     }
-    this.app.renderer.render({ container: this.fogRoot, target: this.fogRT, clear: true, clearColor: [1, 1, 1, 1] });
+    // cleared to black: whatever isn't over terrain (tree tops past the map's back edges) is dark like the void
+    this.app.renderer.render({ container: this.fogRoot, target: this.fogRT, clear: true, clearColor: [0, 0, 0, 1] });
+  }
+
+  private fogWarp: Float32Array | null = null;
+
+  /**
+   * Soft, organic fog edges: the per-tile fog levels are sampled at CONFIG.art.fog.res per tile with a
+   * world-locked noise bend, then blurred (StarCraft II / WC3-like soft fog instead of tile squares).
+   */
+  private drawFog() {
+    const fog = this.ctx.fog, n = fog.n, A = CONFIG.art.fog, R = A.res, W = n * R;
+    const f = CONFIG.fog;
+    const lv = new Float32Array(n * n);
+    for (let k = 0; k < n * n; k++) {
+      const s = fog.state[k];
+      lv[k] = s === VISIBLE ? f.visible : s === EXPLORED ? f.explored : f.unexplored;
+    }
+    if (!this.fogWarp || this.fogWarp.length !== W * W * 2) {
+      this.fogWarp = new Float32Array(W * W * 2);
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        const wx = (x + 0.5) / R, wy = (y + 0.5) / R;
+        this.fogWarp[(y * W + x) * 2] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 71) - 0.5) * 2 * A.warp;
+        this.fogWarp[(y * W + x) * 2 + 1] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 93) - 0.5) * 2 * A.warp;
+      }
+    }
+    let a = new Float32Array(W * W), b = new Float32Array(W * W);
+    const at = (i: number, j: number) => lv[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const o = y * W + x;
+      const tx = (x + 0.5) / R - 0.5 + this.fogWarp[o * 2], ty = (y + 0.5) / R - 0.5 + this.fogWarp[o * 2 + 1];
+      const i = Math.floor(tx), j = Math.floor(ty), u = tx - i, v = ty - j;
+      a[o] = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    }
+    for (let p = 0; p < A.blur; p++) {
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(W - 1, Math.max(0, y + dy));
+          s += a[yy * W + xx];
+        }
+        b[y * W + x] = s / 9;
+      }
+      [a, b] = [b, a];
+    }
+    const c2 = this.fogCanvas.getContext('2d')!;
+    const img = c2.createImageData(W, W);
+    for (let k = 0; k < W * W; k++) {
+      const g = Math.round(255 * a[k]);
+      img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = g;
+      img.data[k * 4 + 3] = 255;
+    }
+    c2.putImageData(img, 0, 0);
+    this.fogTex.source.update();
   }
 
   // ---------------- camera ----------------
