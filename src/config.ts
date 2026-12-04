@@ -160,6 +160,27 @@ export const CONFIG = {
     },
   },
 
+  /** Unit readability (src/views/rings.ts, src/views/hpBars.ts): look only. */
+  unitUi: {
+    /** Team ring opacity when not selected (selected rings are bright green and opaque). */
+    ringAlpha: 0.6,
+    /** Ground shadow darkness at its centre (0..255). */
+    shadowAlpha: 110,
+    /** HP bar size in screen px (scaled a little with zoom between these), and its height. */
+    barMinPx: 18,
+    barMaxPx: 34,
+    barHeightPx: 5,
+    /** Bar colour thresholds, like the Pokémon battle HP bar: yellow below this, red below that. */
+    barYellow: 0.5,
+    barRed: 0.2,
+  },
+
+  /**
+   * TEST VALUES ONLY: there is no damage yet, so squads are always at full HP. Enemy squads cycle
+   * through these HP fractions so every HP bar colour can be seen. Remove when combat exists.
+   */
+  testEnemyHp: [1, 0.45, 0.15],
+
   /** PMD frame durations are in 1/60 s game frames. */
   pmdFrameSeconds: 1 / 60,
 };

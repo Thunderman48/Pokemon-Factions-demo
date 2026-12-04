@@ -36,6 +36,8 @@ export interface Squad {
   order: Order | null;
   members: Member[];
   speed: number;
+  /** Shared HP pool of the squad, 0..1 (display only for now: there is no damage yet). */
+  hp: number;
 }
 
 export class World {
@@ -45,6 +47,7 @@ export class World {
   readonly selected = new Set<Squad>();
   private nextId = 1;
   private rnd = mulberry32(99);
+  private enemyCount = 0;
   /** Incremented when squads are added, so views can rebuild sprite pools. */
   version = 0;
 
@@ -57,6 +60,7 @@ export class World {
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [],
       speed: CONFIG.units.speed[species] ?? 2.5,
+      hp: team === PLAYER ? 1 : CONFIG.testEnemyHp[this.enemyCount++ % CONFIG.testEnemyHp.length],
     };
     const count = CONFIG.units.squadSize[species] ?? 1;
     const r = CONFIG.units.clusterRadius;

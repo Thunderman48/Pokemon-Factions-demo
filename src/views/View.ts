@@ -26,6 +26,9 @@ export interface ViewCtx {
   season: 'summer' | 'autumn';
   /** Per-tile minimap colours from the last art bake. */
   minimap: Uint8ClampedArray | null;
+  /** Squad under the mouse (shows its HP bar), and whether Alt is held (shows every HP bar). */
+  hover: Squad | null;
+  showAllBars: boolean;
 }
 
 export interface View {

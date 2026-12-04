@@ -39,11 +39,15 @@ export class Controls {
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
     document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.ctx.showAllBars = false; });
     window.addEventListener('keydown', (e) => {
       if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
+      if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key));
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key);
+      if (e.key === 'Alt') this.ctx.showAllBars = false;
+    });
   }
 
   /** Arrow keys and screen-edge panning. */
@@ -64,6 +68,8 @@ export class Controls {
       if (this.mouse.y >= window.innerHeight - 1 - m) dy += sp;
     }
     if (dx || dy) v.panBy(dx, dy);
+    // hovered squad (its HP bar shows, like WC3)
+    this.ctx.hover = this.mouse.inside && this.mouse.x >= 0 && !this.leftDown ? v.pickSquad(this.mouse.x, this.mouse.y) : null;
   }
 
   // ---------------- pointer events ----------------

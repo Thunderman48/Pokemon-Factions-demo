@@ -3,7 +3,7 @@
 // frame; fog is drawn into a render texture and multiplied over the scene; runtime shaders animate
 // water and colour-grade the world per art pack.
 import {
-  Application, BufferImageSource, Container, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
+  Application, BufferImageSource, Container, Graphics, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
 } from 'pixi.js';
 import { CONFIG } from '../config';
 import { Projection, pmdRow } from '../geo/projection';
@@ -21,7 +21,8 @@ import { buildGpuScene, type GpuScene } from '../gpu/scene';
 import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
-import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
+import { drawHpBar } from './hpBars';
+import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
 import type { View, ViewCtx } from './View';
 
 const frameCache = new Map<string, Texture>();
@@ -40,7 +41,7 @@ function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): 
   return new Texture({ source });
 }
 
-interface UnitSprites { body: Sprite; ring: Sprite; member: Member }
+interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; member: Member }
 interface Sway { s: Sprite; phase: number; amp: number }
 interface Anim { s: Sprite; frames: Texture[]; phase: number }
 
@@ -61,6 +62,8 @@ export class IsoView implements View {
   private fogVersion = -1;
   private fogWasEnabled: boolean | null = null;
   private units = new Map<number, UnitSprites>();
+  /** HP bars, in screen space above the fog. */
+  private bars = new Graphics();
   private markers: Sprite[] = [];
   private staticTextures: Texture[] = [];
   private staticSprites: Container[] = [];
@@ -164,7 +167,7 @@ export class IsoView implements View {
 
   private clearStatic() {
     this.waterLayer.filters = [this.water];
-    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); }
+    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); }
     this.units.clear();
     for (const m of this.markers) m.destroy();
     this.markers = [];
@@ -292,6 +295,7 @@ export class IsoView implements View {
       this.fogSprite.blendMode = 'multiply';
     }
     this.root.addChild(this.fogSprite);
+    this.root.addChild(this.bars); // HP bars stay above the fog
   }
 
   render(dt: number) {
@@ -325,6 +329,7 @@ export class IsoView implements View {
     this.syncUnits();
     this.syncMarkers();
     this.syncFog();
+    this.syncBars(ox, oy);
   }
 
   /** Draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when panning), then scale up. */
@@ -358,6 +363,38 @@ export class IsoView implements View {
     this.root.addChildAt(this.worldLayer, 0);
   }
 
+  private shadowTex(shadow: number) {
+    const key = `shadow:${shadow}`;
+    let r = ringCache.get(key);
+    if (!r) {
+      const c = shadowCanvas(shadow);
+      r = { tex: nearest(Texture.from(c.canvas)), ax: c.ax, ay: c.ay };
+      ringCache.set(key, r);
+    }
+    return r;
+  }
+
+  /** Squad HP bars (hovered, selected, or all while Alt is held), above the squad's highest head. */
+  private syncBars(ox: number, oy: number) {
+    const g = this.bars;
+    g.clear();
+    const { world, sprites } = this.ctx;
+    const z = this.zoom;
+    for (const sq of world.squads) {
+      if (!(this.ctx.showAllBars || world.selected.has(sq) || this.ctx.hover === sq)) continue;
+      let top = Infinity, cx = 0, cnt = 0;
+      const a = sprites[sq.species].anims.idle;
+      for (const m of sq.members) {
+        if (!memberShown(this.ctx, m)) continue;
+        const [sx, sy] = this.proj.p(m.x, m.y, m.z);
+        top = Math.min(top, sy - a.footY - a.fh * 0.3);
+        cx += sx; cnt++;
+      }
+      if (!cnt) continue;
+      drawHpBar(g, ox + (cx / cnt) * z, oy + top * z - 3, z, sq.hp);
+    }
+  }
+
   private ringTex(shadow: number, selected: boolean) {
     const key = `${shadow}:${selected}`;
     let r = ringCache.get(key);
@@ -389,12 +426,12 @@ export class IsoView implements View {
       seen.add(m.id);
       let u = this.units.get(m.id);
       if (!u) {
-        u = { body: new Sprite(), ring: new Sprite(), member: m };
-        this.objects.addChild(u.ring, u.body);
+        u = { body: new Sprite(), ring: new Sprite(), shadow: new Sprite(), member: m };
+        this.objects.addChild(u.shadow, u.ring, u.body);
         this.units.set(m.id, u);
       }
       const shown = memberShown(this.ctx, m);
-      u.body.visible = u.ring.visible = shown;
+      u.body.visible = u.ring.visible = u.shadow.visible = shown;
       if (!shown) continue;
       const sp = sprites[m.squad.species];
       const [sx, sy] = this.proj.p(m.x, m.y, m.z);
@@ -411,10 +448,15 @@ export class IsoView implements View {
       u.ring.texture = rt.tex;
       u.ring.position.set(rx - rt.ax, ry - rt.ay);
       u.ring.tint = sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team];
-      u.ring.zIndex = key + 0.0001;
+      u.ring.alpha = sel ? 1 : CONFIG.unitUi.ringAlpha;
+      u.ring.zIndex = key + 0.0002;
+      const st = this.shadowTex(sp.shadow);
+      u.shadow.texture = st.tex;
+      u.shadow.position.set(rx - st.ax, ry - st.ay);
+      u.shadow.zIndex = key + 0.0001;
     }
     if (seen.size !== this.units.size)
-      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); this.units.delete(id); }
+      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); }
   }
 
   private syncMarkers() {
