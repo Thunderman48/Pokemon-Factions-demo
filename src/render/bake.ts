@@ -156,7 +156,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   progress(0.1, 'Building the buildings');
   const buildings: BakeResult['buildings'] = [];
   for (const b of map.buildings) {
-    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
+    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
     const prims = buildingModel(spec);
     const spr = traceSprite(prims, pack, traceOpt);
     const [sx, sy] = proj.p(b.x, b.y, b.level);

@@ -20,6 +20,8 @@ export interface ViewCtx {
   tier: number;
   /** Show map buildings under construction. */
   construction: boolean;
+  /** Show finished buildings burning (test toggle for the damage VFX). */
+  damaged: boolean;
   tileSize: number;
   markers: Marker[];
   /** Season for the GPU styles (Toon, Painted). */

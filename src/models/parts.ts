@@ -255,6 +255,36 @@ export function stretchUp(parts: Prim[], k: number, keep: number, rigid: Set<M>)
   });
 }
 
+/** Height of the model's top surface above ground point (x, y), or 0 where nothing is there. */
+export function surfaceTop(parts: Prim[], x: number, y: number): number {
+  let top = 0;
+  for (const p of parts) {
+    let z = -Infinity;
+    if (p.t === 'box') { if (x >= p.min[0] && x <= p.max[0] && y >= p.min[1] && y <= p.max[1]) z = p.max[2]; }
+    else if (p.t === 'cyl') { if (Math.hypot(x - p.c[0], y - p.c[1]) <= p.r) z = p.z1; }
+    else if (p.t === 'cone') {
+      const d = Math.hypot(x - p.c[0], y - p.c[1]);
+      if (d <= p.r0) z = p.r0 === p.r1 ? p.z1 : p.z0 + ((p.z1 - p.z0) * (p.r0 - d)) / (p.r0 - p.r1 || 1e-6);
+      if (z > p.z1) z = p.z1;
+    } else if (p.t === 'ell') {
+      const q = ((x - p.c[0]) / p.r[0]) ** 2 + ((y - p.c[1]) / p.r[1]) ** 2;
+      if (q <= 1) z = p.c[2] + p.r[2] * Math.sqrt(1 - q);
+    } else {
+      // vertical line through (x, y): the highest z every plane allows
+      let hi = Infinity, lo = -Infinity, ok = true;
+      for (const [nx, ny, nz, d] of p.planes) {
+        const r = d - nx * x - ny * y;
+        if (Math.abs(nz) < 1e-9) { if (r < -1e-6) { ok = false; break; } }
+        else if (nz > 0) hi = Math.min(hi, r / nz);
+        else lo = Math.max(lo, r / nz);
+      }
+      if (ok && hi >= lo && hi < Infinity) z = hi;
+    }
+    if (z > top) top = z;
+  }
+  return top;
+}
+
 /** Lowest and highest vertex of a convex polyhedron given as planes (a·p <= d). */
 function polyRange(planes: P4[]): [number, number] {
   let lo = Infinity, hi = -Infinity;

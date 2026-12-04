@@ -18,11 +18,13 @@ import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
+import { PLAYER } from '../sim/scene';
 import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { drawHpBar } from './hpBars';
 import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
+import { BuildingVfx } from './vfx';
 import type { View, ViewCtx } from './View';
 
 const frameCache = new Map<string, Texture>();
@@ -53,6 +55,8 @@ export class IsoView implements View {
   private waterLayer = new Container();
   private groundLayer = new Container();
   private objects = new Container();
+  /** Damaged-building smoke and fire, drawn over the objects. */
+  private vfx = new BuildingVfx();
   private fogRoot = new Container();
   private fogWorld = new Container();
   private fogSprite!: Sprite;
@@ -93,7 +97,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects, this.vfx.layer);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
     // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
@@ -130,7 +134,7 @@ export class IsoView implements View {
     const map = this.ctx.world.map;
     if (this.ctx.scene === 'map')
       for (const b of map.buildings) {
-        if (b.kind === 'command') b.tier = this.ctx.tier;
+        if (b.kind === 'command' && b.team === PLAYER) b.tier = this.ctx.tier; // the enemy camp keeps its own tier
         b.construction = this.ctx.construction;
       }
     if (GPU_PACKS.has(this.ctx.packId)) {
@@ -145,6 +149,7 @@ export class IsoView implements View {
       this.builtFor = key;
       this.proj = new Projection(this.ctx.tileSize);
       this.applyGpu(this.gpu);
+      this.vfx.setBuildings(map, this.proj);
       this.fogVersion = -1;
       if (center) this.setCenter(center.x, center.y);
       return;
@@ -159,6 +164,7 @@ export class IsoView implements View {
     this.builtFor = key;
     this.proj = new Projection(this.ctx.tileSize);
     this.applyBake(result);
+    this.vfx.setBuildings(map, this.proj);
     this.fogVersion = -1;
     if (center) this.setCenter(center.x, center.y);
   }
@@ -326,6 +332,7 @@ export class IsoView implements View {
     for (const w of this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
     for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
 
+    this.vfx.update(dt, this.ctx.damaged, this.ctx.tileSize);
     this.syncUnits();
     this.syncMarkers();
     this.syncFog();

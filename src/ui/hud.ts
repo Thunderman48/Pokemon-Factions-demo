@@ -12,6 +12,7 @@ export interface HudActions {
   setPack(p: PackId): void;
   setTier(t: number): void;
   setConstruction(c: boolean): void;
+  setDamaged(d: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
   setSeason(s: 'summer' | 'autumn'): void;
   toggleFog(): void;
@@ -76,7 +77,8 @@ export class Hud {
     const rtier = row(TEXT.tier);
     for (let t = 1; t <= 6; t++) this.tierBtns.set(t, opt(rtier, `${t}`, () => actions.setTier(t)));
     const rbuild = row(TEXT.build);
-    this.buildBtns.set('f', opt(rbuild, TEXT.finished, () => actions.setConstruction(false)));
+    this.buildBtns.set('f', opt(rbuild, TEXT.finished, () => { actions.setConstruction(false); actions.setDamaged(false); }));
+    this.buildBtns.set('d', opt(rbuild, TEXT.damaged, () => actions.setDamaged(true), TEXT.damagedLong));
     this.buildBtns.set('c', opt(rbuild, TEXT.construction, () => actions.setConstruction(true)));
     const rs = row(TEXT.scene);
     this.sceneBtns.set('map', opt(rs, TEXT.sceneMap, () => actions.setScene('map')));
@@ -133,7 +135,8 @@ export class Hud {
     }
     for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
     for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
-    this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction);
+    this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction && !this.ctx.damaged);
+    this.buildBtns.get('d')!.classList.toggle('active', this.ctx.damaged);
     this.buildBtns.get('c')!.classList.toggle('active', this.ctx.construction);
     for (const [sc, b] of this.sceneBtns) b.classList.toggle('active', sc === this.ctx.scene);
     this.fogBtn.textContent = this.ctx.fog.enabled ? TEXT.on : TEXT.off;

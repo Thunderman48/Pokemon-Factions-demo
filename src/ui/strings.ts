@@ -15,6 +15,8 @@ export const TEXT = {
   build: 'BUILD',
   finished: 'Finished',
   construction: 'Construction',
+  damaged: 'Damaged',
+  damagedLong: 'Finished buildings on fire (test of the damage smoke and fire effects)',
   scene: 'SCENE',
   sceneMap: 'Map',
   sceneGallery: 'Gallery',

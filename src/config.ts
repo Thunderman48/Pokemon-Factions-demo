@@ -116,6 +116,24 @@ export const CONFIG = {
       /** Cap for the solid block that casts a building's ground shadow (tiles). */
       maxShadowHeight: 7,
     },
+    /** Damaged-building smoke and fire (src/views/vfx.ts). Rates are particles per second per roof spot. */
+    vfx: {
+      smokeRate: 9,
+      smokeLife: 3.2,
+      /** Rise speed (tiles/s), sideways wind drift (tiles/s), start and end size (tiles) of a smoke puff. */
+      smokeRise: 0.8,
+      smokeDrift: 0.3,
+      smokeSize: 0.7,
+      smokeGrow: 2.6,
+      smokeAlpha: 0.8,
+      fireRate: 26,
+      fireLife: 0.6,
+      fireRise: 0.9,
+      fireSize: 0.55,
+      /** Warm glow under each fire: size (tiles) and strength. */
+      glowSize: 1.5,
+      glowAlpha: 0.45,
+    },
     /** WC3-style decorative boundary around the playable map (src/sim/boundary.ts). */
     boundary: {
       /** Ring width in tiles. */

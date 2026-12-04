@@ -2,7 +2,15 @@
 import { CONFIG } from '../config';
 import { EXPLORED, VISIBLE } from '../sim/fog';
 import { PLAYER } from '../sim/scene';
+import { SELECTED_COLOR, TEAM_COLORS } from '../views/rings';
 import type { View, ViewCtx } from '../views/View';
+
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+function anyExplored(state: Uint8Array, n: number, x: number, y: number, w: number, h: number): boolean {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (state[j * n + i] !== 0) return true;
+  return false;
+}
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -63,12 +71,14 @@ export class Minimap {
         }
     }
     for (const b of world.map.buildings) {
-      g.fillStyle = '#5aa0ff';
+      // enemy buildings show once any of their tiles has been explored
+      if (b.team !== PLAYER && fog.enabled && !anyExplored(fog.state, n, b.x, b.y, b.w, b.h)) continue;
+      g.fillStyle = hex(TEAM_COLORS[b.team] ?? TEAM_COLORS[0]);
       g.fillRect(X(b.x), Y(b.y), b.w * s, b.h * s);
     }
     for (const sq of world.squads) {
       if (sq.team !== PLAYER && !fog.visibleAt(sq.x, sq.y)) continue;
-      g.fillStyle = world.selected.has(sq) ? '#a0ff80' : sq.team === PLAYER ? '#4890f8' : '#f04848';
+      g.fillStyle = world.selected.has(sq) ? hex(SELECTED_COLOR) : hex(TEAM_COLORS[sq.team] ?? TEAM_COLORS[0]);
       g.fillRect(X(sq.x) - 1.5, Y(sq.y) - 1.5, 3, 3);
     }
     const v = this.getView();

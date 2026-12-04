@@ -200,6 +200,34 @@ export function buildScene(): SceneDef {
     { species: 'rattata', team: ENEMY, x: 55.5, y: 55.5 },
     { species: 'bidoof', team: ENEMY, x: 45.5, y: 9.5 },
   ];
+  // ---------------- a small enemy camp in the east (hidden by fog until scouted) ----------------
+  const spawns = squads.map((q) => [q.x, q.y]);
+  const free = (kind: BuildingKind, x: number, y: number) => {
+    const [w, h] = FOOTPRINT[kind];
+    for (let j = y - 1; j <= y + h; j++)
+      for (let i = x - 1; i <= x + w; i++) {
+        if (!m.inside(i, j)) return false;
+        const k = m.idx(i, j), g = m.ground[k];
+        if (m.level[k] !== 0 || m.ramp[k] >= 0 || m.building[k] >= 0 || m.prop[k] !== Prop.None) return false;
+        if (g !== Ground.Grass && g !== Ground.Dirt && g !== Ground.Flowers) return false;
+      }
+    return !spawns.some(([sx, sy]) => sx > x - 2 && sx < x + w + 2 && sy > y - 2 && sy < y + h + 2);
+  };
+  const enemy = (kind: BuildingKind, tx: number, ty: number, tier = 1) => {
+    for (let r = 0; r <= 12; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !free(kind, tx + dx, ty + dy)) continue;
+          const [w, h] = FOOTPRINT[kind];
+          fill(m, [tx + dx, ty + dy, tx + dx + w - 1, ty + dy + h - 1], (k) => { m.decor[k] = Decor.None; });
+          m.addBuilding({ kind, x: tx + dx, y: ty + dy, w, h, team: ENEMY, level: 0, tier, construction: false, variant: 0 });
+          return;
+        }
+  };
+  enemy('command', 49, 50, 2);
+  enemy('storehouse', 55, 48);
+  enemy('watchtower', 47, 56);
+
   for (const s of squads) {
     // keep the spawn area clear
     fill(m, [Math.floor(s.x) - 1, Math.floor(s.y) - 1, Math.floor(s.x) + 1, Math.floor(s.y) + 1], (k) => { if (m.prop[k] === Prop.Tree) m.prop[k] = Prop.None; });
@@ -239,6 +267,10 @@ export function buildGallery(): SceneDef {
   // Row 6: the two 6 × 6 altars, finished and under construction.
   add('altar', 3, 54, { variant: 0 }); add('altar', 12, 54, { variant: 1 });
   add('altar', 21, 54, { variant: 0, construction: true }); add('altar', 30, 54, { variant: 1, construction: true });
+  // Red team row: the same models in the enemy's colours.
+  x = 40;
+  for (const [kind, tier] of [['command', 3], ['center', 1], ['storehouse', 1], ['watchtower', 1], ['training', 1]] as [BuildingKind, number][])
+    x += add(kind, x, kind === 'training' ? 59 : 54, { team: ENEMY, tier }) + 1;
   // Row 4: props.
   const prop = (i: number, j: number, p: Prop, sub: number, v: number) => {
     const k = m.idx(i, j);

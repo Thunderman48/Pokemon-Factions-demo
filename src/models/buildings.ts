@@ -800,10 +800,16 @@ export function buildingModel(b: BuildingSpec): Prim[] {
     case 'campfire': parts = campfire(w, h); break;
     case 'converter': parts = converter(); break;
   }
-  const full = b.construction ? underConstruction(parts, w, h) : parts;
+  let full = b.construction ? underConstruction(parts, w, h) : parts;
+  // team colour: the models are made with blue cloth (the player's colour)
+  const cloth = TEAM_CLOTH[b.team] ?? M.ClothBlue;
+  if (cloth !== M.ClothBlue) full = full.map((p) => (p.mat === M.ClothBlue ? { ...p, mat: cloth } : p));
   const A = CONFIG.art.buildings;
   return stretchUp(full, A.height, A.keepBelow, RIGID);
 }
+
+/** Cloth material per team (flags, banners, awnings, tents). */
+const TEAM_CLOTH = [M.ClothBlue, M.ClothRed];
 
 /** Decals, lamps, crystals and trims: moved up with the building but never stretched. */
 const RIGID = new Set<M>([M.PokeBall, M.SignP, M.SignM, M.Unown, M.Lamp, M.Crystal, M.Gold, M.Fire, M.GlassLit]);

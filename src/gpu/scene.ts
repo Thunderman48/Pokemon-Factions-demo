@@ -79,7 +79,7 @@ function casters(map: GameMap): Caster[] {
       else if (pr === Prop.Statue) out.push({ kind: 'rect', x0: cx - 0.3, y0: cy - 0.3, x1: cx + 0.3, y1: cy + 0.3, base: z, height: 1.6 });
     }
   for (const b of map.buildings) {
-    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
+    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
     out.push({ kind: 'rect', x0: b.x + 0.1, y0: b.y + 0.1, x1: b.x + b.w - 0.1, y1: b.y + b.h - 0.1, base: b.level, height: buildingHeight(spec) });
   }
   return out;
@@ -305,7 +305,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   const objects: { mesh: Mesh; key: number }[] = [];
   const flames: Mesh[] = [];
   for (const b of map.buildings) {
-    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant };
+    const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
     const bb = new Builder(kz);
     tessellate(buildingModel(spec), bb, { origin: [b.x, b.y, b.level], toCam, clipGround: true });
     const mesh = makeMesh(bb, shaders.object, proj, ink);

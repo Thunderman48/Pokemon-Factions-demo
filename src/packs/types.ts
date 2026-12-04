@@ -117,4 +117,6 @@ export interface BuildingSpec {
   tier: number;
   construction: boolean;
   variant: number;
+  /** Owner: flags, banners and awnings use the team colour (0 blue, 1 red). */
+  team: number;
 }
