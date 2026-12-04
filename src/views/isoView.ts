@@ -26,6 +26,7 @@ import { drawHpBar } from './hpBars';
 import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
 import { Ambient } from './ambient';
 import { BuildingVfx } from './vfx';
+import { silhouetteTex, Xray } from './xray';
 import type { View, ViewCtx } from './View';
 
 const frameCache = new Map<string, Texture>();
@@ -60,6 +61,8 @@ export class IsoView implements View {
   private vfx = new BuildingVfx();
   /** Chimney smoke, water sparkles, butterflies and birds. */
   private ambient = new Ambient();
+  /** Outlines of units hidden behind buildings. */
+  private xray = new Xray();
   private fogRoot = new Container();
   private fogWorld = new Container();
   private fogSprite!: Sprite;
@@ -100,7 +103,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.ambient.low, this.objects, this.ambient.high, this.vfx.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
     // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
@@ -177,6 +180,7 @@ export class IsoView implements View {
   // ---------------- static art ----------------
 
   private clearStatic() {
+    this.xray.clear();
     this.waterLayer.filters = [this.water];
     for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); }
     this.units.clear();
@@ -234,12 +238,15 @@ export class IsoView implements View {
       if (inst.kind === 'grass' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.08 * pack.wind });
       if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
     }
+    const occ: { obj: Sprite; key: number }[] = [];
     for (const b of r.buildings) {
       const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data, smooth))));
       s.position.set(b.x, b.y);
       s.scale.set(b.scale);
       s.zIndex = b.key;
+      occ.push({ obj: s, key: b.key });
     }
+    this.xray.setBuildings(occ);
     this.ctx.minimap = r.minimap;
     this.grade.set(pack.grade);
     this.worldLayer.filters = GradeFilter.neutral(pack.grade) ? null : [this.grade];
@@ -251,6 +258,7 @@ export class IsoView implements View {
     for (const m of g.ground) { this.groundLayer.addChild(m); this.staticSprites.push(m); }
     for (const m of g.water) { this.waterLayer.addChild(m); this.staticSprites.push(m); }
     for (const o of g.objects) { o.mesh.zIndex = o.key; this.objects.addChild(o.mesh); this.staticSprites.push(o.mesh); }
+    this.xray.setBuildings(g.buildings.map((b) => ({ obj: b.mesh, key: b.key })));
     this.ctx.minimap = g.minimap;
     this.setGpuGrade();
     this.buildFogMesh();
@@ -435,6 +443,7 @@ export class IsoView implements View {
   private syncUnits() {
     const { world, sprites } = this.ctx;
     const seen = new Set<number>();
+    this.xray.begin();
     for (const m of world.members) {
       seen.add(m.id);
       let u = this.units.get(m.id);
@@ -460,6 +469,8 @@ export class IsoView implements View {
       const key = this.proj.keyAt(m.x, m.y, m.z);
       u.body.zIndex = key + 0.0005;
       const sel = world.selected.has(m.squad);
+      const sil = silhouetteTex(`${m.squad.species}:${m.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
+      this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
       const rt = this.ringTex(sp.shadow, sel);
       u.ring.texture = rt.tex;
       u.ring.position.set(rx - rt.ax, ry - rt.ay);
@@ -471,6 +482,7 @@ export class IsoView implements View {
       u.shadow.position.set(rx - st.ax, ry - st.ay);
       u.shadow.zIndex = key + 0.0001;
     }
+    this.xray.end();
     if (seen.size !== this.units.size)
       for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); }
   }

@@ -217,6 +217,12 @@ export const CONFIG = {
     /** Bar colour thresholds, like the Pokémon battle HP bar: yellow below this, red below that. */
     barYellow: 0.5,
     barRed: 0.2,
+    /** Units hidden behind a building: team-coloured outline over the building (like StarCraft II),
+     *  with this faint fill inside the body (0..1), a dark edge around the line at xrayEdge,
+     *  and the whole outline drawn at xrayAlpha. */
+    xrayFill: 0.35,
+    xrayEdge: 0.55,
+    xrayAlpha: 0.9,
   },
 
   /**

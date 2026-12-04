@@ -52,6 +52,8 @@ export interface GpuScene {
   water: Mesh[];
   /** Depth-sorted meshes (raised terrain, props, buildings, grass, flames) with their keys. */
   objects: { mesh: Mesh; key: number }[];
+  /** The building meshes among the objects (hidden units get an outline where these cover them). */
+  buildings: { mesh: Mesh; key: number }[];
   minimap: Uint8ClampedArray;
   setSeason(s: Season): void;
   update(time: number): void;
@@ -303,13 +305,18 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
 
   // ---------------- buildings ----------------
   const objects: { mesh: Mesh; key: number }[] = [];
+  const buildingMeshes: { mesh: Mesh; key: number }[] = [];
   const flames: Mesh[] = [];
   for (const b of map.buildings) {
     const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
     const bb = new Builder(kz);
     tessellate(buildingModel(spec), bb, { origin: [b.x, b.y, b.level], toCam, clipGround: true });
     const mesh = makeMesh(bb, shaders.object, proj, ink);
-    if (mesh) objects.push({ mesh, key: b.x + b.y + (b.w + b.h) / 2 + b.level });
+    if (mesh) {
+      const o = { mesh, key: b.x + b.y + (b.w + b.h) / 2 + b.level };
+      objects.push(o);
+      buildingMeshes.push(o);
+    }
     if (b.kind === 'campfire' && !b.construction) {
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
       const flame = flameMesh(proj, cx, cy, b.level + 0.08, T, shaders.flame);
@@ -328,6 +335,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     ground: groundMesh ? [groundMesh] : [],
     water: waterMesh ? [waterMesh] : [],
     objects,
+    buildings: buildingMeshes,
     minimap: minimapColors(map, season, style),
     setSeason(s) {
       season = s;
