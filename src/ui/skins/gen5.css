@@ -47,7 +47,10 @@ body[data-ui="gen5"] {
 body[data-ui="gen5"] .box { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 body[data-ui="gen5"] .console { border-top-width: 6px; box-shadow: inset 0 1px 0 #28c0a8; }
 /* black header bar with teal text, like 'POKéMON INFO «STATUS»' */
-body[data-ui="gen5"] .win-title { background: #181818; color: #28c0a8; margin: -10px -14px 8px; padding: 4px 14px; }
+body[data-ui="gen5"] .win-title { background: #181818; color: #28c0a8; margin: -6px -9px 8px; padding: 3px 9px; }
+body[data-ui="gen5"] .settings > .win-title { margin: -10px -14px 8px; padding: 4px 14px; }
+body[data-ui="gen5"] .menu-item.active { background: #404050; color: #f8f8f8; text-shadow: 1px 1px 0 #181818; }
+body[data-ui="gen5"] .lobby-head { background: #181818; color: #28c0a8; text-shadow: none; }
 body[data-ui="gen5"] .tab.active { background: #404050; color: #f8f8f8; text-shadow: 1px 1px 0 #181818; }
 body[data-ui="gen5"] .tabs { border-bottom-color: #404050; }
 /* dark label rows with a bullet, like the summary's '• Dex No.' rows */

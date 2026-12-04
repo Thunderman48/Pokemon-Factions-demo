@@ -93,3 +93,21 @@ export class Minimap {
     }
   }
 }
+
+/** The whole map with no fog, every building, and the start positions: the lobby's map preview. */
+export function drawMapPreview(canvas: HTMLCanvasElement, ctx: ViewCtx): boolean {
+  if (!ctx.minimap) return false;
+  const map = ctx.world.map, n = map.n, p = map.play, pw = p.x1 - p.x0;
+  const base = document.createElement('canvas');
+  base.width = base.height = n;
+  base.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(ctx.minimap), n, n), 0, 0);
+  const size = canvas.width, s = size / pw;
+  const g = canvas.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(base, p.x0, p.y0, pw, p.y1 - p.y0, 0, 0, size, size);
+  for (const b of map.buildings) {
+    g.fillStyle = hex(TEAM_COLORS[b.team] ?? TEAM_COLORS[0]);
+    g.fillRect((b.x - p.x0) * s, (b.y - p.y0) * s, b.w * s, b.h * s);
+  }
+  return true;
+}

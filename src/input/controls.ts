@@ -23,6 +23,8 @@ export class Controls {
   touchUsed = false;
   /** Command card targeting (StarCraft): the next click or tap on the map gives this order; Esc or right click cancels. */
   targeting: 'move' | 'attack' | null = null;
+  /** Off while the title, menu or lobby is shown. */
+  enabled = true;
 
   constructor(
     surface: HTMLElement,
@@ -43,6 +45,7 @@ export class Controls {
     document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
     window.addEventListener('blur', () => { this.keys.clear(); this.ctx.showAllBars = false; });
     window.addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
       if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
       if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
       if (e.key === 'Escape') this.setTargeting(null);
@@ -95,6 +98,7 @@ export class Controls {
   // ---------------- pointer events ----------------
 
   private onDown = (e: PointerEvent) => {
+    if (!this.enabled) return;
     if (e.pointerType === 'touch') { this.touchDown(e); return; }
     this.mouse = { x: e.clientX, y: e.clientY, inside: true };
     if (e.button === 0 && this.targeting) { this.command(e.clientX, e.clientY, this.targeting); this.setTargeting(null); return; }

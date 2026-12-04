@@ -48,7 +48,7 @@ export class Hud {
     debugBtn.appendChild(img(icon('wrench'), 'debug-icon'));
     debugBtn.addEventListener('click', () => settings.open('test', { testOnly: true, inGame: true }));
     topLeft.append(menuBtn, debugBtn);
-    window.addEventListener('keydown', (e) => { if (e.key === 'F10') { e.preventDefault(); if (settings.isOpen) settings.close(); else menuBtn.click(); } });
+    window.addEventListener('keydown', (e) => { if (e.key === 'F10' && document.body.dataset.screen === 'game') { e.preventDefault(); if (settings.isOpen) settings.close(); else menuBtn.click(); } });
     root.appendChild(topLeft);
 
     // ---------- resource bar (top-right) and help ----------

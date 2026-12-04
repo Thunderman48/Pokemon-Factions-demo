@@ -14,6 +14,8 @@ export const CONFIG = {
 
   camera: {
     startZoom: 2,
+    /** Title and menu screens: how fast the camera circles the base behind them (radians per second). */
+    titleDrift: 0.06,
     zoomMin: 0.5,
     zoomMax: 5,
     zoomStep: 1.15, // per wheel notch

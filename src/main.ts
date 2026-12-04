@@ -8,11 +8,13 @@ import { buildGallery, buildScene, type SceneDef } from './sim/scene';
 import { World } from './sim/world';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
+import { Screens } from './ui/screens';
 import { Settings } from './ui/settings';
 import { TEXT } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { IsoView } from './views/isoView';
 import type { ViewCtx } from './views/View';
+import type { PackId } from './packs/types';
 
 const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __gameReady?: boolean; __showLoadError?: (m: string) => void };
 win.__gameStarted = true;
@@ -27,8 +29,23 @@ function step(text: string) {
 async function main() {
   const host = document.getElementById('game')!;
   const hudRoot = document.getElementById('hud')!;
-  const loading = document.getElementById('loading')!;
   applyUiStyle(initialUiStyle()); // before anything is drawn, so the loading box already has the style
+  const params = new URLSearchParams(location.search);
+  const skipMenus = params.has('play'); // ?play: straight into the game (quick checks and tests)
+
+  // the title screen shows while everything loads behind it
+  let settings: Settings | null = null;
+  let gameCtx: ViewCtx | null = null;
+  let setPackHook: (p: PackId) => void = () => {};
+  const screens = new Screens({
+    ctx: () => gameCtx,
+    setPack: (p) => setPackHook(p),
+    openSettings: () => settings?.open('display'),
+    startGame: () => startGame(),
+  });
+  document.body.appendChild(screens.el);
+  screens.show('title');
+  let startGame = () => {};
 
   TextureSource.defaultOptions.scaleMode = 'nearest';
   step('Loading sprites');
@@ -53,6 +70,7 @@ async function main() {
     world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer',
     tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false,
   };
+  gameCtx = ctx;
 
   step('Starting graphics');
   const app = new Application();
@@ -91,6 +109,7 @@ async function main() {
     running = false;
     hud.setStatus(null);
     hud.refresh();
+    screens.artChanged();
   };
   const switchScene = (name: 'map' | 'gallery') => {
     if (ctx.scene === name) return;
@@ -103,7 +122,7 @@ async function main() {
     const c = st.center ?? st.def.start;
     void applyArt().then(() => view.setCenter(c.x, c.y));
   };
-  const settings = new Settings(ctx, {
+  settings = new Settings(ctx, {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
     setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setDamaged: (d) => { const rebuild = ctx.construction; ctx.construction = false; ctx.damaged = d; if (rebuild && ctx.scene === 'map') void applyArt(); else hud.refresh(); },
@@ -112,7 +131,11 @@ async function main() {
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
-    quitToTitle: () => { location.href = location.pathname; },
+    quitToTitle: () => {
+      ctx.world.selected.clear();
+      controls.setTargeting(null);
+      screens.show('title');
+    },
     changed: () => hud.refresh(),
   });
   document.body.appendChild(settings.el);
@@ -124,9 +147,19 @@ async function main() {
   view.setCenter(first.def.start.x, first.def.start.y);
   hud.refresh();
   win.__gameReady = true;
-  loading.remove();
+  setPackHook = (p) => { ctx.packId = p; void applyArt(); };
+  const start = first.def.start;
+  startGame = () => {
+    screens.show('game');
+    view.setZoom(CONFIG.camera.startZoom);
+    view.setCenter(start.x, start.y);
+    hud.refresh();
+  };
+  screens.setReady();
+  if (skipMenus) startGame();
 
   let last = performance.now();
+  let drift = 0;
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -134,7 +167,14 @@ async function main() {
     ctx.fog.update(dt);
     for (const m of ctx.markers) m.age += dt;
     while (ctx.markers.length && ctx.markers[0].age > 0.6) ctx.markers.shift();
-    controls.update(dt);
+    const inGame = screens.current === 'game';
+    controls.enabled = inGame;
+    if (inGame) controls.update(dt);
+    else {
+      // behind the title and menus the camera drifts slowly around the base
+      drift += dt * CONFIG.camera.titleDrift;
+      view.setCenter(start.x + Math.cos(drift) * 6, start.y + Math.sin(drift) * 4);
+    }
     view.render(dt);
     app.renderer.render(app.stage);
     hud.update(dt);
