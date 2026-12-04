@@ -7,6 +7,8 @@ export interface Grade { saturation: number; contrast: number; brightness: numbe
 export interface GpuStyleSettings {
   /** Ink outlines around model parts (null = none). Sizes are in tiles (scaled by the tile size). */
   ink: { width: number; fullSize: number; minScale: number; minSize: number; thin: number } | null;
+  /** Ground drop shadows: edge softness and length (tiles per tile of height). */
+  shadow: { soft: number; length: number };
   /** Terrain ink lines (cliff edges, shore) in tiles (0 = none). */
   terrainInk: number;
   grade: Record<Season, Grade>;
@@ -15,6 +17,7 @@ export interface GpuStyleSettings {
 export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
   painted: {
     ink: null,
+    shadow: { soft: 0.14, length: 1.45 },
     terrainInk: 0,
     grade: {
       summer: { saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: 0.14, vignette: 0.14, haze: 0.22 },
@@ -23,6 +26,7 @@ export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
   },
   toon: {
     ink: { width: 0.085, fullSize: 0.9, minScale: 0.5, minSize: 0.1, thin: 0.06 },
+    shadow: { soft: 0.1, length: 1.2 },
     terrainInk: 0.075,
     grade: {
       summer: { saturation: 1.04, contrast: 1.02, brightness: 1.0, warmth: 0.04, vignette: 0.0, haze: 0.0 },

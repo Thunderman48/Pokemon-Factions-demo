@@ -166,7 +166,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     for (let k = 0; k < W * W; k++) shoreData[k * 4 + 2] = Math.round(bl[k] * 255);
   }
   const cast = casters(map);
-  const shadows = new ShadowGrids(map, cast, { soft: 0.22, length: 1.05 });
+  const shadows = new ShadowGrids(map, cast, st.shadow);
   const textures = {
     tile: dataTex(n, n, tileData, false),
     shore: dataTex(n * R, n * R, shoreData, true),

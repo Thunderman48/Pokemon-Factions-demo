@@ -62,6 +62,6 @@ Copied from each sprite's `credits.txt` in SpriteCollab (date, artist, current/o
 
 ## Other art
 
-All terrain, props, buildings and UI art is original and generated in code for this test (`src/packs/`, `src/models/`, `src/render/`). No outside tile sets or images are used.
+All terrain, props, buildings and UI art is original and generated in code for this test (`src/packs/`, `src/gpu/`, `src/models/`, `src/render/`). No outside tile sets or images are used. The buildings are original designs inspired by the old Hisui look of *Pokémon Legends: Arceus*; no game assets are copied.
 
-The Pokémon versions of the buildings use the Poké Ball emblem and the Pokémon Center "P" and Poké Mart "M" signs at the owner's request. These are trademarks of Nintendo / The Pokémon Company, fine for a personal fan project; swap them before any public release (see the IP note in the wiki's Open Questions).
+Some buildings carry a Poké Ball emblem (camp and HQ flags, the healing lodge's curtain, the storehouse crest, the gatehouse and Training Ground plaques) at the owner's request. The Poké Ball is a trademark of Nintendo / The Pokémon Company, fine for a personal fan project; swap it before any public release (see the IP note in the wiki's Open Questions).

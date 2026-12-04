@@ -2,40 +2,54 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
-## Art packs (December 2026)
+## Art styles (December 2026)
 
-Four switchable art packs, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene.
+Five switchable art styles, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
 
-| Pack | Based on your references | Look | Runtime shaders | Paint time (desktop, tile 24) |
+| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation, tile 24) | FPS on the software GPU here (desktop / iPad) |
 | --- | --- | --- | --- | --- |
-| **Gen 3** | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | Water shimmer, light wind | ~1.3 s |
-| **Lush** | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, cobbled ruins, dark purple outlines, heavy shadows | Wind sway, livelier water, warm grade + vignette | ~2.4 s |
-| **Painterly** | 6, 8, grass tutorial | No outlines, dithered soft light, long cool shadows, brush-stroke grass, warm stone | Soft haze grade, gentle water and wind | ~1.7 s |
-| **Storybook** | Pillar ruins with pond, cartoon rock sheet, autumn ruins with stream | Not pixel at all: drawn live by GPU shaders at screen resolution, so zooming stays smooth. Soft painted light, blobby trees, stylised stones and cracked paving, depth-coloured water with organic banks. **SEASON** row: Summer / Autumn (gold and red trees, fallen leaves, teal stream). Pokémon buildings only | Everything (terrain, water, objects, wind, flame) | ~0.8 s (tier 6 map ~1.2 s) |
-| **Painted** | 9, 11 (hand-painted buildings, low-poly tiles) | Non-pixel: smooth low-poly terrain facets, smooth gradients, thick cartoon outlines, soft shadows; only the Pokémon stay pixel | Smooth water, colour grade | ~1.1 s |
+| **Classic** (Gen 3) | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | ~2.5 s / ~2.7 s | 13 / 4 |
+| **Pixel** (Lush) | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, dark purple outlines, heavy shadows | ~2.4 s / ~2.0 s | 13 / 5 |
+| **Retro** (Painterly) | 6, 8, grass tutorial | No outlines, dithered soft light, long cool shadows, brush-stroke grass, warm stone | ~1.8 s / ~2.1 s | 13 / 5 |
+| **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
+| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. Pushed toward the ruins-and-pond image: light yellow-green grass with big, defined, cooler swaths, crisp long teal shadows, warm pink stone slabs with grass in the gaps, light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
 
-Paint time is measured in headless Chrome on the build machine; an iPad will be slower. A progress message shows while it paints.
+Build time and FPS are measured in headless Chrome with a software GPU on the build machine, so they are much lower than on a real device. The old baked "Painted" pack (low-poly, thick outlines) was removed; Toon replaces it.
 
-**Buildings:** each of the 11 wiki buildings has a medieval and a Pokémon (Gen 1–3 towns) design, plus an under-construction stage. The Command Center has 6 tiers:
-- **Medieval:** timber hall → stone hall → keep → walled keep → castle → grand castle with a Mega Stone beacon.
-- **Pokémon:** town house → two-storey hall → Gym → domed Gym → League hall → League castle.
+**Buildings:** one look now. The medieval designs and the BUILDINGS row are gone. Every building was redesigned as an older, general building in the style of *Pokémon Legends: Arceus* (Jubilife Village, Galaxy HQ, base camps, the Craftworks): white plaster and dark timber, dark kawara tile roofs, canvas tents, paper lanterns. Each building has its own silhouette:
 
-The Altar has a Regigigas and an Arceus variant.
+| Building | Design |
+| --- | --- |
+| Command Center 1 | Base camp: a big wall tent, two small tents, supplies and a flag |
+| Command Center 2 | Timber hall with a tiled roof, a woodshed and a fenced yard |
+| Command Center 3 | Two-storey lodge with a hipped tile roof, a pent roof and a front veranda |
+| Command Center 4 | Smaller lodge, a side wing, and a walled yard with a roofed gatehouse |
+| Command Center 5 | Galaxy-HQ-style hall with a clock tower and an entrance porch |
+| Command Center 6 | Grand HQ: a taller clock tower with two roof rings and a Mega Stone beacon, stone lanterns, more flags |
+| Pokémon Center | Low wooden healing lodge under a big red-tiled roof, with a deck, a red doorway curtain, lanterns, a bench and a water barrel |
+| Storehouse | Japanese *kura*: thick white walls, a dark lower band, a heavy tile roof; crates, sacks and berry baskets beside it |
+| Training Ground | Fenced dirt arena with straw dummies, targets, boulders, an open shed and a log gate |
+| Pokémon Lab | Research house with a round observatory tower, a brass telescope, a chimney and a skylight |
+| Altar (Regigigas) | Dotted stone trilithon on a stepped base, with the three Regi orbs |
+| Altar (Arceus) | Ring of pale pillars (some broken) on a stepped round platform, with a crystal |
+| Mega Stone Mine | Unchanged: the timber mine mouth with rails, a cart and crystals |
+| Watchtower | Tall, thin lookout on four braced stilts, with a ladder, a pointed tile roof and a lantern |
+| Safe House | Shelter dug into a grass mound, with a round door and window, a stone wall and an air vent |
+| Campfire | Two small tents, a stone ring, log seats, and a pot on a tripod over the (animated) fire |
+| Stone converter | Craftworks-style forge: an open timber pavilion over a stone kiln and chimney, an anvil, a barrel and a cart of glowing stones |
 
-**Storybook notes:**
-- The old packs are unchanged.
-- While Storybook is active, BUILDINGS is locked to Pokémon (Medieval greyed out), and the SEASON row works only in this style.
-- Performance:
-  - On the software GPU here it runs at about 6 FPS, against 15 for Gen 3 (iPad emulation: 4 against 5). Every screen pixel is painted by a shader each frame, so it costs more GPU than the baked packs.
-  - On a real GPU this should be fine, but please check the on-screen FPS on your iPad.
-  - If it is slow, the cheapest fix is fewer noise layers in the grass shader.
-- Pokémon stay PMD pixel sprites, as asked.
+Every building also has an under-construction stage (half-built with scaffolding and materials).
+
+**Pokémon marks:** kept where they fit: a Poké Ball on the camp and HQ flags, the healing lodge's curtain, the storehouse gable crest (like a family crest on a real kura), the tier 4 gatehouse and the Training Ground gate plaque, and the HQ porch gable. The old "P" and "M" signs are gone.
 
 **Open / guesses:**
 - Building footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and where they sit on the map are my placement.
 - Altars come in two variants because the wiki names two hero altars.
 - The tile size switch is kept, but the art is tuned for 24 px tiles.
 - On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
+- The building designs are my reading of the Hisui look; which building gets which shape (camp, lodge, kura, observatory, forge…) is my guess from the building's role.
+- Toon colours, outline width and shadow length are my first pass (all in `src/gpu/palette.ts` and `src/gpu/styles.ts`).
+- The Painted changes only touch colours and shaders; tree and ruin shapes are the same as before.
 
 
 My first impressions from building the test. Your own play on a real PC and phone should decide.
@@ -65,7 +79,7 @@ My first impressions from building the test. Your own play on a real PC and phon
 ## What works
 
 - All four styles show the same scene and the same live state; keys 1–4 or the buttons switch instantly. The camera keeps its centre and zoom.
-- Tile size 16 / 24 / 32 and both building looks (Town / PMD) work in every style.
+- Tile size 16 / 24 / 32 works in every style.
 - Camera: edge pan, arrow keys, middle-drag, wheel zoom to cursor; touch drag and pinch.
 - Selection: click or tap any member to select its whole squad, mouse box select (Shift adds), touch hold-then-drag box select, Deselect button.
 - Move orders path around trees, rocks, water, buildings and cliffs. The ramp is the only way onto the plateau. Several squads given one order spread over nearby tiles.

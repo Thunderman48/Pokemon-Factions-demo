@@ -1,13 +1,13 @@
 # PokeWar view test
 
-A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with four switchable **art packs**, every wiki building in a **medieval** and a **Pokémon** design, and a **gallery** to review designs side by side.
+A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in an old Hisui-style design (like *Pokémon Legends: Arceus*), and a **gallery** to review designs side by side.
 
 ## What's on the page
 
 | Menu row | Options |
 | --- | --- |
-| ART | **Gen 3** (Emerald / FireRed route), **Lush** (lush outlined ruins), **Painterly** (soft dithered light), **Painted** (hand-painted, non-pixel) |
-| BUILDINGS | **Medieval** or **Pokémon** (original Gen 1–3 towns) designs |
+| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (soft dithered pixel light), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
+| SEASON | **Summer** / **Autumn** (Toon and Painted only) |
 | CC TIER | Command Center tier 1–6 on the map |
 | BUILD | Buildings finished or under construction |
 | SCENE | **Map** (the 64 × 64 test map) or **Gallery** (every building, all tiers, construction stages, every prop and terrain type) |
@@ -58,21 +58,19 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 3. **Output:** 1024 px terrain chunks, plus "occluder" cut-outs of cliffs so Pokémon walking behind them are hidden.
 4. **Runtime shaders:** animated water, wind sway on trees and tall grass, and a colour grade per pack.
 
-The **Painted** pack draws terrain as smooth vector shapes instead (`src/views/vectorTerrain.ts`), and renders props and buildings at double resolution with smooth filtering.
+Classic, Pixel and Retro work this way.
 
-### Storybook: drawn live on the GPU, never pixels
+### Toon and Painted: drawn live on the GPU, never pixels
 
-The **Storybook** style skips the worker bake. Nothing is turned into an image, so it stays smooth at any zoom:
+The **Toon** and **Painted** styles skip the worker bake. Nothing is turned into an image, so they stay smooth at any zoom:
 1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
-2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`):
-   - soft light with gentle colour bands, warm rims and cool soft shadows
-   - grass swaths, clumps and brush strokes
-   - stylised stones with cracks and moss; paved slabs
-   - water coloured by depth, a soft ford, organic sandy banks and foam
-   - swaying tall grass and canopies, an animated campfire flame
-3. **Seasons:** Summer and Autumn are two palettes (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.
-4. **Shared parts:** shadows reuse `ShadowGrids` (uploaded as a smooth texture), and fog, picking and units are shared with the other packs.
-5. **Buildings:** always the Pokémon designs.
+2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`). Each style has its own terrain, water and object shaders:
+   - **Painted:** soft light with gentle colour bands; light yellow-green grass with big, defined, cooler swaths; crisp teal shadows; warm pink stone slabs with grass in the gaps; light sky-blue water with a stone rim and foam; swaying tall grass and canopies.
+   - **Toon:** flat colours with one hard shadow tone, ink lines at cliff tops and bottoms and along the shore, a white foam band, simple wave marks.
+3. **Toon ink outlines:** every model part is convex, so its outline on screen is the convex hull of its corners. That hull, grown a few pixels, is drawn in ink just before the part, so the line shows wherever the part meets something behind it (`Builder` in `src/gpu/tessellate.ts`). Glass, decals and thin plates get no outline.
+4. **Seasons:** Summer and Autumn are palettes per style (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.
+5. **Settings:** outline sizes, shadow length and the colour grade per style are in `src/gpu/styles.ts`.
+6. **Shared parts:** shadows reuse `ShadowGrids` (uploaded as a smooth texture), and fog, picking and units are shared with the other styles.
 
 ## Where things are
 
@@ -81,19 +79,19 @@ The **Storybook** style skips the worker bake. Nothing is turned into an image, 
 | `src/config.ts` | Every number: tile sizes, cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
 | `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), A* pathfinding, squads and orders, fog of war |
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
-| `src/packs/` | Art packs: `gen3.ts`, `lush.ts`, `painterly.ts`, `painted.ts`; shared prop models and stamps (`common.ts`); building material patterns (`materials.ts`) |
+| `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
-| `src/gpu/` | The Storybook style: palettes, model → triangle meshes, shaders, scene builder |
-| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, vector terrain |
+| `src/gpu/` | The Toon and Painted styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
+| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders |
 | `src/input/`, `src/ui/` | Mouse, keyboard and touch; HUD, minimap, all display text (`strings.ts`) |
 | `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |
 
 ### Adding or changing an art style
 
-An art pack (`src/packs/types.ts`, `PixelPack`) decides how everything looks:
+A pixel style (`src/packs/types.ts`, `PixelPack`) decides how everything looks:
 - **Colours:** ramps per material.
 - **Shaders:** a terrain shader, a water shader and an object shader.
 - **Shapes:** prop shapes and the tall-grass, decor and flame sprites.
 - **Effects:** outlines, shadow style and the runtime grade.
 
-Geometry, buildings and game logic are shared, so a new pack only changes the look. To add one, copy a pack file, register it in `src/packs/index.ts`, and add its name to `src/ui/strings.ts`.
+Geometry, buildings and game logic are shared, so a new style only changes the look. To add a pixel style, copy a pack file, register it in `src/packs/index.ts`, and add its name to `src/ui/strings.ts`. A GPU style is a palette in `src/gpu/palette.ts`, settings in `src/gpu/styles.ts` and shaders in `src/gpu/shaders.ts`; add it to `GPU_PACKS`.

@@ -22,7 +22,7 @@ export interface ViewCtx {
   construction: boolean;
   tileSize: number;
   markers: Marker[];
-  /** Season for the Storybook style. */
+  /** Season for the GPU styles (Toon, Painted). */
   season: 'summer' | 'autumn';
   /** Per-tile minimap colours from the last art bake. */
   minimap: Uint8ClampedArray | null;

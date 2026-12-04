@@ -1,4 +1,4 @@
-// GLSL for the Storybook style. Everything is painted per screen pixel at full resolution:
+// GLSL for the GPU styles (Painted, then Toon below). Everything is painted per screen pixel at full resolution:
 // soft light bands, world-space noise for grass swaths and brush strokes, stylised stone, water
 // and procedural decals. Colours come from a small palette texture (one row of 4 tones per material).
 import { M, SUN } from '../render/materials';
@@ -219,7 +219,10 @@ void main(void) {
     if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
     if ((lower & 8) != 0) edge = min(edge, fr.x);
   }
-  float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadow * 0.75) - ao * 0.4;
+  // painted edges: shadows and swaths get a crisp but brushy border instead of a soft blur
+  float brush = (noise(w.xy * 3.1) - 0.5) * 0.08 + (noise(vec2((w.x - w.y) * 5.0, (w.x + w.y) * 13.0)) - 0.5) * 0.06;
+  float shadowC = smoothstep(0.3, 0.42, shadow + brush);
+  float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadowC * 0.72) - ao * 0.4;
 
   // organic borders between soft grounds (grass, dirt, sand): look up the material a little off
   if (soft(mat)) {
@@ -236,11 +239,14 @@ void main(void) {
 
   if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
     int gm = mat == M_TALL ? M_TALL : M_GRASS;
-    float mottle = fbm(w.xy * 0.9 + 4.0) - 0.5;                            // painted clumps
-    float t = 0.12 + 0.62 * light + sw * 0.4 + mottle * 0.22 + stroke * 0.08 + level * 0.04;
+    // big darker, cooler swaths with defined painted edges over a light yellow-green field
+    float swath = smoothstep(0.5, 0.55, fbm(w.xy * 0.22 + 11.0) + brush * 1.4);
+    float mottle = fbm(w.xy * 0.9 + 4.0) - 0.5;                            // gentle variation inside
+    float t = 0.24 + 0.56 * light - swath * 0.3 + mottle * 0.1 + stroke * 0.06 + level * 0.03;
     col = tone(gm, t);
+    // little grass tuft strokes: light ones on the field, dark ones in the swaths
     float blade = noise(vec2((w.x - w.y) * 15.0, (w.x + w.y) * 34.0));
-    if (blade > 0.8) col = mix(col, tone(gm, t + 0.3), 0.55);
+    if (blade > 0.8) col = mix(col, tone(gm, t + (swath > 0.5 ? -0.16 : 0.26)), 0.6);
     if (edge < 0.07) col = mix(col, tone(gm, 0.95), 0.6);                  // sunlit lip of a cliff
     if (shore < 0.25) col = mix(col, tone(M_SAND, 0.6), (1.0 - shore / 0.25) * 0.35);
     // flowers (dense in flower fields) and autumn leaves
@@ -263,14 +269,21 @@ void main(void) {
     vec4 c = cells(w.xy * 5.0);
     if (c.w < 0.3 && c.x < 0.09) col = mix(tone(mat, t - 0.25), col, smoothstep(0.05, 0.09, c.x));
   } else if (mat == M_PAVED) {
-    // old stone slabs with grass in the gaps
-    vec4 c = cells(w.xy * 2.6);
-    float t = 0.18 + 0.58 * light + (c.w - 0.5) * 0.2 - c.z * 0.25;
+    // old rectangular stone slabs, warm in the light, with grass growing in the gaps
+    vec2 sz = vec2(0.62, 0.42);
+    float row = floor(w.y / sz.y);
+    vec2 g = vec2(w.x / sz.x + hash(vec2(row, 3.0)) * 0.7, w.y / sz.y);
+    vec2 q = fract(g), id = floor(g);
+    float r = hash(id);
+    float gap = min(min(q.x, 1.0 - q.x) * sz.x, min(q.y, 1.0 - q.y) * sz.y);
+    float t = 0.24 + 0.56 * light + (r - 0.5) * 0.16 + (q.y - 0.5) * 0.08;
     col = tone(M_PAVED, t);
-    float gap = 1.0 - smoothstep(0.02, 0.07, c.y);
-    vec3 moss = tone(M_GRASS, 0.3 + light * 0.4);
-    col = mix(col, noise(w.xy * 5.0) > 0.45 ? moss : tone(M_PAVED, 0.05), gap);
-    if (c.w > 0.8 && noise(w.xy * 3.0) > 0.6) col = mix(col, moss, 0.6);
+    // a bevel: lit far edge, dark near edge of each slab
+    if (q.y > 0.86) col = tone(M_PAVED, t + 0.12);
+    vec3 moss = tone(M_GRASS, 0.3 + light * 0.45);
+    float g2 = 1.0 - smoothstep(0.01, 0.03, gap);
+    col = mix(col, noise(w.xy * 4.0) > 0.55 ? moss : tone(M_PAVED, 0.16 + light * 0.1), g2);
+    if (r > 0.95 || (r > 0.85 && noise(w.xy * 1.3) > 0.7)) col = tone(M_GRASS, 0.32 + light * 0.45); // missing slab
   } else if (mat == M_STAIRS) {
     float s = fract(w.z * 4.0 + 0.02);
     float t = 0.25 + 0.55 * light + (s > 0.8 ? 0.15 : 0.0) - (1.0 - smoothstep(0.0, 0.22, s)) * 0.4;
@@ -321,9 +334,12 @@ void main(void) {
   float foamEdge = bank + 0.05 + noise(w.xy * 6.0 + uTime * 0.3) * 0.06;
   float foam = 1.0 - smoothstep(foamEdge, foamEdge + 0.05, d);
   col = mix(col, vec3(0.96, 0.99, 1.0), foam * 0.85);
-  // organic shoreline: wet sand eats into the square water tiles
+  // organic shoreline: a rim of rounded stones and wet sand eats into the square water tiles
   float wetSand = 1.0 - smoothstep(bank - 0.03, bank, d);
-  col = mix(col, tone(M_SAND, 0.42 - sh * 0.2), wetSand);
+  vec4 st = cells(w.xy * 4.5);
+  vec3 rim = st.w > 0.35 ? tone(M_RUIN, 0.35 + st.z * 0.9 + (st.w - 0.5) * 0.2 - sh * 0.25) : tone(M_SAND, 0.42 - sh * 0.2);
+  if (st.w > 0.35 && st.y < 0.05) rim = tone(M_RUIN, 0.08);
+  col = mix(col, rim, wetSand);
   finalColor = vec4(col, 1.0);
 }
 `;
@@ -364,9 +380,10 @@ void main(void) {
   float t = light;
 
   if (m == M_LEAVES || m == M_AUTUMN || m == M_PINE) {
+    // layered leaf clumps: dark teal on the shade side, a light crown on top
     float clump = noise(w.xy * 5.0 + w.z * 3.0) - 0.5;
     float fine = noise(w.xy * 13.0 - w.z * 7.0) - 0.5;
-    t = clamp(ndl * 0.75 + 0.3, 0.0, 1.0) + clump * 0.45 + fine * 0.12;
+    t = clamp(ndl * 0.85 + 0.2, 0.0, 1.0) + clump * 0.5 + fine * 0.12 + smoothstep(0.55, 0.9, n.z) * 0.12;
     if (m == M_PINE) t -= fract(w.z * 3.4) < 0.2 ? 0.18 : 0.0;
     col = tone(m, t);
   } else if (m == M_BLADE) {
