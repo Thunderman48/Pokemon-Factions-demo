@@ -6,13 +6,13 @@
 
 Five switchable art styles, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
 
-| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation, tile 24) | FPS on the software GPU here (desktop / iPad) |
+| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation, tile 24; Retro at tile 16) | FPS on the software GPU here (desktop / iPad) |
 | --- | --- | --- | --- | --- |
 | **Classic** (Gen 3) | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | ~2.5 s / ~2.7 s | 13 / 4 |
 | **Pixel** (Lush) | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, dark purple outlines, heavy shadows | ~2.4 s / ~2.0 s | 13 / 5 |
-| **Retro** (Painterly) | 6, 8, grass tutorial; rendering like the original StarCraft (1998) | Rendered like StarCraft's pre-rendered sprites, keeping Retro's own colours: per-pixel 3D light with crisp shadows and specular highlights, grainy (random) dithering instead of a soft pattern, dense gritty ground texture (grass blades, pebbles, chiselled slabs, cracked rock), no outlines. Brighter, clearer colours than before | ~3 s / not re-measured | 11 / – |
+| **Retro** (Painterly) | Your pick: "just a pixelization shader" over Painted | The Painted look (same colours, light, water, swaying grass) drawn on the GPU at the art resolution and shown with hard square pixels, world-locked so they don't crawl when panning. Drawn at 2× and averaged down, so edges stay clean. Below zoom 1 it looks like Painted. No dither, grain or pixel textures | ~1.5 s / not measured | – / – |
 | **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
-| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
+| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Fixed: the thin vertical lines in the grass (the shaders' random-number function lost precision away from the map corner; it is now an integer hash, in Toon too). Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
 
 Build time and FPS are measured in headless Chrome with a software GPU on the build machine, so they are much lower than on a real device. The old baked "Painted" pack (low-poly, thick outlines) was removed; Toon replaces it.
 
@@ -26,12 +26,12 @@ Build time and FPS are measured in headless Chrome with a software GPU on the bu
 | Command Center 4 | The town hall with a second round tower and a crenellated front wall with an arched gate |
 | Command Center 5 | Stone keep with corner turrets and a tall clock tower under a slate spire |
 | Command Center 6 | Bigger keep with a fourth turret and a taller spire topped by a glowing Mega Stone |
-| Pokémon Center | Round healing hall under a red-and-white Poké Ball dome with a lantern on top, a porch, a herb garden |
+| Pokémon Center | Built like the games' Pokémon Center so it's easy to spot: white walls under a big red hipped roof, an entrance block with glass sliding doors, a red awning and a big Poké Ball sign, a red "P" sign by the path. Rustic touches: stone base, timber corners, chimney, flower boxes, iron lamps |
 | Storehouse | Barn with a gambrel roof and big double doors, a round grain silo, crates, sacks and berry baskets |
 | Training Ground | Fenced dirt arena with straw dummies, targets, a staff rack, an open thatch lean-to and a log gate |
 | Pokémon Lab | Tall stone observatory tower with a metal dome and telescope, and a glass greenhouse |
 | Altar (Regigigas), 6 × 6 | **Snowpoint Temple** (*Legends: Arceus*): a teal stone-block temple in three stepped storeys, grooved pillars, a big dark doorway with steps going down, a dotted (braille-like) lintel, wall torches, icicles, and an avenue of six Regi guardian statues (rock, ice, steel) |
-| Altar (Arceus), 6 × 6 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, white marble columns with a blue band and gold trim (all but one broken into jagged shards), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
+| Altar (Arceus), 6 × 6 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, white marble columns (square plinth, moulded base, slightly tapering shaft in drums with grooved joints, a blue band between gold rings; one whole with a capital, the rest broken off on a slant with jagged shards and a fallen chunk at the foot), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
 | Mega Stone Mine | Medieval timber, now a shaft going down into the ground: a dark hole with stone inner walls, frames sinking into it, rails running down, a headframe with a winch wheel, an ore bin, a cart and crystals (the big rock mound is gone) |
 | Watchtower | Tall lookout on four braced stilts, with a ladder, a cone shingle roof, a pennant and an iron lantern |
 | Safe House | Shelter dug into a grass mound, with a round door and window, a stone wall and an air vent |
@@ -42,16 +42,16 @@ Every building also has an under-construction stage (half-built with scaffolding
 
 **Shrine references:** screenshots of the Temple of Sinnoh, the Spear Pillar (BDSP), the Hall of Origin and the Snowpoint Temple from Serebii's *Legends: Arceus* and BDSP pages. The models are simplified original shapes based on them, not copied game assets.
 
-**Pokémon marks:** where they fit: Poké Ball flags (camp, longhouse, keep), the Pokémon Center's dome and door crest, the longhouse and Training Ground gate plaques, the town-hall and keep banners, the keep door crest and the tier 4 gate.
+**Pokémon marks:** where they fit: Poké Ball flags (camp, longhouse, keep), the Pokémon Center's big door sign and "P" sign, the longhouse and Training Ground gate plaques, the town-hall and keep banners, the keep door crest and the tier 4 gate.
 
 **Open / guesses:**
 - The altars are 6 × 6 tiles now (your pick); other footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and map positions are my placement. The wiki doesn't give building sizes; worth adding there.
 - Which building gets which shape (longhouse, keep, round Poké Ball hall, barn and silo, observatory, kiln…) is my guess from each building's role.
 - Altars come in two variants because the wiki names two hero altars.
-- The tile size switch is kept, but the art is tuned for 24 px tiles.
+- Tiles are 16 px now (your pick); the tile size buttons are gone. Pokémon sprites keep their PMD size, so they look bigger next to the buildings than at 24 px.
 - On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
 - Toon colours, outline width and shadow length are my first pass (all in `src/gpu/palette.ts` and `src/gpu/styles.ts`).
-- Retro's grain, highlight strength and colour grade are first-pass numbers at the top of `src/packs/retro.ts`.
+- Retro supersampling (2×) is in `RETRO` in `src/gpu/styles.ts`; Retro is not yet checked for speed on a phone.
 
 My first impressions from building the test. Your own play on a real PC and phone should decide.
 
@@ -80,7 +80,6 @@ My first impressions from building the test. Your own play on a real PC and phon
 ## What works
 
 - All four styles show the same scene and the same live state; keys 1–4 or the buttons switch instantly. The camera keeps its centre and zoom.
-- Tile size 16 / 24 / 32 works in every style.
 - Camera: edge pan, arrow keys, middle-drag, wheel zoom to cursor; touch drag and pinch.
 - Selection: click or tap any member to select its whole squad, mouse box select (Shift adds), touch hold-then-drag box select, Deselect button.
 - Move orders path around trees, rocks, water, buildings and cliffs. The ramp is the only way onto the plateau. Several squads given one order spread over nearby tiles.

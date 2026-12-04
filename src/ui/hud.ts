@@ -1,7 +1,6 @@
-// On-screen controls: art pack, season, Command Center tier, construction, tile size, scene,
+// On-screen controls: art pack, season, Command Center tier, construction, scene,
 // fog, spawn, FPS, selection, minimap.
 // Layout follows an RTS: options top-left, stats top-right, minimap bottom-left, selection bottom-centre.
-import { CONFIG } from '../config';
 import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
 import type { PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
@@ -11,7 +10,6 @@ import { TEXT } from './strings';
 
 export interface HudActions {
   setPack(p: PackId): void;
-  setTileSize(t: number): void;
   setTier(t: number): void;
   setConstruction(c: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
@@ -28,7 +26,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 
 export class Hud {
-  private tileBtns = new Map<number, HTMLButtonElement>();
   private packBtns = new Map<string, HTMLButtonElement>();
   private tierBtns = new Map<number, HTMLButtonElement>();
   private buildBtns = new Map<string, HTMLButtonElement>();
@@ -84,8 +81,6 @@ export class Hud {
     const rs = row(TEXT.scene);
     this.sceneBtns.set('map', opt(rs, TEXT.sceneMap, () => actions.setScene('map')));
     this.sceneBtns.set('gallery', opt(rs, TEXT.sceneGallery, () => actions.setScene('gallery')));
-    const rt = row(TEXT.tile);
-    for (const t of CONFIG.tileSizes) this.tileBtns.set(t, opt(rt, `${t}`, () => actions.setTileSize(t)));
     const rf = row(TEXT.fog);
     this.fogBtn = opt(rf, '', () => actions.toggleFog());
     const spawn = el('button', 'opt spawn', TEXT.spawn);
@@ -129,7 +124,6 @@ export class Hud {
   }
 
   refresh() {
-    for (const [t, b] of this.tileBtns) b.classList.toggle('active', t === this.ctx.tileSize);
     // seasons only apply to the GPU styles (Toon, Painted)
     const story = GPU_PACKS.has(this.ctx.packId);
     for (const [s, b] of this.seasonBtns) {

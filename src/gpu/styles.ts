@@ -14,6 +14,18 @@ export interface GpuStyleSettings {
   grade: Record<Season, Grade>;
 }
 
+/**
+ * Retro = a pixelization shader over another GPU style: the scene is drawn at the art resolution
+ * (1 px per tile/16 at zoom 1), `supersample`× finer and averaged down, then blown up with hard
+ * square pixels. Below zoom 1 the art pixels are smaller than screen pixels, so it draws normally.
+ */
+export const RETRO: { base: GpuStyle; supersample: number } = { base: 'painted', supersample: 2 };
+
+/** Which GPU style draws a pack. */
+export function gpuStyleOf(pack: string): GpuStyle {
+  return pack === 'toon' ? 'toon' : pack === 'retro' ? RETRO.base : 'painted';
+}
+
 export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
   painted: {
     ink: null,

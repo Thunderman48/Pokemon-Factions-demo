@@ -6,12 +6,11 @@ A test page for PokeWar's look: an **isometric view with height** (chosen on 202
 
 | Menu row | Options |
 | --- | --- |
-| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (rendered like the original StarCraft: crisp 3D light, highlights, grainy texture), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
+| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (the Painted look through a pixelization shader: big square pixels, non-pixel below zoom 1), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
 | SEASON | **Summer** / **Autumn** (Toon and Painted only) |
 | CC TIER | Command Center tier 1–6 on the map |
 | BUILD | Buildings finished or under construction |
 | SCENE | **Map** (the 64 × 64 test map) or **Gallery** (every building, all tiers, construction stages, every prop and terrain type) |
-| TILE | 16 / 24 / 32 px tiles |
 | FOG | StarCraft-style fog of war on/off · **+100 squads** stress test |
 
 The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau.
@@ -58,14 +57,15 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 3. **Output:** 1024 px terrain chunks, plus "occluder" cut-outs of cliffs so Pokémon walking behind them are hidden.
 4. **Runtime shaders:** animated water, wind sway on trees and tall grass, and a colour grade per pack.
 
-Classic, Pixel and Retro work this way.
+Classic and Pixel work this way.
 
-### Toon and Painted: drawn live on the GPU, never pixels
+### Retro, Toon and Painted: drawn live on the GPU
 
-The **Toon** and **Painted** styles skip the worker bake. Nothing is turned into an image, so they stay smooth at any zoom:
+The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Painted are never turned into an image, so they stay smooth at any zoom. Retro is Painted plus a pixelization pass (see below):
 1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
 2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`). Each style has its own terrain, water and object shaders:
    - **Painted:** soft light with gentle colour bands; soft painted grass swaths and brush strokes; old stone slabs with moss in the gaps; light sky-blue water with a stone rim and foam; layered leaf clumps; swaying tall grass and canopies.
+   - **Retro:** the Painted scene is drawn into a texture at the art resolution (1 px per 1/16 tile, at 2× and averaged down), then shown with hard square pixels (`pixelize` in `src/views/isoView.ts`, settings in `RETRO` in `src/gpu/styles.ts`). The pixels are locked to the world, so they don't crawl when the camera pans. Below zoom 1 it draws like Painted.
    - **Toon:** flat colours with one hard shadow tone, ink lines at cliff tops and bottoms and along the shore, a white foam band, simple wave marks.
 3. **Toon ink outlines:** every model part is convex, so its outline on screen is the convex hull of its corners. That hull, grown a few pixels, is drawn in ink just before the part, so the line shows wherever the part meets something behind it (`Builder` in `src/gpu/tessellate.ts`). Glass, decals and thin plates get no outline.
 4. **Seasons:** Summer and Autumn are palettes per style (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.
@@ -76,7 +76,7 @@ The **Toon** and **Painted** styles skip the worker bake. Nothing is turned into
 
 | Path | What |
 | --- | --- |
-| `src/config.ts` | Every number: tile sizes, cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
+| `src/config.ts` | Every number: tile size (16 px), cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
 | `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), A* pathfinding, squads and orders, fog of war |
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
 | `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |

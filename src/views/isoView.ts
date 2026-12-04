@@ -17,7 +17,7 @@ import type { Member, Squad } from '../sim/world';
 import { frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
-import { GPU_STYLES } from '../gpu/styles';
+import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { ringCanvas, SELECTED_COLOR, TEAM_COLORS } from './rings';
@@ -74,6 +74,13 @@ export class IsoView implements View {
   private cam = { x: 0, y: 0 }; // world px at screen centre
   zoom = CONFIG.camera.startZoom;
   private sw = 0;
+  // Retro pixelization: the world is drawn into a fine texture at the art resolution, averaged down
+  // into a coarse one, and shown with hard square pixels
+  private pixHolder = new Container();
+  private pixHi: RenderTexture | null = null;
+  private pixLo: RenderTexture | null = null;
+  private pixDown = new Sprite();
+  private pixSprite = new Sprite();
   private sh = 0;
   /** Last bake time in ms (shown for performance checks). */
   lastBakeMs = 0;
@@ -120,12 +127,12 @@ export class IsoView implements View {
         b.construction = this.ctx.construction;
       }
     if (GPU_PACKS.has(this.ctx.packId)) {
-      // the Toon and Painted styles are drawn live on the GPU: no pixel bake
+      // the Retro, Toon and Painted styles are drawn live on the GPU: no pixel bake
       progress?.(0.3, 'Building the scene');
       await new Promise((r) => setTimeout(r, 0));
       const t0 = performance.now();
       this.clearStatic();
-      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, this.ctx.packId === 'toon' ? 'toon' : 'painted');
+      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, gpuStyleOf(this.ctx.packId));
       this.gpuSeason = this.ctx.season;
       this.lastBakeMs = performance.now() - t0;
       this.builtFor = key;
@@ -232,7 +239,7 @@ export class IsoView implements View {
   }
 
   private setGpuGrade() {
-    const style = GPU_STYLES[this.ctx.packId === 'toon' ? 'toon' : 'painted'];
+    const style = GPU_STYLES[gpuStyleOf(this.ctx.packId)];
     this.grade.set(style.grade[this.ctx.season]);
     this.worldLayer.filters = [this.grade];
   }
@@ -288,8 +295,12 @@ export class IsoView implements View {
     this.time += dt;
     const z = this.zoom;
     const ox = Math.round(this.sw / 2 - this.cam.x * z), oy = Math.round(this.sh / 2 - this.cam.y * z);
-    this.worldLayer.position.set(ox, oy);
-    this.worldLayer.scale.set(z);
+    if (this.ctx.packId === 'retro' && this.gpu && z >= 1) this.pixelize(z, ox, oy);
+    else {
+      this.unpixelize();
+      this.worldLayer.position.set(ox, oy);
+      this.worldLayer.scale.set(z);
+    }
     this.fogWorld.position.set(ox, oy);
     this.fogWorld.scale.set(z);
     const pack = getPixelPack(this.ctx.packId);
@@ -309,6 +320,37 @@ export class IsoView implements View {
     this.syncUnits();
     this.syncMarkers();
     this.syncFog();
+  }
+
+  /** Draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when panning), then scale up. */
+  private pixelize(z: number, ox: number, oy: number) {
+    const x0 = Math.floor(this.cam.x - this.sw / 2 / z) - 1, y0 = Math.floor(this.cam.y - this.sh / 2 / z) - 1;
+    const w = Math.ceil(this.sw / z) + 3, h = Math.ceil(this.sh / z) + 3;
+    const ss = RETRO.supersample;
+    if (!this.pixLo || this.pixLo.width !== w || this.pixLo.height !== h) {
+      this.pixHi?.destroy(true); this.pixLo?.destroy(true);
+      this.pixHi = RenderTexture.create({ width: w, height: h, resolution: ss, scaleMode: 'linear', antialias: false });
+      this.pixLo = RenderTexture.create({ width: w, height: h, resolution: 1, scaleMode: 'nearest', antialias: false });
+      this.pixDown.texture = this.pixHi;
+      this.pixSprite.texture = this.pixLo;
+    }
+    if (this.worldLayer.parent !== this.pixHolder) {
+      this.pixHolder.addChild(this.worldLayer);
+      this.root.addChildAt(this.pixSprite, 0);
+    }
+    this.worldLayer.position.set(-x0, -y0);
+    this.worldLayer.scale.set(1);
+    const r = this.app.renderer;
+    r.render({ container: this.pixHolder, target: this.pixHi!, clear: true, clearColor: [0, 0, 0, 0] });
+    r.render({ container: this.pixDown, target: this.pixLo!, clear: true, clearColor: [0, 0, 0, 0] });
+    this.pixSprite.position.set(ox + x0 * z, oy + y0 * z);
+    this.pixSprite.scale.set(z);
+  }
+
+  private unpixelize() {
+    if (this.worldLayer.parent === this.root) return;
+    this.root.removeChild(this.pixSprite);
+    this.root.addChildAt(this.worldLayer, 0);
   }
 
   private ringTex(shadow: number, selected: boolean) {

@@ -106,12 +106,22 @@ void main(void) {
 `;
 
 const COMMON = `
+precision highp float;
+precision highp int;
 ${DEFS}
 uniform sampler2D uPalette;
 uniform highp float uTime;
 uniform float uSeason;
 uniform float uMapN;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// integer hash: the old fract(sin)-style hash lost precision far from the map origin, which showed up
+// as vertical stripes in the grass (its result stopped depending on one axis)
+uint hu(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u;
+  return v.x ^ v.y;
+}
+float hash(vec2 p) { return float(hu(uvec2(ivec2(floor(p * 64.0)))) >> 8u) * (1.0 / 16777216.0); }
 float noise(vec2 p) {
   vec2 i = floor(p), q = fract(p);
   vec2 u = q * q * (3.0 - 2.0 * q);

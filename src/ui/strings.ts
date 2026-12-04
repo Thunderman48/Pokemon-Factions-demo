@@ -5,11 +5,10 @@ export const TEXT = {
   packLong: {
     classic: 'Classic: Emerald / FireRed overworld pixel look',
     pixel: 'Pixel: dense, outlined, mossy pixel art',
-    retro: 'Retro: soft light and shadow, dithered pixels',
+    retro: 'Retro: the Painted look, pixelized',
     toon: 'Toon: flat cartoon colours with ink outlines, drawn live on the GPU',
     painted: 'Painted: smooth hand-painted style drawn live on the GPU',
   } as Record<string, string>,
-  tile: 'TILE',
   season: 'SEASON',
   seasons: { summer: 'Summer', autumn: 'Autumn' } as Record<string, string>,
   tier: 'CC TIER',

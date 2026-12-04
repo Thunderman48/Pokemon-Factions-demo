@@ -48,7 +48,7 @@ async function main() {
   const first = sceneState('map');
   const ctx: ViewCtx = {
     world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, season: 'summer',
-    tileSize: CONFIG.defaultTileSize, markers: [], minimap: null,
+    tileSize: CONFIG.tileSize, markers: [], minimap: null,
   };
 
   step('Starting graphics');
@@ -102,7 +102,6 @@ async function main() {
   };
   const hud = new Hud(hudRoot, ctx, {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
-    setTileSize: (t) => { ctx.tileSize = t; void applyArt(); },
     setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setConstruction: (c) => { ctx.construction = c; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setScene: switchScene,

@@ -6,9 +6,8 @@ export const CONFIG = {
     size: 64, // tiles per side
   },
 
-  /** Tile size in screen px at zoom 1. The page has buttons for each. */
-  tileSizes: [16, 24, 32] as const,
-  defaultTileSize: 24,
+  /** Tile size in screen px at zoom 1 (the owner picked 16). */
+  tileSize: 16,
 
   /** How tall one height level (the plateau's cliffs) is on screen, in tile heights (× tile size px). */
   cliffHeightTiles: 1.0,

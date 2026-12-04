@@ -1,5 +1,6 @@
 // Building models in a rustic fantasy village style: stone and timber, round towers, domes, thatch,
-// slate and wooden shingle roofs (like a Warcraft III human town mixed with old Pokémon towns).
+// slate and wooden shingle roofs (like a Warcraft III human town mixed with old Pokémon towns). The
+// Pokémon Center follows the games' look so it is easy to spot.
 // Each building has its own silhouette. The Mega Stone Mine keeps its medieval timber design, now as
 // a tunnel going down into the ground. The two altars copy the game shrines: Arceus's is the Temple
 // of Sinnoh / Spear Pillar, Regigigas's is the Snowpoint Temple. Command Center tiers 1–6 and a
@@ -286,34 +287,45 @@ function crystalParts(s: number): Parts {
   return [bip(0, 0, 0.16 * s, 0.2 * s, 0.75 * s, 0), bip(0.15 * s, 0.08 * s, 0.09 * s, 0.1 * s, 0.42 * s, 1), bip(-0.12 * s, 0.12 * s, 0.08 * s, 0.08 * s, 0.36 * s, 2)];
 }
 
-/** Pokémon Center: a round healing hall under a red-and-white Poké Ball dome, with a porch and a garden. */
+/**
+ * Pokémon Center, built like the one in the games (white walls, a red roof, glass sliding doors under
+ * a big Poké Ball sign, a red "P" sign) in rustic materials: a stone base, timber corners, shingles.
+ */
 function center(w: number): Parts {
-  const cx = 1.6, cy = 1.3, r = 1.12, H = 1.0;
-  const out: Parts = [cyl(cx, cy, r + 0.06, 0, 0.18, M.StoneBlock), cyl(cx, cy, r, 0.18, 0.4, M.StoneBrick), cyl(cx, cy, r - 0.02, 0.4, H, M.PlasterCream)];
-  // timber posts around the visible half, windows between them
-  for (let i = 0; i <= 6; i++) {
-    const a = -0.35 + (i / 6) * (Math.PI / 2 + 0.7);
-    out.push(box(cx + Math.cos(a) * r - 0.035, cy + Math.sin(a) * r - 0.035, 0.4, cx + Math.cos(a) * r + 0.035, cy + Math.sin(a) * r + 0.035, H, M.Timber));
-    if (i < 6) {
-      const b = a + (Math.PI / 2 + 0.7) / 12;
-      if (Math.abs(b - Math.PI / 4) > 0.3) out.push(box(cx + Math.cos(b) * (r - 0.05) - 0.08, cy + Math.sin(b) * (r - 0.05) - 0.08, 0.55, cx + Math.cos(b) * (r - 0.05) + 0.08, cy + Math.sin(b) * (r - 0.05) + 0.08, 0.82, M.GlassLit));
-    }
-  }
-  // Poké Ball dome: a white eave ring, a dark band, a red cap, a lantern on top
-  out.push(cyl(cx, cy, r + 0.14, H, H + 0.12, M.PlasterWhite), cyl(cx, cy, r + 0.1, H + 0.12, H + 0.2, M.StoneDark));
-  out.push(...dome(cx, cy, r + 0.06, H + 0.2, 0.9, M.RoofRed, 5));
-  out.push(cyl(cx, cy, 0.14, H + 1.05, H + 1.3, M.GlassLit), coneRoof(cx, cy, 0.2, H + 1.3, 0.2, M.RoofRed), ell(cx, cy, H + 1.53, 0.04, 0.04, 0.04, M.Gold));
-  // entrance porch on the +y side (facing the camera)
-  const px0 = cx - 0.45, px1 = cx + 0.45, py0 = cy + r - 0.25, py1 = cy + r + 0.42;
-  out.push(box(px0 - 0.08, py0, 0, px1 + 0.08, py1, 0.12, M.StoneBlock));
-  out.push(box(px0, py0, 0.12, px1, py1 - 0.1, 0.8, M.PlasterCream), gable(px0, py0, px1, py1 - 0.1, 0.8, 0.32, M.PlasterCream, 'y'));
-  out.push(...thinGable(px0, py0, px1, py1 - 0.1, 0.8, 0.32, M.RoofRed, 'y', 0.1, 0.08).parts);
-  out.push(...archDoorY(cx, py1 - 0.1, 0.42, 0.66, M.Timber, M.DoorGlass, 0.12), emblemY(cx, py1 - 0.09, 0.84, 0.18));
-  // herb garden, bench, water trough, lamp
-  out.push(box(w - 1.0, 0.3, 0, w - 0.2, 1.2, 0.12, M.Plank, M.Sod));
-  for (const [x, y, t] of [[w - 0.8, 0.5, 1], [w - 0.45, 0.6, 2], [w - 0.7, 0.95, 3], [w - 0.4, 1.0, 1]] as const) out.push(ell(x, y, 0.18, 0.1, 0.1, 0.08, M.Leaves, t));
-  out.push(box(w - 1.0, 2.35, 0, w - 0.3, 2.53, 0.2, M.Plank), box(w - 0.6, 1.6, 0, w - 0.2, 1.85, 0.22, M.Plank, M.WaterPool));
-  out.push(...ironLamp(cx - 0.75, py1 + 0.05, 0.7), ...ironLamp(cx + 0.75, py1 + 0.05, 0.7));
+  const x0 = 0.3, y0 = 0.35, x1 = 3.7, y1 = 2.4, H = 1.05;
+  const out: Parts = [box(x0 - 0.1, y0 - 0.1, 0, x1 + 0.1, y1 + 0.1, 0.14, M.StoneBlock)];
+  out.push(box(x0, y0, 0.14, x1, y1, 0.36, M.StoneBrick), box(x0 + 0.01, y0 + 0.01, 0.36, x1 - 0.01, y1 - 0.01, H, M.PlasterWhite));
+  // timber corner posts and a red band under the eaves
+  for (const [x, y] of [[x1, y1], [x0, y1], [x1, y0]] as const) out.push(box(x - 0.05, y - 0.05, 0.36, x + 0.05, y + 0.05, H, M.Timber));
+  out.push(box(x0 - 0.02, y0 - 0.02, H - 0.12, x1 + 0.02, y1 + 0.02, H - 0.04, M.RoofRed));
+  // the big red roof: a white eave board, then a hipped roof
+  out.push(box(x0 - 0.14, y0 - 0.14, H - 0.04, x1 + 0.14, y1 + 0.14, H + 0.04, M.PlasterWhite), hip(x0 - 0.16, y0 - 0.16, x1 + 0.16, y1 + 0.16, H + 0.04, 0.72, M.RoofRed));
+  out.push(...chimney(0.9, 0.75, H + 0.3, H + 0.95));
+  // entrance block jutting out toward the camera, with its own red gable roof
+  const ex0 = 1.3, ex1 = 2.7, ey1 = 2.78, EH = 1.62;
+  out.push(box(ex0 - 0.05, 1.6, 0, ex1 + 0.05, ey1 + 0.05, 0.14, M.StoneBlock));
+  out.push(box(ex0, 1.6, 0.14, ex1, ey1, EH, M.PlasterWhite), gable(ex0, 1.6, ex1, ey1, EH, 0.45, M.PlasterWhite, 'y'));
+  out.push(box(ex0 - 0.02, ey1 - 0.02, EH - 0.1, ex1 + 0.02, ey1 + 0.02, EH - 0.03, M.RoofRed));
+  out.push(...thinGable(ex0, 1.6, ex1, ey1, EH, 0.45, M.RoofRed, 'y', 0.12, 0.1).parts);
+  for (const x of [ex0, ex1]) out.push(box(x - 0.05, ey1 - 0.05, 0.14, x + 0.05, ey1 + 0.05, EH, M.Timber));
+  // glass sliding doors, a red awning over them, and the big Poké Ball sign above
+  const dc = (ex0 + ex1) / 2;
+  out.push(box(dc - 0.44, ey1 - 0.02, 0.14, dc + 0.44, ey1 + 0.03, 0.86, M.Metal));
+  out.push(box(dc - 0.4, ey1, 0.14, dc - 0.01, ey1 + 0.045, 0.82, M.DoorGlass), box(dc + 0.01, ey1, 0.14, dc + 0.4, ey1 + 0.045, 0.82, M.DoorGlass));
+  out.push(shed(dc - 0.55, ey1, dc + 0.55, ey1 + 0.2, 0.84, 0.95, M.RoofRed, '+y'));
+  out.push(emblemY(dc, ey1 + 0.02, 1.0, 0.56));
+  out.push(box(dc - 0.06, ey1 - 0.01, EH + 0.12, dc + 0.06, ey1 + 0.03, EH + 0.24, M.GlassLit));
+  // windows with white frames on both visible walls
+  out.push(...windowsY(x0 + 0.1, ex0 - 0.08, y1, 0.48, 0.3, 0.34, 1, M.GlassLit, M.PlasterWhite));
+  out.push(...windowsY(ex1 + 0.08, x1 - 0.1, y1, 0.48, 0.3, 0.34, 1, M.GlassLit, M.PlasterWhite));
+  out.push(...windowsX(y0 + 0.1, y1 - 0.1, x1, 0.48, 0.3, 0.34, 3, M.GlassLit, M.PlasterWhite));
+  out.push(...windowsX(1.75, ey1 - 0.1, ex1, 0.5, 0.3, 0.36, 1, M.GlassLit, M.PlasterWhite));
+  // flower boxes under the front windows
+  for (const c of [(x0 + ex0) / 2, (ex1 + x1) / 2]) out.push(box(c - 0.22, y1, 0.38, c + 0.22, y1 + 0.1, 0.46, M.Plank), ell(c, y1 + 0.05, 0.5, 0.2, 0.06, 0.06, M.Berry, 1));
+  // the red "P" sign on a post by the path, lamps by the door
+  const sx = w - 0.32, sy = 2.82;
+  out.push(box(sx - 0.03, sy - 0.03, 0, sx + 0.03, sy + 0.03, 0.62, M.Timber), box(sx - 0.2, sy, 0.55, sx + 0.2, sy + 0.05, 0.95, M.SignP));
+  out.push(...ironLamp(ex0 - 0.2, ey1 + 0.1, 0.7), ...ironLamp(ex1 + 0.2, ey1 + 0.1, 0.7));
   return out;
 }
 
@@ -423,38 +435,79 @@ function tetra(p: [number, number, number][], mat: M): Prim {
   return { t: 'poly', mat, planes };
 }
 
-/** A broken pillar top: jagged, faceted marble shards pointing up, like the Spear Pillar's columns. */
-function shards(x: number, y: number, z: number, r: number, seed: number): Parts {
-  const out: Parts = [cyl(x, y, r * 0.98, z - 0.12, z + 0.06, M.Marble)];
-  const n = 5;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + seed * 1.7;
-    const k = ((seed * 7 + i * 3) % 5) / 4;
-    const h = 0.3 + k * 0.85, rr = r * (0.55 + 0.2 * ((i + seed) % 2));
-    const bx = x + Math.cos(a) * r * 0.42, by = y + Math.sin(a) * r * 0.42;
+/** A round shaft piece as a 16-sided prism whose top is cut on a slant (a clean break, high side toward `dir`). */
+function slantPrism(x: number, y: number, r: number, zb: number, zLow: number, zHigh: number, dir: number, mat: M): Prim {
+  const planes: [number, number, number, number][] = [[0, 0, -1, -zb]];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    planes.push([Math.cos(a), Math.sin(a), 0, Math.cos(a) * x + Math.sin(a) * y + r]);
+  }
+  const dx = Math.cos(dir), dy = Math.sin(dir), k = (zHigh - zLow) / (2 * r), zm = (zLow + zHigh) / 2;
+  planes.push([-k * dx, -k * dy, 1, zm - k * (dx * x + dy * y)]);
+  return { t: 'poly', mat, planes };
+}
+
+/** A broken column top: a slanted break with two jagged shards standing on its high side. */
+function brokenTop(x: number, y: number, zb: number, r: number, drop: number, seed: number): Parts {
+  const dir = seed * 2.1 + 0.6, dx = Math.cos(dir), dy = Math.sin(dir);
+  const zHigh = zb + drop, zLow = zb + 0.06;
+  const out: Parts = [slantPrism(x, y, r, zb, zLow, zHigh, dir, M.Marble)];
+  for (const [off, hgt, w] of [[-0.55, 0.3 + (seed % 2) * 0.14, 0.4], [0.6, 0.18 + ((seed + 1) % 3) * 0.07, 0.32]] as const) {
+    const a = dir + off;
+    const bx = x + Math.cos(a) * r * 0.6, by = y + Math.sin(a) * r * 0.6;
+    // stand the shard on the slanted face, a little sunk into it
+    const zs = (zLow + zHigh) / 2 + ((zHigh - zLow) / (2 * r)) * (dx * (bx - x) + dy * (by - y)) - 0.05;
     const pts: [number, number, number][] = [0, 1, 2].map((q) => {
-      const b = a + (q / 3) * Math.PI * 2 + 0.4;
-      return [bx + Math.cos(b) * rr * 0.6, by + Math.sin(b) * rr * 0.6, z + 0.02] as [number, number, number];
+      const b = a + (q / 3) * Math.PI * 2;
+      return [bx + Math.cos(b) * r * w, by + Math.sin(b) * r * w, zs] as [number, number, number];
     });
-    // the tip leans outward a little, like a split stone
-    pts.push([bx + Math.cos(a) * r * 0.25, by + Math.sin(a) * r * 0.25, z + h]);
+    pts.push([bx + dx * 0.04, by + dy * 0.04, zs + hgt]);
     out.push(tetra(pts, M.Marble));
   }
   return out;
 }
 
-/** A Temple of Sinnoh column: a round base, a white marble shaft with a blue band and gold trim. */
+/**
+ * A Temple of Sinnoh column: a square plinth and moulded base, a slightly tapering white marble shaft
+ * in drums with grooved joints, a blue band with gold rings low down, and either a capital (whole) or
+ * a slanted break. Built as stacked pieces that never overlap, so every style draws them in order.
+ */
 function column(x: number, y: number, z: number, r: number, h: number, broken: boolean, seed: number): Parts {
-  const out: Parts = [cyl(x, y, r + 0.08, z, z + 0.12, M.Ruin), cyl(x, y, r + 0.04, z + 0.12, z + 0.2, M.Marble), cyl(x, y, r, z + 0.2, z + h, M.Marble)];
-  out.push(cyl(x, y, r + 0.03, z + 0.5, z + 0.56, M.Gold), cyl(x, y, r + 0.02, z + 0.56, z + 1.0, M.RoofBlue), cyl(x, y, r + 0.03, z + 1.0, z + 1.06, M.Gold));
-  if (broken) out.push(...shards(x, y, z + h, r, seed));
-  else out.push(cyl(x, y, r + 0.1, z + h, z + h + 0.12, M.Marble), box(x - r - 0.14, y - r - 0.14, z + h + 0.12, x + r + 0.14, y + r + 0.14, z + h + 0.24, M.Ruin), cyl(x, y, r + 0.22, z + h + 0.24, z + h + 0.3, M.Ruin));
+  const p = r + 0.13;
+  const out: Parts = [box(x - p, y - p, z, x + p, y + p, z + 0.12, M.Ruin)];
+  out.push(cyl(x, y, r + 0.09, z + 0.12, z + 0.17, M.Marble), cyl(x, y, r + 0.05, z + 0.17, z + 0.25, M.Marble), cyl(x, y, r + 0.02, z + 0.25, z + 0.28, M.Gold));
+  const rTop = r * 0.88, zs = z + 0.28;
+  const rAt = (zz: number) => r + (rTop - r) * ((zz - zs) / (z + h - zs));
+  const seg = (z0: number, z1: number, mat: M, dr = 0) => cone(x, y, rAt(z0) + dr, rAt(z1) + dr, z0, z1, mat);
+  const drop = 0.4 + (seed % 3) * 0.12;
+  const shaftTop = broken ? z + h - drop : z + h - 0.2;
+  // the blue band with gold rings
+  const b0 = z + 0.5, b1 = z + 0.86;
+  out.push(seg(zs, b0 - 0.05, M.Marble), seg(b0 - 0.05, b0, M.Gold, 0.03), seg(b0, b1, M.RoofBlue, 0.015), seg(b1, b1 + 0.05, M.Gold, 0.03));
+  // drums with a recessed joint between them
+  let zz = b1 + 0.05;
+  while (zz < shaftTop - 0.02) {
+    const top = Math.min(shaftTop, zz + 0.55);
+    if (top - zz > 0.08) out.push(seg(zz, top - (top < shaftTop ? 0.025 : 0), M.Marble));
+    if (top < shaftTop) out.push(seg(top - 0.025, top, M.Marble, -0.025));
+    zz = top;
+  }
+  if (broken) {
+    out.push(...brokenTop(x, y, shaftTop, rAt(shaftTop), drop, seed));
+    const a = seed * 1.3 + 2.0;
+    out.push(ell(x + Math.cos(a) * (p + 0.2), y + Math.sin(a) * (p + 0.2), z + 0.07, 0.13, 0.1, 0.08, M.Marble, seed % 4));
+  } else {
+    // capital: a gold ring, a short neck, a flaring echinus and a square abacus
+    const t = z + h;
+    out.push(seg(shaftTop, shaftTop + 0.05, M.Gold, 0.03), seg(shaftTop + 0.05, t, M.Marble), cone(x, y, rTop, rTop + 0.15, t, t + 0.14, M.Marble));
+    out.push(box(x - rTop - 0.2, y - rTop - 0.2, t + 0.14, x + rTop + 0.2, y + rTop + 0.2, t + 0.26, M.Marble), box(x - rTop - 0.22, y - rTop - 0.22, t + 0.26, x + rTop + 0.22, y + rTop + 0.22, t + 0.3, M.Ruin));
+  }
   return out;
 }
 
 /**
  * Arceus's altar: the Temple of Sinnoh / Spear Pillar. A two-level pale stone platform with a wide
- * stair, a ring of white marble columns with blue bands (most broken into spear-like shards, one
+ * stair, a ring of white marble columns with blue bands (most broken off on a slant, one
  * whole), a square stone gate at the back, and Arceus's golden cross-wheel over a crystal in the middle.
  */
 function arceusAltar(): Parts {
