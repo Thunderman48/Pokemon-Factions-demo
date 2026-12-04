@@ -1,6 +1,7 @@
 // The hand-made 64×64 test map, and the flat gallery scene for reviewing building and prop designs.
 import { CONFIG } from '../config';
 import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKind } from './map';
+import { placeDecor } from './groundDetail';
 import { mulberry32 } from './rng';
 
 export const PLAYER = 0;
@@ -184,18 +185,8 @@ export function buildScene(): SceneDef {
   rocks([[2, 42, 2], [3, 41, 1], [13, 42, 2], [14, 41, 0]]); // starting outcrops
   rocks([[52, 22, 2], [53, 23, 1], [44, 34, 1], [6, 6, 2], [19, 6, 1], [58, 44, 2], [60, 50, 1], [36, 50, 0], [28, 18, 2], [29, 19, 1]]);
 
-  // ---------------- decor ----------------
-  for (let k = 0; k < n * n; k++) {
-    if (m.prop[k] !== Prop.None || m.building[k] >= 0 || m.decor[k] !== Decor.None) continue;
-    const g = m.ground[k];
-    if (g !== Ground.Grass && g !== Ground.Dirt) continue;
-    const i = k % n, j = Math.floor(k / n);
-    const nearTree = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => m.inside(i + a, j + b) && m.prop[m.idx(i + a, j + b)] === Prop.Tree);
-    const r = rnd();
-    if (nearTree && r < 0.1) m.decor[k] = Decor.Mushrooms;
-    else if (nearTree && r < 0.16) m.decor[k] = Decor.Stump;
-    else if (r < 0.025) m.decor[k] = Decor.Stones;
-  }
+  // ---------------- decor (natural rules, src/sim/groundDetail.ts) ----------------
+  placeDecor(m, rnd);
   fill(m, [23, 0, 30, 11], (k) => { if (m.prop[k] === Prop.None && m.ground[k] === Ground.Grass && rnd() < 0.5) m.decor[k] = Decor.Leaves; });
 
   const squads: SquadSpawn[] = [
@@ -268,7 +259,8 @@ export function buildGallery(): SceneDef {
   m.addRamp({ x0: 49, x1: 50, y0: 40, y1: 41, dir: 'S', high: 2, low: 1, stairs: true });
   m.addRamp({ x0: 49, x1: 50, y0: 43, y1: 44, dir: 'S', high: 1, low: 0, stairs: false });
   m.addRamp({ x0: 42, x1: 43, y0: 38, y1: 39, dir: 'W', high: 1, low: 0, stairs: true });
-  for (const [i, j, d] of [[4, 44, Decor.Stones], [6, 44, Decor.Mushrooms], [8, 44, Decor.Stump], [10, 44, Decor.Leaves], [12, 44, Decor.Rubble]] as const)
+  for (const [i, j, d] of [[4, 44, Decor.Stones], [6, 44, Decor.Mushrooms], [8, 44, Decor.Stump], [10, 44, Decor.Leaves], [12, 44, Decor.Rubble],
+    [14, 44, Decor.Scree], [16, 44, Decor.Reeds], [18, 44, Decor.Log], [20, 44, Decor.Clover], [33, 37, Decor.LilyPads], [37, 40, Decor.LilyPads]] as const)
     m.decor[m.idx(i, j)] = d;
   return {
     name: 'gallery', map: m,

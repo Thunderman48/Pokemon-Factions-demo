@@ -208,7 +208,7 @@ export function traceSprite(prims: Prim[], pack: PixelPack, opt: TraceOptions): 
   const sun = SUN;
   const s: Surface = {
     mat: 0, face: 5, wx: 0, wy: 0, wz: 0, nx: 0, ny: 0, nz: 1, u: 0, v: 0, sx: 0, sy: 0, T,
-    ndl: 0, shadow: 0, ao: 0, edge: 9, shore: 9, border: 9, borderMat: 0, tint: 0, part: 0, hz: 0, faceH: 0, pu: 0, pv: 0,
+    ndl: 0, shadow: 0, ao: 0, edge: 9, shore: 9, border: 9, borderMat: 0, forest: 0, wear: 0, tint: 0, part: 0, hz: 0, faceH: 0, pu: 0, pv: 0,
   };
   const hit: Hit = { t: Infinity, n: [0, 0, 1], prim: -1 };
   const shadowHit: Hit = { t: Infinity, n: [0, 0, 1], prim: -1 };

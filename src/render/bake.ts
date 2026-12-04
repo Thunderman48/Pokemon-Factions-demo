@@ -8,6 +8,7 @@ import { Decor, GameMap, Ground, Prop, type MapData } from '../sim/map';
 import { packAtlas, type AtlasFrame, type Img } from './atlas';
 import { ShadowGrids, type Caster } from './shadows';
 import { buildEdges, layerAt } from './edges';
+import { buildGroundDetail } from '../sim/groundDetail';
 import { bakeChunk, makeProj, terrainPolys, tileInfo, type Chunk, type OccluderPiece } from './terrain';
 import { traceSprite, type Prim } from './trace';
 
@@ -175,7 +176,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const polys = terrainPolys(map, proj);
   const info = tileInfo(map);
   const decor = new Map<string, Sprite2D | null>();
-  for (const d of [Decor.Stones, Decor.Mushrooms, Decor.Stump, Decor.Leaves, Decor.Rubble])
+  for (const d of [Decor.Stones, Decor.Mushrooms, Decor.Stump, Decor.Leaves, Decor.Rubble, Decor.Scree, Decor.Reeds, Decor.LilyPads, Decor.Log, Decor.Clover])
     for (let v = 0; v < 3; v++) decor.set(`${d}:${v}`, pack.decor(d, T, v));
 
   // occluders: raised tiles that can hide something lower behind them
@@ -212,7 +213,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   gx0 = Math.floor(gx0); gy0 = Math.floor(gy0); gx1 = Math.ceil(gx1); gy1 = Math.ceil(gy1);
   const chunks: Chunk[] = [];
   const cols = Math.ceil((gx1 - gx0) / CHUNK), rows = Math.ceil((gy1 - gy0) / CHUNK);
-  const inp = { map, pack, proj, polys, info, shadows, decor, occluderTiles, edges };
+  const inp = { map, pack, proj, polys, info, shadows, decor, occluderTiles, edges, ground: buildGroundDetail(map) };
   let done = 0;
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {

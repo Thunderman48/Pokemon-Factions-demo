@@ -35,6 +35,9 @@ export interface Surface {
   border: number;
   /** That neighbouring material. */
   borderMat: M;
+  /** Ground tops: forest floor 0..1 (near trees) and wear 0..1 (trampled near buildings and paths). */
+  forest: number;
+  wear: number;
   /** Variant / tint 0..255 (tile variant or part tint). */
   tint: number;
   /** Primitive / part index (objects) or tile index (terrain). */

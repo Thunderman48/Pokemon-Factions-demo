@@ -173,6 +173,7 @@ ${COMMON}
 
 uniform sampler2D uEdgeA;
 uniform sampler2D uEdgeB;
+uniform sampler2D uGround; // R forest floor, G wear (src/sim/groundDetail.ts)
 // organic ground borders: the smooth nested material fields from src/render/edges.ts
 int edgeMat(vec2 p) {
   vec2 uv = p / uMapN;
@@ -283,13 +284,25 @@ void main(void) {
     int gm = mat == M_TALL ? M_TALL : M_GRASS;
     float mottle = fbm(w.xy * 0.9 + 4.0) - 0.5;                            // painted clumps
     float t = 0.12 + 0.62 * light + sw * 0.4 + mottle * 0.22 + stroke * 0.08 + level * 0.04;
+    // ground variety: darker forest floor, trampled grass worn to earth near buildings and paths
+    vec2 gd = texture(uGround, w.xy / uMapN).rg;
+    float fd = gd.r - noise(w.xy * 0.7 + 9.0) * 0.5;
+    float wd = gd.g - noise(w.xy * 2.1 + 13.0) * 0.72;
+    t -= smoothstep(0.18, 0.6, fd) * 0.3 + smoothstep(0.2, 0.38, wd) * 0.1;
     col = tone(gm, t);
     float blade = noise(vec2((w.x - w.y) * 15.0, (w.x + w.y) * 34.0));
     if (blade > 0.8) col = mix(col, tone(gm, t + 0.3), 0.55);
     if (edge < 0.07) col = mix(col, tone(gm, 0.95), 0.6);                  // sunlit lip of a cliff
     if (shore < 0.25) col = mix(col, tone(M_SAND, 0.6), (1.0 - shore / 0.25) * 0.35);
+    vec4 lc = cells(w.xy * 7.0 + 5.0);                                       // fallen needles in the forest
+    if (lc.w < (fd - 0.3) * 0.5 && lc.x < 0.1) col = mix(tone(M_DIRT, 0.15 + light * 0.3), col, smoothstep(0.06, 0.1, lc.x));
+    float worn = mat == M_GRASS ? smoothstep(0.38, 0.46, wd) : 0.0;
+    if (worn > 0.0) {
+      vec3 earth = tone(M_DIRT, 0.2 + 0.55 * light + sw * 0.2 + stroke * 0.1 - (1.0 - smoothstep(0.4, 0.5, wd)) * 0.2);
+      col = mix(col, earth, worn);
+    }
     // flowers (dense in flower fields) and autumn leaves
-    float density = mat == M_FLOWERS ? 0.85 : 0.05;
+    float density = (mat == M_FLOWERS ? 0.85 : 0.05) * (1.0 - worn);
     vec2 cp = w.xy * 4.2;
     vec4 c = cells(cp);
     if (c.w < density && c.x < 0.16) {
@@ -546,6 +559,7 @@ ${TOON_COMMON}
 
 uniform sampler2D uEdgeA;
 uniform sampler2D uEdgeB;
+uniform sampler2D uGround; // R forest floor, G wear (src/sim/groundDetail.ts)
 // organic ground borders: the smooth nested material fields from src/render/edges.ts
 int edgeMat(vec2 p) {
   vec2 uv = p / uMapN;
@@ -646,6 +660,16 @@ void main(void) {
   if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
     int gm = mat == M_TALL ? M_TALL : M_GRASS;
     col = flat2(gm, !inShade);
+    // ground variety: a darker forest floor tone, and bare earth patches near buildings and paths
+    vec2 gd = texture(uGround, w.xy / uMapN).rg;
+    float fd = gd.r - noise(w.xy * 0.7 + 9.0) * 0.5;
+    float wd = gd.g - noise(w.xy * 2.1 + 13.0) * 0.72;
+    if (fd > 0.3 && !inShade) col = mix(col, shd(gm), 0.5);
+    if (mat == M_GRASS && wd > 0.4) {
+      col = wd < 0.43 ? mix(shd(M_DIRT), INKC, 0.2) : flat2(M_DIRT, !inShade);
+      finalColor = vec4(col, 1.0);
+      return;
+    }
     // sparse tufts: little two-stroke marks in the shadow tone
     vec4 c = cells(w.xy * 2.2);
     if (c.w < 0.16) {

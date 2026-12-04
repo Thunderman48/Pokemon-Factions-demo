@@ -5,7 +5,7 @@ export enum Ground { Grass = 0, TallGrass = 1, Flowers = 2, Dirt = 3, Paved = 4,
 /** Blocking objects standing on a tile. */
 export enum Prop { None = 0, Tree = 1, Rock = 2, Bush = 3, Pillar = 4, RuinWall = 5, Statue = 6 }
 /** Non-blocking ground decoration. */
-export enum Decor { None = 0, Stones = 1, Mushrooms = 2, Stump = 3, Leaves = 4, Rubble = 5 }
+export enum Decor { None = 0, Stones = 1, Mushrooms = 2, Stump = 3, Leaves = 4, Rubble = 5, Scree = 6, Reeds = 7, LilyPads = 8, Log = 9, Clover = 10 }
 /** Tree kinds (stored in `sub` for Prop.Tree). */
 export enum TreeKind { Round = 0, Pine = 1, Autumn = 2 }
 

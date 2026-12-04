@@ -92,12 +92,27 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
   // darker rim where grass meets paths, light speckle where it meets sand
   if (s.border * s.T < 1.4 && (s.borderMat === M.Dirt || s.borderMat === M.Paved || s.borderMat === M.Stairs)) { put(out, o, G[Math.max(0, i - 2)]); return; }
   if (s.shore * s.T < 1.5) { put(out, o, G[Math.max(0, i - 2)]); return; }
-  if (s.mat === M.Flowers || hash2(Math.floor(s.wx * 2), Math.floor(s.wy * 2), 77) < 0.04) {
+  // forest floor: darker grass near trees, with fallen needles and leaves
+  const fd = s.forest - noise2(s.wx * 0.7, s.wy * 0.7, 9) * 0.5;
+  if (fd > 0.22) i -= 1;
+  if (fd > 0.55) i -= 1;
+  if (fd > 0.3 && hash2(s.sx, s.sy, 41) < (fd - 0.3) * 0.1) { put(out, o, C.dirt[s.shadow > 0.4 ? 1 : 2]); return; }
+  // worn ground near buildings and paths: patches of bare earth ringed by trampled grass
+  const wd = s.wear - noise2(s.wx * 2.1, s.wy * 2.1, 13) * 0.72;
+  if (wd > 0.4 && s.mat === M.Grass) {
+    let d = s.shadow > 0.4 ? 1 : s.shadow > 0.15 || s.ao > 0.3 ? 2 : 3;
+    if (wd < 0.44) d -= 1;
+    put(out, o, C.dirt[Math.max(0, d)]);
+    return;
+  }
+  const worn = wd > 0.28;
+  if (worn) i -= 1;
+  if (s.mat === M.Flowers || (!worn && hash2(Math.floor(s.wx * 2), Math.floor(s.wy * 2), 77) < 0.04)) {
     const f = stamp(s, s.mat === M.Flowers ? 0.26 : 0.5, s.mat === M.Flowers ? 0.75 : 0.25, 61, 2, flowerShape);
     if (f === 20) { put(out, o, C.centre); return; }
     if (f >= 10) { put(out, o, C.flowers[(f - 10) % 4]); return; }
   }
-  const t = stamp(s, 0.3, 0.7, 23, 3, leafShape);
+  const t = worn ? -1 : stamp(s, 0.3, 0.7, 23, 3, leafShape);
   if (t === 1) i += i <= 2 ? -1 : 1; // leaves in shadow are darker, in light are lighter
   else if (t === 2) i += 2;
   put(out, o, G[Math.max(0, Math.min(5, i))]);
@@ -268,6 +283,9 @@ const pack: PixelPack = {
       wood: ramp('#3a2418', '#5e3a22', '#8a5e3a', '#b88a5a'),
       leaves: [hex('#e0702a'), hex('#f4b03a'), hex('#bc3a22'), hex('#f8d060')],
       outline: C.outline,
+      reed: [hex('#2e4a2e'), hex('#4e7a3a'), hex('#76a04a'), hex('#6a3e22')],
+      lily: [hex('#24603c'), hex('#3c8650'), hex('#62aa66'), hex('#f494b8')],
+      clover: [hex('#2e6440'), hex('#4a8a52'), hex('#f2eedc')],
     });
   },
 

@@ -107,6 +107,28 @@ export const CONFIG = {
       /** 0 = borders follow the tiles closely (Catmull-Rom), 1 = very round (B-spline). */
       smooth: 0.55,
     },
+    /** Ground variety (src/sim/groundDetail.ts): look only, placed by natural rules. */
+    ground: {
+      /** Trees within this many tiles darken the grass (forest floor); this much tree weight = full shade. */
+      forestRadius: 2.6,
+      forestFull: 2.2,
+      /** Grass is worn to dirt within this many tiles of a building, and of a path (at `pathWear` strength). */
+      buildingWear: 1.4,
+      pathWear: 1.1,
+      pathWearAmount: 0.55,
+      /** Chance per suitable tile. */
+      decor: {
+        scree: 0.5, // at the foot of a cliff
+        reeds: 0.3, // land next to water
+        lilyPads: 0.14, // water next to land
+        logs: 0.05, // in forest
+        leaves: 0.35, // next to an autumn tree
+        mushrooms: 0.1, // next to a tree
+        stumps: 0.06, // next to a tree
+        clover: 0.035, // open grass
+        stones: 0.02, // open grass or dirt
+      },
+    },
   },
 
   /** PMD frame durations are in 1/60 s game frames. */

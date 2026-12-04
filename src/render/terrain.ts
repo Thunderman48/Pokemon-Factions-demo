@@ -3,6 +3,7 @@
 // Runs inside the bake worker.
 import type { PixelPack, Sprite2D, Surface } from '../packs/types';
 import { cutSide, Decor, GameMap, Ground } from '../sim/map';
+import { detailAt, type GroundDetail } from '../sim/groundDetail';
 import { M, SUN } from './materials';
 import type { ShadowGrids } from './shadows';
 import { borderAt, gridAt, LAYER_MATS, layerAt, type EdgeField } from './edges';
@@ -211,6 +212,7 @@ export interface BakeTerrainInput {
   decor: Map<string, Sprite2D | null>;
   occluderTiles: Set<number>;
   edges: EdgeField;
+  ground: GroundDetail;
 }
 
 export interface OccluderPiece {
@@ -227,7 +229,7 @@ export interface OccluderPiece {
  * Shade one chunk. Writes occluder pixels into `occ` (pieces for blocks that can hide units).
  */
 export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: number, ch: number, occ: Map<number, OccluderPiece>): Chunk {
-  const { map, pack, proj, polys, info, shadows, edges } = inp;
+  const { map, pack, proj, polys, info, shadows, edges, ground } = inp;
   const n = map.n;
   // 1 px border so outlines see their neighbours
   const X0 = cx - 1, Y0 = cy - 1, W = cw + 2, Hh = ch + 2;
@@ -276,7 +278,7 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
   let water: Uint8ClampedArray | null = null;
   const s: Surface = {
     mat: 0, face: 0, wx: 0, wy: 0, wz: 0, nx: 0, ny: 0, nz: 1, u: 0, v: 0, sx: 0, sy: 0, T: proj.T,
-    ndl: 0, shadow: 0, ao: 0, edge: 9, shore: 9, border: 9, borderMat: 0, tint: 0, part: 0, hz: 0, faceH: 0, pu: 0, pv: 0,
+    ndl: 0, shadow: 0, ao: 0, edge: 9, shore: 9, border: 9, borderMat: 0, forest: 0, wear: 0, tint: 0, part: 0, hz: 0, faceH: 0, pu: 0, pv: 0,
   };
   for (let y = 0; y < Hh; y++)
     for (let x = 0; x < W; x++) {
@@ -373,6 +375,9 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
           }
       }
       s.border = border; s.borderMat = bmat;
+      // ground variety tones
+      if (s.face === 0) { s.forest = detailAt(ground, ground.forest, wx, wy); s.wear = detailAt(ground, ground.wear, wx, wy); }
+      else { s.forest = 0; s.wear = 0; }
       // cast shadows
       s.shadow = pl.face === 0 ? shadows.sample(wx, wy, wz) : shadows.sampleObj(wx + pl.n[0] * 0.05, wy + pl.n[1] * 0.05, wz) * 0.7;
       const o = k * 4;
@@ -454,7 +459,8 @@ function stampDecor(inp: BakeTerrainInput, X0: number, Y0: number, W: number, Hh
           const pk = gy * W + gx;
           const q = pidx[pk];
           if (q < 0 || polys[q].face !== 0) continue;
-          const ok = polys[q].owner === k || Math.abs(map.topHeight(polys[q].owner % n, (polys[q].owner / n) | 0) - z) < 0.1;
+          // same ground height (water next to the shore counts, so reeds and lily pads aren't clipped)
+          const ok = polys[q].owner === k || Math.abs(map.topHeight(polys[q].owner % n, (polys[q].owner / n) | 0) - z) < 0.2;
           if (!ok) continue;
           const o = pk * 4;
           const t = a / 255;

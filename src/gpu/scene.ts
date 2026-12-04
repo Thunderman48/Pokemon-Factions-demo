@@ -14,6 +14,7 @@ import type { Prim } from '../render/trace';
 import { hash2 } from '../render/util';
 import { buildEdges, layerAt, type EdgeField } from '../render/edges';
 import { Decor, Ground, Prop, WATER_Z, type GameMap } from '../sim/map';
+import { buildGroundDetail } from '../sim/groundDetail';
 import { BLADE, INK, litColor, paletteData, ROWS, type GpuStyle, type Season } from './palette';
 import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
 import { GPU_STYLES } from './styles';
@@ -91,6 +92,51 @@ function decorPrims(d: Decor, v: number): Prim[] {
     case Decor.Mushrooms: return [cyl(0, 0, 0.03, 0, 0.1, M.PlasterCream), ell(0, 0, 0.11, 0.08, 0.08, 0.05, M.ClothRed), cyl(0.12, 0.08, 0.02, 0, 0.07, M.PlasterCream), ell(0.12, 0.08, 0.08, 0.055, 0.055, 0.035, M.ClothRed)];
     case Decor.Stump: return [cyl(0, 0, 0.16, 0, 0.14, M.Bark, M.Log)];
     case Decor.Rubble: return [box(-0.15, -0.05, 0, 0.0, 0.1, 0.08, M.Ruin, undefined, 1), box(0.05 + r(1) * 0.05, -0.12, 0, 0.18, 0.0, 0.06, M.Ruin, undefined, 2)];
+    case Decor.Scree: {
+      const out: Prim[] = [];
+      for (let k = 0; k < 6 + (v % 3) * 2; k++) {
+        const rr = 0.025 + hash2(v, k, 11) * 0.045;
+        out.push(ell((hash2(v, k, 12) - 0.5) * 0.8, (hash2(v, k, 13) - 0.5) * 0.8, rr * 0.4, rr, rr * 0.85, rr * 0.7, M.Rock, k));
+      }
+      return out;
+    }
+    case Decor.Reeds: {
+      const out: Prim[] = [];
+      for (let k = 0; k < 6 + (v % 3); k++) {
+        const x = (hash2(v, k, 21) - 0.5) * 0.5, y = (hash2(v, k, 22) - 0.5) * 0.5, h = 0.28 + hash2(v, k, 23) * 0.2;
+        out.push({ t: 'cone', c: [x, y], r0: 0.016, r1: 0.006, z0: 0, z1: h, mat: M.Leaves, tint: k });
+        if (hash2(v, k, 24) < 0.4) out.push({ t: 'cyl', c: [x, y], r: 0.022, z0: h * 0.62, z1: h * 0.82, mat: M.Bark });
+      }
+      return out;
+    }
+    case Decor.LilyPads: {
+      const out: Prim[] = [];
+      for (let k = 0; k < 2 + (v % 2); k++) {
+        const x = (hash2(v, k, 31) - 0.5) * 0.6, y = (hash2(v, k, 32) - 0.5) * 0.6, rr = 0.09 + hash2(v, k, 33) * 0.06;
+        out.push({ t: 'cyl', c: [x, y], r: rr, z0: 0.005, z1: 0.02, mat: M.Leaves, tint: k });
+        if (k === 0 && v % 3 === 0) out.push(ell(x, y, 0.04, 0.035, 0.035, 0.03, M.PlasterWhite));
+      }
+      return out;
+    }
+    case Decor.Log: {
+      // a fallen log along a world axis: an 8-sided prism
+      const along = v % 2 ? 'y' : 'x', rr = 0.075, half = 0.32, zc = rr * 0.85;
+      const planes: [number, number, number, number][] = along === 'x' ? [[1, 0, 0, half], [-1, 0, 0, half]] : [[0, 1, 0, half], [0, -1, 0, half]];
+      for (let q = 0; q < 8; q++) {
+        const a = ((q + 0.5) / 8) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        planes.push(along === 'x' ? [0, c, sn, sn * zc + rr] : [c, 0, sn, sn * zc + rr]);
+      }
+      return [{ t: 'poly', planes, mat: M.Bark }];
+    }
+    case Decor.Clover: {
+      const out: Prim[] = [];
+      for (let k = 0; k < 5; k++) {
+        const x = (hash2(v, k, 41) - 0.5) * 0.7, y = (hash2(v, k, 42) - 0.5) * 0.7;
+        out.push(ell(x, y, 0.012, 0.045, 0.045, 0.014, M.Leaves, k));
+        if (k % 2 === 0) out.push(ell(x + 0.03, y - 0.02, 0.03, 0.014, 0.014, 0.014, M.PlasterWhite));
+      }
+      return out;
+    }
     default: return [];
   }
 }
@@ -137,6 +183,10 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     for (let L = 5; L <= 7; L++) edgeB[o + L - 5] = u8(edges.f[f + L]);
     edgeB[o + 3] = 255;
   }
+  // ground variety tones (R forest floor, G wear), shared with the baked styles
+  const gd = buildGroundDetail(map);
+  const groundData = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n; k++) { groundData[k * 4] = u8(gd.forest[k]); groundData[k * 4 + 1] = u8(gd.wear[k]); groundData[k * 4 + 3] = 255; }
   const cast = casters(map);
   const shadows = new ShadowGrids(map, cast, st.shadow);
   const textures = {
@@ -144,6 +194,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     shore: dataTex(EW, EW, shoreData, true),
     edgeA: dataTex(EW, EW, edgeA, true),
     edgeB: dataTex(EW, EW, edgeB, true),
+    ground: dataTex(n, n, groundData, true),
     shadow: dataTex(shadows.cells, shadows.cells, shadows.rgba(), true),
     summer: dataTex(4, ROWS, paletteData('summer', style), false),
     autumn: dataTex(4, ROWS, paletteData('autumn', style), false),
@@ -163,7 +214,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
   const toon = style === 'toon';
   const shaders = {
-    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source, uEdgeA: textures.edgeA.source, uEdgeB: textures.edgeB.source }),
+    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source, uEdgeA: textures.edgeA.source, uEdgeB: textures.edgeB.source, uGround: textures.ground.source }),
     water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
     object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${style}-object`, {}),
     flame: mk(FLAME_FRAG, `${style}-flame`, {}),

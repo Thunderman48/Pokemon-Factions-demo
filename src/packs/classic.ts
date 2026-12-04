@@ -148,13 +148,29 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number, base: number)
     put(out, o, s.shadow > 0.45 ? G[3] : C.rim);
     return;
   }
+  // forest floor: darker grass near trees, with fallen needles and leaves
+  const fd = s.forest - noise2(s.wx * 0.7, s.wy * 0.7, 9) * 0.5;
+  if (fd > 0.22) i -= 1;
+  if (fd > 0.55) i -= 1;
+  if (fd > 0.3 && hash2(s.sx, s.sy, 41) < (fd - 0.3) * 0.1) { put(out, o, C.dirt[s.shadow > 0.45 ? 0 : 1]); return; }
+  // worn ground near buildings and paths: patches of bare earth ringed by trampled grass
+  const wd = s.wear - noise2(s.wx * 2.1, s.wy * 2.1, 13) * 0.72;
+  if (wd > 0.4 && s.mat === M.Grass) {
+    let d = s.shadow > 0.45 || s.ao > 0.3 ? 1 : 2;
+    if (wd < 0.44) d -= 1;
+    else if (stamp(s, 0.35, 0.45, 41, 2, pebbles) === 2) d += 1;
+    put(out, o, C.dirt[Math.max(0, d)]);
+    return;
+  }
+  const worn = wd > 0.28;
+  if (worn) i -= 1;
   if (s.mat === M.Flowers) {
     const f = stamp(s, 0.3, 0.7, 31, 3, flowerShape);
     if (f === 20) { put(out, o, hex('#f8d048')); return; }
     if (f >= 10) { put(out, o, C.flowers[(f - 10) % 4]); return; }
     if (f === 1) { put(out, o, G[Math.max(0, i - 1)]); return; }
   }
-  const t = stamp(s, 0.34, 0.8, 17, 3, tuftShape);
+  const t = worn ? -1 : stamp(s, 0.34, 0.8, 17, 3, tuftShape);
   if (t === 1) i = Math.min(i, base) - 1;
   else if (t === 3) i = base + 2;
   else if (hash2(s.sx, s.sy, 2) < 0.012) i += 1;
@@ -306,6 +322,9 @@ const pack: PixelPack = {
       wood: ramp('#5a3620', '#8a5a34', '#c09060', '#e0b880'),
       leaves: [hex('#e07828'), hex('#f0b030'), hex('#c84020')],
       outline: hex('#2a3630'),
+      reed: [hex('#3c6a3a'), hex('#6a9a48'), hex('#8cb85a'), hex('#7a4a28')],
+      lily: [hex('#2e7a48'), hex('#48a060'), hex('#70c07a'), hex('#f8a0c0')],
+      clover: [hex('#3a8058'), hex('#56a06c'), hex('#f4f4e8')],
     });
   },
 
@@ -356,20 +375,29 @@ export function tallGrassSprite(T: number, variant: number, front: boolean, r: R
   return b.sprite(topX, topY + T / 2);
 }
 
-export interface DecorColors { stone: RGB[]; mush: RGB[]; wood: RGB[]; leaves: RGB[]; outline: RGB }
+export interface DecorColors {
+  stone: RGB[]; mush: RGB[]; wood: RGB[]; leaves: RGB[]; outline: RGB;
+  /** Reed stalks dark → light, then the cattail head. */
+  reed: RGB[];
+  /** Lily pad dark → light, then the flower. */
+  lily: RGB[];
+  /** Clover dark, light, then the little white flower. */
+  clover: RGB[];
+}
 
-/** Small ground decorations. kind: 1 stones, 2 mushrooms, 3 stump, 4 leaves, 5 rubble. */
+/** Small ground decorations. kind: 1 stones, 2 mushrooms, 3 stump, 4 leaves, 5 rubble, 6 scree, 7 reeds, 8 lily pads, 9 log, 10 clover. */
 export function decorSprite(kind: number, T: number, v: number, c: DecorColors): Sprite2D | null {
   const W = Math.round(T * 1.2), Hh = Math.round(T * 0.8);
   const b = new Buf(W, Hh);
   const cx = W / 2, cy = Hh * 0.62;
   const sc = T / 24;
   switch (kind) {
-    case 1: case 5: {
-      const n = kind === 5 ? 4 : 2 + v;
+    case 1: case 5: case 6: {
+      const scree = kind === 6;
+      const n = kind === 5 ? 4 : scree ? 6 + v * 2 : 2 + v;
       for (let k = 0; k < n; k++) {
-        const x = cx + (hash2(k, v, kind) - 0.5) * T * 0.7, y = cy + (hash2(k, v, kind + 9) - 0.5) * T * 0.3;
-        const rx = (kind === 5 ? 2.2 : 1.6 + hash2(k, v, 3) * 1.4) * sc, ry = rx * 0.7;
+        const x = cx + (hash2(k, v, kind) - 0.5) * T * (scree ? 1.0 : 0.7), y = cy + (hash2(k, v, kind + 9) - 0.5) * T * (scree ? 0.42 : 0.3);
+        const rx = (kind === 5 ? 2.2 : scree ? 0.9 + hash2(k, v, 3) * 1.3 : 1.6 + hash2(k, v, 3) * 1.4) * sc, ry = rx * 0.7;
         b.ellipse(x, y, rx, ry, (nx, ny) => (nx + ny < -0.5 ? c.stone[2] : ny > 0.3 ? c.stone[0] : c.stone[1]));
       }
       break;
@@ -392,6 +420,58 @@ export function decorSprite(kind: number, T: number, v: number, c: DecorColors):
         const x = Math.round(cx + (hash2(k, v, 4) - 0.5) * T), y = Math.round(cy + (hash2(k, v, 5) - 0.5) * T * 0.45);
         const col = c.leaves[k % c.leaves.length];
         b.set(x, y, col); b.set(x + 1, y, col);
+      }
+      return b.sprite(cx, cy);
+    }
+    case 7: {
+      // reeds: a clump of upright stalks, some with a cattail head
+      const stalks = 5 + v;
+      for (let k = 0; k < stalks; k++) {
+        const x0 = cx + (hash2(k, v, 71) - 0.5) * T * 0.6, y0 = cy + (hash2(k, v, 72) - 0.5) * T * 0.22;
+        const h = (6 + hash2(k, v, 73) * 5) * sc * 1.5, lean = (hash2(k, v, 74) - 0.5) * 3 * sc;
+        for (let t = 0; t <= h; t++) {
+          const x = x0 + lean * (t / h) * (t / h), y = y0 - t;
+          b.set(x, y, t < h * 0.3 ? c.reed[0] : k % 2 ? c.reed[1] : c.reed[2]);
+        }
+        if (hash2(k, v, 75) < 0.4) for (let t = 0; t < 3 * sc * 1.5; t++) b.set(x0 + lean, y0 - h * 0.78 - t, c.reed[3]);
+      }
+      // no outline: 1 px stalks would be all outline
+      return b.sprite(cx, cy);
+    }
+    case 8: {
+      // lily pads: flat round leaves with a notch, one may carry a flower
+      const pads = 2 + (v % 2);
+      for (let k = 0; k < pads; k++) {
+        const x = cx + (hash2(k, v, 81) - 0.5) * T * 0.75, y = cy + (hash2(k, v, 82) - 0.5) * T * 0.3;
+        const r = (2.2 + hash2(k, v, 83) * 1.6) * sc, a0 = hash2(k, v, 84) * Math.PI * 2;
+        b.ellipse(x, y, r, r * 0.55, (nx, ny) => {
+          const a = Math.atan2(ny, nx), da = Math.abs(((a - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+          if (da < 0.35 && nx * nx + ny * ny > 0.08) return null; // the notch
+          return ny < -0.25 ? c.lily[2] : ny > 0.45 ? c.lily[0] : c.lily[1];
+        });
+        if (k === 0 && v % 3 === 0) { b.set(x, y - 1, c.lily[3]); b.set(x + 1, y - 1, c.lily[3]); b.set(x, y - 2, c.lily[3]); }
+      }
+      b.outline(c.outline);
+      return b.sprite(cx, cy);
+    }
+    case 9: {
+      // a fallen log lying along a world axis, with the cut end showing rings
+      const dir = v % 2 ? -1 : 1, len = 5.5 * sc * 1.2, r = 1.9 * sc * 1.2;
+      for (let t = -len; t <= len; t += 0.5) {
+        const x = cx + t * dir, y = cy + t * 0.5;
+        b.ellipse(x, y, r * 0.6, r, (_nx, ny) => (ny < -0.35 ? c.wood[2] : ny > 0.4 ? c.wood[0] : c.wood[1]));
+      }
+      b.ellipse(cx + len * dir, cy + len * 0.5, r * 0.75, r, (nx, ny) => (Math.hypot(nx, ny) < 0.45 ? c.wood[2] : c.wood[3]));
+      b.outline(c.outline);
+      return b.sprite(cx, cy);
+    }
+    case 10: {
+      // clover: a few small three-leaf clumps and tiny white flowers (no outline, it lies in the grass)
+      for (let k = 0; k < 5 + v; k++) {
+        const x = Math.round(cx + (hash2(k, v, 91) - 0.5) * T * 0.9), y = Math.round(cy + (hash2(k, v, 92) - 0.5) * T * 0.4);
+        if (hash2(k, v, 93) < 0.3) { b.set(x, y, c.clover[2]); b.set(x, y + 1, c.clover[0]); continue; }
+        b.set(x, y, c.clover[1]); b.set(x + 1, y, c.clover[1]); b.set(x, y + 1, c.clover[0]); b.set(x + 1, y + 1, c.clover[0]);
+        b.set(x - 1, y + 1, c.clover[0]);
       }
       return b.sprite(cx, cy);
     }
