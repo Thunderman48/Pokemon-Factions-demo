@@ -14,7 +14,7 @@ interface Spot { x: number; y: number; z: number; glow: Sprite | null; phase: nu
 interface Particle { s: Sprite; x: number; y: number; z: number; vx: number; vz: number; age: number; life: number; fire: boolean; size: number }
 
 /** A soft round dot (white, tinted per particle). */
-function softDot(size: number, hard: number): Texture {
+export function softDot(size: number, hard: number): Texture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d')!;
@@ -27,8 +27,8 @@ function softDot(size: number, hard: number): Texture {
   return Texture.from(c);
 }
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const mixColor = (a: number, b: number, t: number) => {
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mixColor = (a: number, b: number, t: number) => {
   const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, t)), g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, t)), bl = Math.round(lerp(a & 255, b & 255, t));
   return (r << 16) | (g << 8) | bl;
 };

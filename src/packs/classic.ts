@@ -193,7 +193,7 @@ const pack: PixelPack = {
   terrainOutline: C.outline,
   shadow: { strength: 0.5, soft: 0.08, length: 0.55 },
   waterAnim: 0.7,
-  wind: 0.25,
+  wind: 0.5,
   grade: { saturation: 1.05, contrast: 1.03, brightness: 1.0, warmth: 0, vignette: 0, haze: 0 },
 
   shadeTerrain(s, out, o) {

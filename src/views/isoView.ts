@@ -24,6 +24,7 @@ import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { drawHpBar } from './hpBars';
 import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
+import { Ambient } from './ambient';
 import { BuildingVfx } from './vfx';
 import type { View, ViewCtx } from './View';
 
@@ -57,6 +58,8 @@ export class IsoView implements View {
   private objects = new Container();
   /** Damaged-building smoke and fire, drawn over the objects. */
   private vfx = new BuildingVfx();
+  /** Chimney smoke, water sparkles, butterflies and birds. */
+  private ambient = new Ambient();
   private fogRoot = new Container();
   private fogWorld = new Container();
   private fogSprite!: Sprite;
@@ -97,7 +100,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.objects, this.vfx.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.ambient.low, this.objects, this.ambient.high, this.vfx.layer);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
     // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
@@ -150,6 +153,7 @@ export class IsoView implements View {
       this.proj = new Projection(this.ctx.tileSize);
       this.applyGpu(this.gpu);
       this.vfx.setBuildings(map, this.proj);
+      this.ambient.setScene(map, this.proj, this.objects);
       this.fogVersion = -1;
       if (center) this.setCenter(center.x, center.y);
       return;
@@ -165,6 +169,7 @@ export class IsoView implements View {
     this.proj = new Projection(this.ctx.tileSize);
     this.applyBake(result);
     this.vfx.setBuildings(map, this.proj);
+    this.ambient.setScene(map, this.proj, this.objects);
     this.fogVersion = -1;
     if (center) this.setCenter(center.x, center.y);
   }
@@ -333,6 +338,7 @@ export class IsoView implements View {
     for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
 
     this.vfx.update(dt, this.ctx.damaged, this.ctx.tileSize);
+    this.ambient.update(dt);
     this.syncUnits();
     this.syncMarkers();
     this.syncFog();

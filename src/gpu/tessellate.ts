@@ -350,9 +350,16 @@ export function tessellate(prims: Prim[], b: Builder, opt: TessOptions) {
   const det = opt.detail ?? 1;
   for (const pr of prims) {
     b.beginPart();
+    const h0 = b.hz.length;
     tessPrim(pr, b, opt, W, det);
+    if (pr.wave) markWave(b, h0, pr.wave[0] + oy, pr.wave[1] + oy);
     b.endPart();
   }
+}
+
+/** Flag cloth: hz = 100 + distance from the pole (0 at the pole, 1 at the free end); the vertex shader waves it. */
+function markWave(b: Builder, h0: number, pole: number, end: number) {
+  for (let v = h0; v < b.hz.length; v++) b.hz[v] = 100 + Math.max(0, Math.min(1, (b.pos[v * 3 + 1] - pole) / (end - pole)));
 }
 
 function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det: number) {

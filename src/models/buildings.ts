@@ -74,7 +74,7 @@ function windowsX(y0: number, y1: number, x: number, z: number, ww: number, wh: 
 }
 
 function chimney(x: number, y: number, z0: number, z1: number, mat = M.StoneBrick): Parts {
-  return [box(x, y, z0, x + 0.2, y + 0.2, z1, mat), box(x - 0.02, y - 0.02, z1, x + 0.22, y + 0.22, z1 + 0.05, M.StoneDark)];
+  return [box(x, y, z0, x + 0.2, y + 0.2, z1, mat), { ...box(x - 0.02, y - 0.02, z1, x + 0.22, y + 0.22, z1 + 0.05, M.StoneDark), emit: 'smoke' }];
 }
 
 /** An arched doorway on the +y face at y: a dark opening with a round top and a stone surround. */
@@ -94,7 +94,7 @@ function roundTower(x: number, y: number, r: number, h: number, roofH: number, o
     const wx = x + Math.cos(a) * (r - 0.01), wy = y + Math.sin(a) * (r - 0.01);
     out.push(box(wx - 0.05, wy - 0.05, h * 0.55, wx + 0.05, wy + 0.05, h * 0.55 + 0.22, M.GlassLit));
   }
-  if (o.flag) out.push(cyl(x, y, 0.02, h + roofH - 0.05, h + roofH + 0.45, M.Timber), box(x - 0.01, y + 0.02, h + roofH + 0.18, x + 0.015, y + 0.36, h + roofH + 0.42, M.ClothBlue));
+  if (o.flag) out.push(cyl(x, y, 0.02, h + roofH - 0.05, h + roofH + 0.45, M.Timber), { ...box(x - 0.01, y + 0.02, h + roofH + 0.18, x + 0.015, y + 0.36, h + roofH + 0.42, M.ClothBlue), wave: [y, y + 0.36] });
   return out;
 }
 
@@ -102,8 +102,8 @@ function roundTower(x: number, y: number, r: number, h: number, roofH: number, o
 function flag(x: number, y: number, h: number, cloth: M, crest = true): Parts {
   const out: Parts = [cyl(x, y, 0.035, 0, h, M.Timber), ell(x, y, h + 0.03, 0.05, 0.05, 0.05, M.Gold)];
   const z0 = h - 0.62, z1 = h - 0.06, ya = y + 0.04, yb = y + 0.62;
-  out.push(box(x - 0.012, ya, z0, x + 0.018, yb, z1, cloth));
-  if (crest) out.push(emblemX(x + 0.018, (ya + yb) / 2, (z0 + z1) / 2, 0.3));
+  out.push({ ...box(x - 0.012, ya, z0, x + 0.018, yb, z1, cloth), wave: [y, yb] });
+  if (crest) out.push({ ...emblemX(x + 0.018, (ya + yb) / 2, (z0 + z1) / 2, 0.3), wave: [y, yb] });
   return out;
 }
 
@@ -671,7 +671,7 @@ function watchtower(w: number, h: number): Parts {
   out.push(beam([cx - r, cy + r + 0.06, 1.25], [cx + r, cy + r + 0.06, 2.2], 0.025, M.Timber), beam([cx + r + 0.06, cy - r, 1.25], [cx + r + 0.06, cy + r, 2.2], 0.025, M.Timber));
   out.push(box(cx - 0.58, cy - 0.58, P - 0.1, cx + 0.58, cy + 0.58, P, M.Plank));
   out.push(box(cx - 0.56, cy + 0.52, P, cx + 0.56, cy + 0.56, P + 0.3, M.Plank), box(cx + 0.52, cy - 0.56, P, cx + 0.56, cy + 0.56, P + 0.3, M.Plank));
-  out.push(coneRoof(cx, cy, 0.82, P + 0.58, 0.95, M.Shingle), cyl(cx, cy, 0.02, P + 1.45, P + 1.85, M.Timber), box(cx - 0.01, cy + 0.02, P + 1.6, cx + 0.015, cy + 0.36, P + 1.82, M.ClothRed));
+  out.push(coneRoof(cx, cy, 0.82, P + 0.58, 0.95, M.Shingle), cyl(cx, cy, 0.02, P + 1.45, P + 1.85, M.Timber), { ...box(cx - 0.01, cy + 0.02, P + 1.6, cx + 0.015, cy + 0.36, P + 1.82, M.ClothRed), wave: [cy, cy + 0.36] });
   out.push(box(cx + 0.38, cy + 0.38, P + 0.3, cx + 0.5, cy + 0.5, P + 0.33, M.Metal), box(cx + 0.395, cy + 0.395, P + 0.33, cx + 0.485, cy + 0.485, P + 0.46, M.GlassLit), hip(cx + 0.37, cy + 0.37, cx + 0.51, cy + 0.51, P + 0.46, 0.07, M.Metal));
   const lx0 = cx - 0.15, lx1 = cx + 0.15, ly = cy + r + 0.14;
   out.push(box(lx0 - 0.025, ly - 0.02, 0, lx0 + 0.025, ly + 0.02, P, M.Timber), box(lx1 - 0.025, ly - 0.02, 0, lx1 + 0.025, ly + 0.02, P, M.Timber));

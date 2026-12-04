@@ -6,13 +6,19 @@ import { M, SUN } from './materials';
 
 type V3 = [number, number, number];
 
-export type Prim =
+export type Prim = (
   | { t: 'box'; min: V3; max: V3; mat: M; top?: M; tint?: number }
   | { t: 'ell'; c: V3; r: V3; mat: M; tint?: number }
   | { t: 'cyl'; c: [number, number]; r: number; z0: number; z1: number; mat: M; top?: M; tint?: number }
   | { t: 'cone'; c: [number, number]; r0: number; r1: number; z0: number; z1: number; mat: M; tint?: number }
   /** Convex polyhedron: points p with n·p <= d for every plane [nx, ny, nz, d]. */
-  | { t: 'poly'; planes: [number, number, number, number][]; mat: M; tint?: number; uAxis?: 'x' | 'y' };
+  | { t: 'poly'; planes: [number, number, number, number][]; mat: M; tint?: number; uAxis?: 'x' | 'y' }
+) & {
+  /** Flag cloth (or a crest on it): local y of the pole and of the free end. Waves in the GPU styles. */
+  wave?: [number, number];
+  /** A chimney top: the ambient layer puffs light smoke from it. */
+  emit?: 'smoke';
+};
 
 interface Hit {
   t: number;

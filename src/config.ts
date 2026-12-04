@@ -134,6 +134,29 @@ export const CONFIG = {
       glowSize: 1.5,
       glowAlpha: 0.45,
     },
+    /** Ambient life (src/views/ambient.ts). Look only. */
+    ambient: {
+      /** Chimney smoke: puffs per second per chimney, life (s), rise and drift (tiles/s), start size (tiles), alpha. */
+      smokeRate: 2.2,
+      smokeLife: 4.5,
+      smokeRise: 0.45,
+      smokeDrift: 0.2,
+      smokeSize: 0.35,
+      smokeAlpha: 0.45,
+      /** Water sparkles: new sparkles per open-water tile per second, life (s), size (tiles), alpha. */
+      sparklesPerTile: 0.12,
+      sparkleLife: 0.7,
+      sparkleSize: 0.3,
+      sparkleAlpha: 0.85,
+      /** Butterflies per flower tile, and the most on the map. */
+      butterfliesPerFlower: 0.3,
+      butterfliesMax: 24,
+      /** A flock of birds crosses about this often (s), at this height (levels) and speed (tiles/s). */
+      flockEvery: 25,
+      birdHeight: 6,
+      birdSpeed: 2.4,
+      birdShadowAlpha: 0.3,
+    },
     /** WC3-style decorative boundary around the playable map (src/sim/boundary.ts). */
     boundary: {
       /** Ring width in tiles. */

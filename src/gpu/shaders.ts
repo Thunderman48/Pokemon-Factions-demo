@@ -96,13 +96,21 @@ void main(void) {
   if (m == M_BLADE) p.x += sin(uTime * 1.8 + aWorld.x * 1.3 + aWorld.y * 0.9) * aHz * uTile * 0.28 * uWind;
   else if ((m == M_LEAVES || m == M_AUTUMN || m == M_PINE) && aHz > 0.5)
     p.x += sin(uTime * 1.1 + aWorld.x * 0.7 + aWorld.y * 0.5) * (aHz - 0.5) * uTile * 0.05 * uWind;
+  // flags: a ripple runs from the pole to the free end (hz = 100 + distance from the pole)
+  float hz = aHz;
+  if (aHz > 99.5) {
+    float f = aHz - 100.0;
+    p.y += sin(uTime * 6.5 - f * 5.0 + aWorld.x * 2.0) * f * uTile * 0.07 * uWind;
+    p.x += sin(uTime * 4.3 - f * 4.0 + aWorld.x * 2.0) * f * uTile * 0.03 * uWind;
+    hz = 1.0;
+  }
   mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
   gl_Position = vec4((mvp * vec3(p, 1.0)).xy, 0.0, 1.0);
   vWorld = aWorld;
   vNormal = aNormal;
   vMat = m;
   vUV = aUV;
-  vHz = aHz;
+  vHz = hz;
 }
 `;
 
