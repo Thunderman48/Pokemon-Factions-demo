@@ -12,7 +12,8 @@ import { ShadowGrids, type Caster } from '../render/shadows';
 import { makeProj, terrainPolys, tileInfo, type Proj } from '../render/terrain';
 import type { Prim } from '../render/trace';
 import { hash2 } from '../render/util';
-import { Decor, Ground, Prop, type GameMap } from '../sim/map';
+import { buildEdges, layerAt, type EdgeField } from '../render/edges';
+import { Decor, Ground, Prop, WATER_Z, type GameMap } from '../sim/map';
 import { BLADE, INK, litColor, paletteData, ROWS, type GpuStyle, type Season } from './palette';
 import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
 import { GPU_STYLES } from './styles';
@@ -119,57 +120,30 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
       tileData[o + 2] = info.higher[k];
       tileData[o + 3] = Math.min(3, map.level[k]) * 64 + (map.variant[k] % 64);
     }
-  const R = 8;
-  const shoreData = new Uint8Array(n * R * n * R * 4);
-  for (let cy = 0; cy < n * R; cy++)
-    for (let cx = 0; cx < n * R; cx++) {
-      const x = (cx + 0.5) / R, y = (cy + 0.5) / R;
-      const ti = Math.floor(x), tj = Math.floor(y);
-      if (!info.nearWater[map.idx(ti, tj)]) { shoreData[(cy * n * R + cx) * 4] = 255; shoreData[(cy * n * R + cx) * 4 + 1] = 255; continue; }
-      const wet = map.isWater(ti, tj);
-      let best = 3.2;
-      for (let dj = -3; dj <= 3; dj++)
-        for (let di = -3; di <= 3; di++) {
-          const ni = ti + di, nj = tj + dj;
-          if (!map.inside(ni, nj) || map.isWater(ni, nj) === wet) continue;
-          const dx = x < ni ? ni - x : x > ni + 1 ? x - ni - 1 : 0, dy = y < nj ? nj - y : y > nj + 1 ? y - nj - 1 : 0;
-          best = Math.min(best, Math.hypot(dx, dy));
-        }
-      const o = (cy * n * R + cx) * 4;
-      shoreData[o] = wet ? 0 : (best / 3.2) * 255;
-      shoreData[o + 1] = wet ? (best / 3.2) * 255 : 0;
-      shoreData[o + 3] = 255;
-    }
-  // B: soft "shallow ford" mask (box-blurred), so fords fade into deep water instead of tile steps
-  {
-    const W = n * R, tmp = new Float32Array(W * W), rad = 5;
-    for (let cy = 0; cy < W; cy++)
-      for (let cx = 0; cx < W; cx++) {
-        const ti = Math.floor(cx / R), tj = Math.floor(cy / R);
-        tmp[cy * W + cx] = map.ground[map.idx(ti, tj)] === Ground.Shallow || !map.isWater(ti, tj) ? 1 : 0;
-      }
-    const blur = (src: Float32Array, dx: number, dy: number) => {
-      const out = new Float32Array(W * W);
-      for (let cy = 0; cy < W; cy++)
-        for (let cx = 0; cx < W; cx++) {
-          let acc = 0, cnt = 0;
-          for (let k = -rad; k <= rad; k++) {
-            const x = cx + k * dx, y = cy + k * dy;
-            if (x < 0 || y < 0 || x >= W || y >= W) continue;
-            acc += src[y * W + x]; cnt++;
-          }
-          out[cy * W + cx] = acc / cnt;
-        }
-      return out;
-    };
-    const bl = blur(blur(tmp, 1, 0), 0, 1);
-    for (let k = 0; k < W * W; k++) shoreData[k * 4 + 2] = Math.round(bl[k] * 255);
+  // organic borders (shared with the baked styles): smooth material fields and shore distances
+  const edges = buildEdges(map);
+  const EW = edges.W;
+  const shoreData = new Uint8Array(EW * EW * 4), edgeA = new Uint8Array(EW * EW * 4), edgeB = new Uint8Array(EW * EW * 4);
+  const u8 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let c = 0; c < EW * EW; c++) {
+    const o = c * 4, f = c * 8;
+    shoreData[o] = u8(edges.toWater[c] / 3.2);
+    shoreData[o + 1] = u8(edges.toLand[c] / 3.2);
+    // B: ford mask, 1 in shallow water and on land, fading to 0 in deep water
+    const deep = edges.f[f + 7];
+    shoreData[o + 2] = u8(1 - Math.min(1, Math.max(0, (deep - 0.3) / 0.4)));
+    shoreData[o + 3] = 255;
+    for (let L = 1; L <= 4; L++) edgeA[o + L - 1] = u8(edges.f[f + L]);
+    for (let L = 5; L <= 7; L++) edgeB[o + L - 5] = u8(edges.f[f + L]);
+    edgeB[o + 3] = 255;
   }
   const cast = casters(map);
   const shadows = new ShadowGrids(map, cast, st.shadow);
   const textures = {
     tile: dataTex(n, n, tileData, false),
-    shore: dataTex(n * R, n * R, shoreData, true),
+    shore: dataTex(EW, EW, shoreData, true),
+    edgeA: dataTex(EW, EW, edgeA, true),
+    edgeB: dataTex(EW, EW, edgeB, true),
     shadow: dataTex(shadows.cells, shadows.cells, shadows.rgba(), true),
     summer: dataTex(4, ROWS, paletteData('summer', style), false),
     autumn: dataTex(4, ROWS, paletteData('autumn', style), false),
@@ -189,7 +163,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
   const toon = style === 'toon';
   const shaders = {
-    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source }),
+    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source, uEdgeA: textures.edgeA.source, uEdgeB: textures.edgeB.source }),
     water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
     object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${style}-object`, {}),
     flame: mk(FLAME_FRAG, `${style}-flame`, {}),
@@ -207,8 +181,26 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   for (const q of terrainPolys(map, proj)) {
     const i = q.owner % n, j = Math.floor(q.owner / n);
     const raised = map.raised(i, j);
+    if (q.mat === M.Bank) continue; // the organic shore replaces the little bank walls
     const isWater = q.face === 0 && (q.mat === M.Water || q.mat === M.Shallow);
-    const b = isWater ? waterB : raised ? group(i + j + map.topHeight(i, j)) : ground;
+    const tb = raised ? group(i + j + map.topHeight(i, j)) : ground;
+    const b = isWater ? waterB : tb;
+    if (q.face === 0 && !edges.fixed[q.owner]) {
+      const lv = map.level[q.owner];
+      if (isWater) {
+        // land that reaches into the water tile: drawn by the terrain shader at land height (water parts discard)
+        const up = (v: V3): V3 => [v[0], v[1], lv];
+        const n0: V3 = [0, 0, 1];
+        tb.tri(up(q.pts[0]), up(q.pts[1]), up(q.pts[2]), n0, n0, n0, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+        tb.tri(up(q.pts[0]), up(q.pts[2]), up(q.pts[3]), n0, n0, n0, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+      } else if (nearWaterSameLevel(map, i, j)) {
+        // water under shore land, seen where the organic water edge reaches into this tile
+        const dn = (v: V3): V3 => [v[0], v[1], lv + WATER_Z];
+        const n0: V3 = [0, 0, 1];
+        waterB.tri(dn(q.pts[0]), dn(q.pts[1]), dn(q.pts[2]), n0, n0, n0, M.Water, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+        waterB.tri(dn(q.pts[0]), dn(q.pts[2]), dn(q.pts[3]), n0, n0, n0, M.Water, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+      }
+    }
     const [a, bb, c, d] = q.pts;
     const top = Math.max(a[2], bb[2]);
     // faces carry (face, bottom z) in uv and their top height in hz
@@ -249,7 +241,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
       if (prims.length) tessellate(prims, objGroup(key), { origin: [cx, cy, z], toCam, detail: map.prop[k] === Prop.Tree ? 0.85 : 1 });
       const d = map.decor[k];
       if (d !== Decor.None && map.prop[k] === Prop.None) tessellate(decorPrims(d, map.variant[k]), objGroup(key - 0.3), { origin: [cx + (hash2(i, j, 2) - 0.5) * 0.3, cy + (hash2(i, j, 3) - 0.5) * 0.3, z], toCam, detail: 0.6 });
-      if (map.ground[k] === Ground.TallGrass && map.prop[k] === Prop.None && map.building[k] < 0) addTallGrass(map, i, j, z, objGroup(key - 0.45), objGroup(key + 0.45));
+      if (map.prop[k] === Prop.None && map.building[k] < 0 && !edges.fixed[k] && (edges.prio[k] === 2 || edges.near[k])) addTallGrass(map, edges, i, j, z, objGroup(key - 0.45), objGroup(key + 0.45));
       if (map.ground[k] === Ground.Bridge) {
         const wet = (a: number, b: number) => map.inside(a, b) && map.isWater(a, b);
         if (wet(i, j - 1)) tessellate(PROPS.bridgeRail('x'), objGroup(i + j + 0.05), { origin: [i, j, 0], toCam });
@@ -304,14 +296,16 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
 }
 
 /** Tall grass as blades: the half behind the tile centre and the half in front (hides Pokémon's feet). */
-function addTallGrass(map: GameMap, i: number, j: number, z: number, back: Builder, front: Builder) {
-  const v = map.variant[map.idx(i, j)];
+function addTallGrass(map: GameMap, edges: EdgeField, i: number, j: number, z: number, back: Builder, front: Builder) {
+  const k0 = map.idx(i, j);
+  const v = map.variant[k0];
   for (let a = 0; a < 4; a++)
     for (let c = 0; c < 4; c++) {
       const fx = (a + 0.5) / 4 + (hash2(i * 4 + a, j * 4 + c, v) - 0.5) * 0.15;
       const fy = (c + 0.5) / 4 + (hash2(i * 4 + a, j * 4 + c, v + 9) - 0.5) * 0.15;
       const b = fx + fy < 1 ? back : front;
       const bx = i + fx, by = j + fy;
+      if (layerAt(edges, k0, bx, by) !== 2) continue; // only where the organic tall-grass patch is
       for (let k = 0; k < 4; k++) {
         const ang = (k / 4) * Math.PI + hash2(a, c, k + v) * 0.6;
         const h = 0.32 + hash2(a + k, c, 3) * 0.16;
@@ -356,4 +350,15 @@ function minimapColors(map: GameMap, season: Season, style: GpuStyle): Uint8Clam
       out[k * 4] = Math.min(255, c[0] * f); out[k * 4 + 1] = Math.min(255, c[1] * f); out[k * 4 + 2] = Math.min(255, c[2] * f); out[k * 4 + 3] = 255;
     }
   return out;
+}
+
+function nearWaterSameLevel(map: GameMap, i: number, j: number): boolean {
+  if (map.ramp[map.idx(i, j)] >= 0) return false;
+  const lv = map.level[map.idx(i, j)];
+  for (let dj = -1; dj <= 1; dj++)
+    for (let di = -1; di <= 1; di++) {
+      const ni = i + di, nj = j + dj;
+      if (map.inside(ni, nj) && map.isWater(ni, nj) && map.level[map.idx(ni, nj)] === lv) return true;
+    }
+  return false;
 }

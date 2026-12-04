@@ -95,6 +95,18 @@ export const CONFIG = {
       /** Blur passes over the fog canvas (each a 3×3 box at fog resolution). */
       blur: 2,
     },
+    /** Organic ground borders (src/render/edges.ts). */
+    edges: {
+      /** Field samples per tile. */
+      res: 8,
+      /** Slow bend of every border (tiles) and its scale (tiles per bend). */
+      warp: 0.3,
+      warpScale: 1.9,
+      /** Fine wiggle on top of the bend (tiles). */
+      wiggle: 0.14,
+      /** 0 = borders follow the tiles closely (Catmull-Rom), 1 = very round (B-spline). */
+      smooth: 0.55,
+    },
   },
 
   /** PMD frame durations are in 1/60 s game frames. */

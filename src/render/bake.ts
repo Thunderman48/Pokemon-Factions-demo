@@ -7,6 +7,7 @@ import type { PackId, PixelPack, Sprite2D } from '../packs/types';
 import { Decor, GameMap, Ground, Prop, type MapData } from '../sim/map';
 import { packAtlas, type AtlasFrame, type Img } from './atlas';
 import { ShadowGrids, type Caster } from './shadows';
+import { buildEdges, layerAt } from './edges';
 import { bakeChunk, makeProj, terrainPolys, tileInfo, type Chunk, type OccluderPiece } from './terrain';
 import { traceSprite, type Prim } from './trace';
 
@@ -75,6 +76,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const traced = (key: string, prims: () => Prim[]) => sprite(key, () => traceSprite(prims(), pack, traceOpt));
   const from2d = (s: Sprite2D) => ({ w: s.w, h: s.h, data: s.data, ax: s.ax, ay: s.ay });
 
+  const edges = buildEdges(map);
   const instances: Inst[] = [];
   const casters: Caster[] = [];
   const addInst = (kind: InstKind, frame: number, wx: number, wy: number, wz: number, key: number, tile: number, frames?: number[]) => {
@@ -130,10 +132,11 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
         }
       }
       // tall grass: back and front halves so Pokémon standing in it are half hidden
-      if (map.ground[k] === Ground.TallGrass && pr === Prop.None && map.building[k] < 0) {
+      const gm = pr === Prop.None && map.building[k] < 0 && !edges.fixed[k] ? tallMask(edges, k, i, j) : 0;
+      if (gm) {
         const gv = map.variant[k] % 3;
-        const fb = sprite(`grass:b:${gv}`, () => from2d(pack.tallGrass(T * S, gv, false)));
-        const ff = sprite(`grass:f:${gv}`, () => from2d(pack.tallGrass(T * S, gv, true)));
+        const fb = sprite(`grass:b:${gv}:${gm}`, () => from2d(pack.tallGrass(T * S, gv, false, gm)));
+        const ff = sprite(`grass:f:${gv}:${gm}`, () => from2d(pack.tallGrass(T * S, gv, true, gm)));
         addInst('grass', fb, cx, cy, z, key - 0.45, k);
         addInst('grass', ff, cx, cy, z, key + 0.45, k);
       }
@@ -209,7 +212,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   gx0 = Math.floor(gx0); gy0 = Math.floor(gy0); gx1 = Math.ceil(gx1); gy1 = Math.ceil(gy1);
   const chunks: Chunk[] = [];
   const cols = Math.ceil((gx1 - gx0) / CHUNK), rows = Math.ceil((gy1 - gy0) / CHUNK);
-  const inp = { map, pack, proj, polys, info, shadows, decor, occluderTiles };
+  const inp = { map, pack, proj, polys, info, shadows, decor, occluderTiles, edges };
   let done = 0;
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
@@ -267,3 +270,12 @@ export function transferables(r: BakeResult): ArrayBuffer[] {
 }
 
 export type { PixelPack };
+
+/** Which of a tile's 3×3 grass clumps stand on tall grass (follows the organic border). */
+function tallMask(edges: ReturnType<typeof buildEdges>, k: number, i: number, j: number): number {
+  if (!edges.near[k]) return edges.prio[k] === 2 ? 511 : 0;
+  let m = 0;
+  for (let a = 0; a < 3; a++)
+    for (let c = 0; c < 3; c++) if (layerAt(edges, k, i + (a + 0.5) / 3, j + (c + 0.5) / 3) === 2) m |= 1 << (a * 3 + c);
+  return m;
+}

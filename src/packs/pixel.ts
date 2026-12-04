@@ -255,8 +255,8 @@ const pack: PixelPack = {
 
   props: makeProps({ lobes: 7, canopy: 1.14, trunk: 1.05, pineTiers: 5 }),
 
-  tallGrass(T, variant, front) {
-    return tallGrassSprite(T, variant, front, ramp('#2a5a32', '#3c7a38', '#5a9a40', '#86bc4e', '#b0d866'), C.outline, 5);
+  tallGrass(T, variant, front, mask) {
+    return tallGrassSprite(T, variant, front, ramp('#2a5a32', '#3c7a38', '#5a9a40', '#86bc4e', '#b0d866'), C.outline, 5, mask);
   },
 
   decor(kind, T, v) {

@@ -169,7 +169,23 @@ uniform sampler2D uShadow;
 uniform sampler2D uShore;
 ${COMMON}
 
-bool soft(int m) { return m == M_GRASS || m == M_FLOWERS || m == M_TALL || m == M_DIRT || m == M_SAND; }
+
+uniform sampler2D uEdgeA;
+uniform sampler2D uEdgeB;
+// organic ground borders: the smooth nested material fields from src/render/edges.ts
+int edgeMat(vec2 p) {
+  vec2 uv = p / uMapN;
+  vec4 b = texture(uEdgeB, uv);
+  if (b.b >= 0.5) return M_WATER;
+  if (b.g >= 0.5) return M_SHALLOW;
+  if (b.r >= 0.5) return M_PAVED;
+  vec4 a = texture(uEdgeA, uv);
+  if (a.a >= 0.5) return M_SAND;
+  if (a.b >= 0.5) return M_DIRT;
+  if (a.g >= 0.5) return M_TALL;
+  if (a.r >= 0.5) return M_FLOWERS;
+  return M_GRASS;
+}
 
 void main(void) {
   vec3 w = vWorld;
@@ -232,13 +248,10 @@ void main(void) {
   }
   float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadow * 0.75) - ao * 0.4;
 
-  // organic borders between soft grounds (grass, dirt, sand): look up the material a little off
-  if (soft(mat)) {
-    vec2 jitter = (vec2(noise(w.xy * 2.3), noise(w.xy * 2.3 + 9.1)) - 0.5) * 0.55;
-    ivec2 tj = clamp(ivec2(floor(w.xy + jitter)), ivec2(0), ivec2(int(uMapN) - 1));
-    vec4 t2 = texelFetch(uTileTex, tj, 0) * 255.0;
-    int m2 = int(t2.r + 0.5);
-    if (floor(t2.a / 64.0) == level && soft(m2)) mat = m2;
+  // organic borders: the ground comes from the smooth fields; water shows through from the layer below
+  if (mat != M_BRIDGE && mat != M_STAIRS) {
+    mat = edgeMat(w.xy);
+    if (mat == M_WATER || mat == M_SHALLOW) discard;
   }
 
   float sw = fbm(w.xy * 0.22) - 0.5;                                        // big light swaths
@@ -509,7 +522,23 @@ uniform sampler2D uShore;
 uniform float uInk;
 ${TOON_COMMON}
 
-bool soft(int m) { return m == M_GRASS || m == M_FLOWERS || m == M_TALL || m == M_DIRT || m == M_SAND; }
+
+uniform sampler2D uEdgeA;
+uniform sampler2D uEdgeB;
+// organic ground borders: the smooth nested material fields from src/render/edges.ts
+int edgeMat(vec2 p) {
+  vec2 uv = p / uMapN;
+  vec4 b = texture(uEdgeB, uv);
+  if (b.b >= 0.5) return M_WATER;
+  if (b.g >= 0.5) return M_SHALLOW;
+  if (b.r >= 0.5) return M_PAVED;
+  vec4 a = texture(uEdgeA, uv);
+  if (a.a >= 0.5) return M_SAND;
+  if (a.b >= 0.5) return M_DIRT;
+  if (a.g >= 0.5) return M_TALL;
+  if (a.r >= 0.5) return M_FLOWERS;
+  return M_GRASS;
+}
 
 void main(void) {
   vec3 w = vWorld;
@@ -570,12 +599,10 @@ void main(void) {
   float wob = (noise(w.xy * 3.0) - 0.5) * 0.12;
   bool inShade = shadow + wob > 0.42 || ao + wob > 0.55;
 
-  if (soft(mat)) {
-    vec2 jitter = (vec2(noise(w.xy * 1.6), noise(w.xy * 1.6 + 9.1)) - 0.5) * 0.5;
-    ivec2 tj = clamp(ivec2(floor(w.xy + jitter)), ivec2(0), ivec2(int(uMapN) - 1));
-    vec4 t2 = texelFetch(uTileTex, tj, 0) * 255.0;
-    int m2 = int(t2.r + 0.5);
-    if (floor(t2.a / 64.0) == level && soft(m2)) mat = m2;
+  // organic borders: the ground comes from the smooth fields; water shows through from the layer below
+  if (mat != M_BRIDGE && mat != M_STAIRS) {
+    mat = edgeMat(w.xy);
+    if (mat == M_WATER || mat == M_SHALLOW) discard;
   }
   float shore = texture(uShore, w.xy / uMapN).r * 3.2;
 

@@ -93,7 +93,8 @@ export interface PixelPack {
   shadeWater(s: Surface, out: Uint8ClampedArray, o: number): void;
   shadeObject(s: Surface, out: Uint8ClampedArray, o: number): void;
   props: PropStyle;
-  tallGrass(T: number, variant: number, front: boolean): Sprite2D;
+  /** mask: 9 bits, one per clump on a 3×3 grid (bit a*3+c), so the patch edge can follow the organic border. */
+  tallGrass(T: number, variant: number, front: boolean, mask?: number): Sprite2D;
   decor(kind: number, T: number, variant: number): Sprite2D | null;
   flame(T: number, frame: number): Sprite2D;
   grade: GradeParams;

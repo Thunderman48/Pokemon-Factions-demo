@@ -5,6 +5,7 @@ import type { PixelPack, Sprite2D, Surface } from '../packs/types';
 import { Decor, GameMap, Ground } from '../sim/map';
 import { M, SUN } from './materials';
 import type { ShadowGrids } from './shadows';
+import { borderAt, gridAt, LAYER_MATS, layerAt, type EdgeField } from './edges';
 
 type V3 = [number, number, number];
 
@@ -175,6 +176,7 @@ export interface BakeTerrainInput {
   shadows: ShadowGrids;
   decor: Map<string, Sprite2D | null>;
   occluderTiles: Set<number>;
+  edges: EdgeField;
 }
 
 export interface OccluderPiece {
@@ -191,7 +193,7 @@ export interface OccluderPiece {
  * Shade one chunk. Writes occluder pixels into `occ` (pieces for blocks that can hide units).
  */
 export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: number, ch: number, occ: Map<number, OccluderPiece>): Chunk {
-  const { map, pack, proj, polys, info, shadows } = inp;
+  const { map, pack, proj, polys, info, shadows, edges } = inp;
   const n = map.n;
   // 1 px border so outlines see their neighbours
   const X0 = cx - 1, Y0 = cy - 1, W = cw + 2, Hh = ch + 2;
@@ -258,7 +260,15 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
       s.ndl = s.nx * SUN[0] + s.ny * SUN[1] + s.nz * SUN[2];
       s.tint = map.variant[tile];
       s.part = tile;
-      if (pl.face === 0) {
+      // organic borders: the ground material comes from the smooth fields, not the tile
+      let layer = -1;
+      const organic = !edges.fixed[tile] && (pl.face === 0 || pl.mat === M.Bank);
+      if (organic) {
+        layer = layerAt(edges, tile, wx, wy);
+        s.mat = LAYER_MATS[layer];
+        if (pl.face !== 0) { s.face = 0; s.nx = 0; s.ny = 0; s.nz = 1; s.ndl = SUN[2]; }
+      }
+      if (s.face === 0) {
         s.u = wx; s.v = wy;
         // distance to a cliff rim
         const lm = info.lower[tile];
@@ -299,21 +309,17 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
         s.faceH = zTop - zBot;
         s.ao = Math.max(0, 1 - s.edge / 0.35) * 0.6;
       }
-      // shore distance
+      // shore distance (from the smooth water edge)
       let shore = 9;
-      if (info.nearWater[tile]) {
-        const isW = map.isWater(ti, tj);
-        for (let dj = -2; dj <= 2; dj++)
-          for (let di = -2; di <= 2; di++) {
-            const ni = ti + di, nj = tj + dj;
-            if (!map.inside(ni, nj)) continue;
-            if (map.isWater(ni, nj) !== isW) shore = Math.min(shore, distToTile(wx, wy, ni, nj));
-          }
+      if (info.nearWater[tile] || edges.near[tile]) {
+        const wetHere = layer >= 0 ? layer >= 6 : map.isWater(ti, tj);
+        shore = Math.min(9, gridAt(wetHere ? edges.toLand : edges.toWater, edges, wx, wy));
       }
       s.shore = shore;
-      // border to a different ground material (for rims and organic edges)
+      // border to a different ground material (for rims and grass creeping over paths)
       let border = 9, bmat = 0;
-      if (pl.face === 0 && info.diff[tile]) {
+      if (layer >= 0) [border, bmat] = borderAt(edges, tile, wx, wy, layer);
+      else if (pl.face === 0 && info.diff[tile]) {
         const myMat = info.mat[tile];
         for (let dj = -1; dj <= 1; dj++)
           for (let di = -1; di <= 1; di++) {

@@ -260,8 +260,8 @@ const pack: PixelPack = {
 
   props: makeProps({ lobes: 5, canopy: 1.0, trunk: 1.0, pineTiers: 4 }),
 
-  tallGrass(T, variant, front) {
-    return tallGrassSprite(T, variant, front, ramp('#2f7446', '#3f8c52', '#58a862', '#86c67a'), hex('#21503a'), 4);
+  tallGrass(T, variant, front, mask) {
+    return tallGrassSprite(T, variant, front, ramp('#2f7446', '#3f8c52', '#58a862', '#86c67a'), hex('#21503a'), 4, mask);
   },
 
   decor(kind, T, v) {
@@ -292,7 +292,7 @@ export default pack;
 // ---------------------------------------------------------------- shared 2D sprite makers (also used by other packs)
 
 /** A tile of tall grass, split into the half behind and the half in front of the tile centre. */
-export function tallGrassSprite(T: number, variant: number, front: boolean, r: RGB[], outline: RGB, blades = 5): Sprite2D {
+export function tallGrassSprite(T: number, variant: number, front: boolean, r: RGB[], outline: RGB, blades = 5, mask = 511): Sprite2D {
   const ch = Math.round(T * 0.48), cw = Math.round(T * 0.44);
   const W = T * 2 + 6, Hh = T + ch + 6;
   const b = new Buf(W, Hh);
@@ -300,6 +300,7 @@ export function tallGrassSprite(T: number, variant: number, front: boolean, r: R
   const clumps: [number, number][] = [];
   for (let a = 0; a < 3; a++)
     for (let c = 0; c < 3; c++) {
+      if (!((mask >> (a * 3 + c)) & 1)) continue;
       const fx = (a + 0.5) / 3 + (hash2(a, c, variant * 7 + 1) - 0.5) * 0.12;
       const fy = (c + 0.5) / 3 + (hash2(a, c, variant * 7 + 2) - 0.5) * 0.12;
       if ((fx + fy < 1) === front) continue;
