@@ -10,47 +10,48 @@ Five switchable art styles, all on the isometric view, all drawn by code (no ima
 | --- | --- | --- | --- | --- |
 | **Classic** (Gen 3) | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | ~2.5 s / ~2.7 s | 13 / 4 |
 | **Pixel** (Lush) | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, dark purple outlines, heavy shadows | ~2.4 s / ~2.0 s | 13 / 5 |
-| **Retro** (Painterly) | 6, 8, grass tutorial | No outlines, dithered soft light, long cool shadows, brush-stroke grass, warm stone | ~1.8 s / ~2.1 s | 13 / 5 |
+| **Retro** (Painterly) | 6, 8, grass tutorial; rendering like the original StarCraft (1998) | Rendered like StarCraft's pre-rendered sprites, keeping Retro's own colours: per-pixel 3D light with crisp shadows and specular highlights, grainy (random) dithering instead of a soft pattern, dense gritty ground texture (grass blades, pebbles, chiselled slabs, cracked rock), no outlines. Brighter, clearer colours than before | ~3 s / not re-measured | 11 / – |
 | **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
-| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. Pushed toward the ruins-and-pond image: light yellow-green grass with big, defined, cooler swaths, crisp long teal shadows, warm pink stone slabs with grass in the gaps, light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
+| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
 
 Build time and FPS are measured in headless Chrome with a software GPU on the build machine, so they are much lower than on a real device. The old baked "Painted" pack (low-poly, thick outlines) was removed; Toon replaces it.
 
-**Buildings:** one look now. The medieval designs and the BUILDINGS row are gone. Every building was redesigned as an older, general building in the style of *Pokémon Legends: Arceus* (Jubilife Village, Galaxy HQ, base camps, the Craftworks): white plaster and dark timber, dark kawara tile roofs, canvas tents, paper lanterns. Each building has its own silhouette:
+**Buildings:** one look, in a **rustic fantasy village** style (your pick): stone and timber, round towers, domes, thatch, slate and wooden shingle roofs, like a Warcraft III human town mixed with old Pokémon towns. Nothing Japanese is left (no tile roofs, door curtains or paper lanterns). Each building has its own shape:
 
 | Building | Design |
 | --- | --- |
 | Command Center 1 | Base camp: a big wall tent, two small tents, supplies and a flag |
-| Command Center 2 | Timber hall with a tiled roof, a woodshed and a fenced yard |
-| Command Center 3 | Two-storey lodge with a hipped tile roof, a pent roof and a front veranda |
-| Command Center 4 | Smaller lodge, a side wing, and a walled yard with a roofed gatehouse |
-| Command Center 5 | Galaxy-HQ-style hall with a clock tower and an entrance porch |
-| Command Center 6 | Grand HQ: a taller clock tower with two roof rings and a Mega Stone beacon, stone lanterns, more flags |
-| Pokémon Center | Low wooden healing lodge under a big red-tiled roof, with a deck, a red doorway curtain, lanterns, a bench and a water barrel |
-| Storehouse | Japanese *kura*: thick white walls, a dark lower band, a heavy tile roof; crates, sacks and berry baskets beside it |
-| Training Ground | Fenced dirt arena with straw dummies, targets, boulders, an open shed and a log gate |
-| Pokémon Lab | Research house with a round observatory tower, a brass telescope, a chimney and a skylight |
-| Altar (Regigigas) | Dotted stone trilithon on a stepped base, with the three Regi orbs |
-| Altar (Arceus) | Ring of pale pillars (some broken) on a stepped round platform, with a crystal |
-| Mega Stone Mine | Unchanged: the timber mine mouth with rails, a cart and crystals |
-| Watchtower | Tall, thin lookout on four braced stilts, with a ladder, a pointed tile roof and a lantern |
+| Command Center 2 | Log longhouse under a steep thatch roof, inside a log palisade with a gate, and a well |
+| Command Center 3 | Town hall: stone ground floor, half-timbered upper floor, a steep slate roof, and a round corner tower |
+| Command Center 4 | The town hall with a second round tower and a crenellated front wall with an arched gate |
+| Command Center 5 | Stone keep with corner turrets and a tall clock tower under a slate spire |
+| Command Center 6 | Bigger keep with a fourth turret and a taller spire topped by a glowing Mega Stone |
+| Pokémon Center | Round healing hall under a red-and-white Poké Ball dome with a lantern on top, a porch, a herb garden |
+| Storehouse | Barn with a gambrel roof and big double doors, a round grain silo, crates, sacks and berry baskets |
+| Training Ground | Fenced dirt arena with straw dummies, targets, a staff rack, an open thatch lean-to and a log gate |
+| Pokémon Lab | Tall stone observatory tower with a metal dome and telescope, and a glass greenhouse |
+| Altar (Regigigas), 6 × 6 | **Snowpoint Temple** (*Legends: Arceus*): a teal stone-block temple in three stepped storeys, grooved pillars, a big dark doorway with steps going down, a dotted (braille-like) lintel, wall torches, icicles, and an avenue of six Regi guardian statues (rock, ice, steel) |
+| Altar (Arceus), 6 × 6 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, white marble columns with a blue band and gold trim (all but one broken into jagged shards), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
+| Mega Stone Mine | Medieval timber, now a shaft going down into the ground: a dark hole with stone inner walls, frames sinking into it, rails running down, a headframe with a winch wheel, an ore bin, a cart and crystals (the big rock mound is gone) |
+| Watchtower | Tall lookout on four braced stilts, with a ladder, a cone shingle roof, a pennant and an iron lantern |
 | Safe House | Shelter dug into a grass mound, with a round door and window, a stone wall and an air vent |
 | Campfire | Two small tents, a stone ring, log seats, and a pot on a tripod over the (animated) fire |
-| Stone converter | Craftworks-style forge: an open timber pavilion over a stone kiln and chimney, an anvil, a barrel and a cart of glowing stones |
+| Stone converter | Stone beehive kiln with a glowing mouth and a tall chimney, bellows, and an open thatch lean-to with the anvil and a cart of glowing stones |
 
 Every building also has an under-construction stage (half-built with scaffolding and materials).
 
-**Pokémon marks:** kept where they fit: a Poké Ball on the camp and HQ flags, the healing lodge's curtain, the storehouse gable crest (like a family crest on a real kura), the tier 4 gatehouse and the Training Ground gate plaque, and the HQ porch gable. The old "P" and "M" signs are gone.
+**Shrine references:** screenshots of the Temple of Sinnoh, the Spear Pillar (BDSP), the Hall of Origin and the Snowpoint Temple from Serebii's *Legends: Arceus* and BDSP pages. The models are simplified original shapes based on them, not copied game assets.
+
+**Pokémon marks:** where they fit: Poké Ball flags (camp, longhouse, keep), the Pokémon Center's dome and door crest, the longhouse and Training Ground gate plaques, the town-hall and keep banners, the keep door crest and the tier 4 gate.
 
 **Open / guesses:**
-- Building footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and where they sit on the map are my placement.
+- The altars are 6 × 6 tiles now (your pick); other footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and map positions are my placement. The wiki doesn't give building sizes; worth adding there.
+- Which building gets which shape (longhouse, keep, round Poké Ball hall, barn and silo, observatory, kiln…) is my guess from each building's role.
 - Altars come in two variants because the wiki names two hero altars.
 - The tile size switch is kept, but the art is tuned for 24 px tiles.
 - On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
-- The building designs are my reading of the Hisui look; which building gets which shape (camp, lodge, kura, observatory, forge…) is my guess from the building's role.
 - Toon colours, outline width and shadow length are my first pass (all in `src/gpu/palette.ts` and `src/gpu/styles.ts`).
-- The Painted changes only touch colours and shaders; tree and ruin shapes are the same as before.
-
+- Retro's grain, highlight strength and colour grade are first-pass numbers at the top of `src/packs/retro.ts`.
 
 My first impressions from building the test. Your own play on a real PC and phone should decide.
 

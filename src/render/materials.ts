@@ -13,8 +13,8 @@ export enum M {
   RoofRed, RoofBlue, RoofSlate, RoofGreen, RoofOrange, Glass, GlassLit, DoorWood, DoorGlass, Metal, Gold,
   ClothRed, ClothBlue, ClothWhite, ClothPurple, Fire, Crystal, Sod, Hay, Crate, Sack, Field, FieldLine,
   PokeBall, SignP, SignM, Lamp, Scaffold, Ash, WaterPool, Unown, Rope,
-  // Hisui-style buildings: dark kawara roof tile, tent canvas, paper lantern (glows)
-  RoofTile, Canvas, PaperLantern,
+  // rustic buildings and shrines: wooden shingle roof, tent canvas, teal temple stone, white marble
+  Shingle, Canvas, TempleStone, Marble,
 }
 
 /** Build-time sun direction (toward the sun): from the screen's left, a little behind, high up. */

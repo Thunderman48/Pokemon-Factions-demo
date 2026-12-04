@@ -1,12 +1,13 @@
-// Painterly Light: modelled on the owner's references 6 and 8 (soft iso pixel paintings) and the
-// grass tutorial palette. No outlines; light and shadow are painted with ordered dithering between
-// a few tones; long cool cast shadows; brush-stroke grass with big light and shadow swaths; warm
-// layered stone; calm reflective water. Runtime: soft haze grade, gentle water and wind.
+// Retro: rendered like the original StarCraft (1998), keeping this style's own colours. StarCraft's
+// sprites are 3D renders reduced to a small palette, so: per-pixel 3D light with crisp shadows and
+// specular highlights, grainy (random, not ordered) dithering between tones, and dense, gritty
+// texture detail on the ground (grass blades, pebbles, chiselled slabs, cracked rock strata).
+// No outlines. Runtime: a clear, bright grade with gentle water and wind.
 import { M } from '../render/materials';
-import { bayer, clamp01, fbm, hash2, hex, noise2, pick, put, ramp, type RGB } from '../render/util';
+import { bayer, clamp01, fbm, grainPick, hash2, hex, noise2, put, ramp, type RGB } from '../render/util';
 import { brightness, makeProps, stamp } from './common';
 import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './classic';
-import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Style } from './materials';
+import { BASE_RAMPS, makeRamps, shadeObjectGeneric, specular, type Style } from './materials';
 import type { PixelPack, Surface } from './types';
 
 const C = {
@@ -26,7 +27,10 @@ const C = {
   flowers: [hex('#f8f0d0'), hex('#f8d070'), hex('#f0b0a0')],
 };
 
-const STYLE: Style = { amb: 0.1, diff: 0.78, shadowK: 0.7, aoK: 0.45, dither: 1.1, pattern: 0.7 };
+const STYLE: Style = { amb: 0.16, diff: 0.84, shadowK: 0.72, aoK: 0.4, dither: 0, pattern: 0.75, grain: 0.6, spec: 0.75 };
+
+/** Grain amount for terrain picks (StarCraft-like rendered texture). */
+const GRAIN = 0.55;
 
 const RAMPS = makeRamps({
   [M.Leaves]: ['#1c3a44', '#22504c', '#2e6a50', '#448650', '#62a250', '#88be56', '#b4d86a'],
@@ -49,15 +53,22 @@ const RAMPS = makeRamps({
 
 const frac = (v: number) => v - Math.floor(v);
 
-/** Pick from a ramp with ordered dithering (the painterly look). */
-function dpick(r: RGB[], v: number, s: Surface, d = 1): RGB {
-  return pick(r, v, s.sx, s.sy, d);
+/** Pick from a ramp with grainy dithering (the rendered-and-reduced look). */
+function dpick(r: RGB[], v: number, s: Surface, d = GRAIN): RGB {
+  return grainPick(r, v, s.sx, s.sy, d);
 }
 
 function lightOf(s: Surface): number {
-  // 1.0 on flat sunlit ground; less on slopes facing away, in shadow and in corners
+  // 1.0 on flat sunlit ground; less on slopes facing away, in crisp shadow and in corners
   const sun = clamp01(s.ndl / 0.82);
-  return clamp01(sun * (1 - s.shadow * 0.78) - s.ao * 0.4);
+  return clamp01(sun * (1 - s.shadow * 0.7) - s.ao * 0.3);
+}
+
+/** Dense world-anchored texture detail (-0.5..0.5): fine clumps plus per-texel grit. */
+function grit(s: Surface, scale: number, seed: number): number {
+  const fine = noise2(s.wx * scale, s.wy * scale, seed) - 0.5;
+  const px = hash2(Math.floor(s.wx * s.T * 1.4), Math.floor(s.wy * s.T * 1.4), seed + 1) - 0.5;
+  return fine * 0.75 + px * 0.25;
 }
 
 function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
@@ -65,7 +76,11 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
   const G = lv >= 2 ? C.grassTop : lv === 1 ? C.grassHigh : C.grass;
   const swath = fbm(s.wx * 0.2, s.wy * 0.2, 3, 21) - 0.5;
   const mottled = fbm(s.wx * 0.9, s.wy * 0.9, 2, 33) - 0.5;
-  let b = 0.22 + 0.48 * lightOf(s) + swath * 0.38 + mottled * 0.12;
+  let b = 0.3 + 0.52 * lightOf(s) + swath * 0.22 + mottled * 0.1 + grit(s, 6, 37) * 0.34;
+  // rendered grass blades: dark specks between them, bright tips catching the sun
+  const bl = hash2(Math.floor(s.wx * s.T * 1.4), Math.floor(s.wy * s.T * 0.7), 91);
+  if (bl > 0.94) b -= 0.26;
+  else if (bl < 0.05 && s.shadow < 0.5) b += 0.2;
   // horizontal brush strokes, lighter on the light side, darker on the shadow side
   const st = stamp(s, 0.28, 0.85, 71, 3, (dx, dy, r) => (dy === 0 && dx >= -1 - Math.floor(r * 2) && dx <= 1 ? 1 : -1));
   if (st === 1) b += b > 0.5 ? 0.1 : -0.08;
@@ -83,15 +98,15 @@ function shadeGrass(s: Surface, out: Uint8ClampedArray, o: number) {
 
 const pack: PixelPack = {
   id: 'retro',
-  name: 'Painterly Light',
+  name: 'Retro',
   kind: 'pixel',
   outline: null,
-  innerOutline: 0.12,
+  innerOutline: 0.06,
   terrainOutline: null,
-  shadow: { strength: 0.65, soft: 0.22, length: 1.25 },
+  shadow: { strength: 0.7, soft: 0.06, length: 1.25 },
   waterAnim: 0.55,
   wind: 0.55,
-  grade: { saturation: 0.96, contrast: 0.97, brightness: 1.02, warmth: 0.18, vignette: 0.14, haze: 0.55 },
+  grade: { saturation: 1.02, contrast: 1.08, brightness: 1.04, warmth: 0.06, vignette: 0.04, haze: 0.08 },
 
   shadeTerrain(s, out, o) {
     if (s.face !== 0) {
@@ -104,10 +119,15 @@ const pack: PixelPack = {
         return false;
       }
       // layered warm stone: lit faces warm, shadow faces cool; strata and soft occlusion at the base
-      const lit = s.face === 2 ? 0.62 : 0.26;
+      const lit = s.face === 2 ? 0.66 : 0.3;
       const strata = noise2(s.u * 1.5, s.v * 9, 41) - 0.5;
       const top = s.faceH - s.edge;
-      let b = lit + strata * 0.3 - (1 - clamp01(s.edge / 0.4)) * 0.22;
+      let b = lit + strata * 0.36 - (1 - clamp01(s.edge / 0.4)) * 0.22 + grit(s, 9, 47) * 0.22;
+      // rendered rock: bright ledges and dark vertical crevices
+      const crack = noise2(s.u * 4.5, s.v * 0.9, 49);
+      if (Math.abs(crack - 0.5) < 0.035) b -= 0.38;
+      else if (Math.abs(crack - 0.5) < 0.07) b += 0.12;
+      if (frac(s.v * 3 + strata * 0.6) < 0.08) b += 0.18;
       if (top * s.T < 2) b += 0.25;
       // grass hanging over the edge
       if (top < 0.05 + noise2(s.u * 8, 2) * 0.07) { put(out, o, dpick(C.grassHigh, 0.35 + lit * 0.4, s)); return false; }
@@ -119,32 +139,37 @@ const pack: PixelPack = {
         shadeGrass(s, out, o);
         return false;
       case M.TallGrass:
-        put(out, o, dpick(C.tall, 0.3 + 0.5 * lightOf(s), s));
+        put(out, o, dpick(C.tall, 0.38 + 0.5 * lightOf(s) + grit(s, 7, 43) * 0.4, s));
         return false;
       case M.Dirt: case M.Sand: {
         const r = s.mat === M.Dirt ? C.dirt : C.sand;
-        let b = 0.25 + 0.5 * lightOf(s) + (fbm(s.wx * 0.7, s.wy * 0.7, 2, 9) - 0.5) * 0.25;
+        let b = 0.32 + 0.5 * lightOf(s) + (fbm(s.wx * 0.7, s.wy * 0.7, 2, 9) - 0.5) * 0.2 + grit(s, 8, 51) * 0.3;
+        // pebbles: a lit top and a dark underside
+        const pb = noise2(s.wx * 9, s.wy * 9, 57);
+        if (pb > 0.74) b += noise2(s.wx * 9, s.wy * 9 - 0.12, 57) > 0.74 ? 0.22 : -0.22;
         if (s.shore < 0.2) b -= (0.2 - s.shore) * 1.2; // damp sand
         if (s.border * s.T < 2.5 && (s.borderMat === M.Grass || s.borderMat === M.Flowers)) b -= 0.1;
         put(out, o, dpick(r, b, s));
         return false;
       }
       case M.Paved: case M.Stairs: {
-        let b = 0.28 + 0.48 * lightOf(s);
+        let b = 0.34 + 0.5 * lightOf(s) + grit(s, 10, 61) * 0.22;
         if (s.mat === M.Stairs) {
           const f = frac(s.wz * 4 + 0.02);
           b += f < 0.22 ? -0.32 : f > 0.8 ? 0.12 : 0;
         } else {
           const st = stones(s.u, s.v, 0.42, 0.42, 13);
-          if ((st.f2 - st.f1) * s.T < 1.2) b -= 0.2;
-          b += (st.rnd - 0.5) * 0.14 - st.dv * 0.1;
+          const gap = (st.f2 - st.f1) * s.T;
+          if (gap < 1.2) b -= 0.32;
+          else if (gap < 2.4) b += st.dv < 0 ? 0.16 : -0.1; // chiselled bevel: lit far edge, dark near edge
+          b += (st.rnd - 0.5) * 0.16 - st.dv * 0.1;
         }
         put(out, o, dpick(C.paved, b, s));
         return false;
       }
       case M.Bridge: {
         const gap = frac(s.wx * 4) * 0.25 * s.T < 1;
-        put(out, o, dpick(C.bridge, (gap ? 0.1 : 0.35) + 0.45 * lightOf(s), s));
+        put(out, o, dpick(C.bridge, (gap ? 0.1 : 0.4) + 0.48 * lightOf(s) + grit(s, 12, 67) * 0.2, s));
         return false;
       }
       case M.Water: case M.Shallow: {
@@ -161,7 +186,7 @@ const pack: PixelPack = {
   shadeWater(s, out, o) {
     // deeper water darker; shallows show the bottom; slow reflections of the sky
     const depth = s.mat === M.Water ? clamp01(s.shore / 1.4) : clamp01(s.shore / 3) * 0.4;
-    let b = 0.78 - depth * 0.5 - s.shadow * 0.25;
+    let b = 0.84 - depth * 0.48 - s.shadow * 0.25;
     const refl = noise2(s.wx * 0.8 + s.wy * 1.6, s.wy * 6, 81);
     if (refl > 0.66) b += 0.18;
     put(out, o, dpick(C.water, b, s));
@@ -170,10 +195,10 @@ const pack: PixelPack = {
   shadeObject(s, out, o) {
     if (s.mat === M.Leaves || s.mat === M.LeavesAutumn || s.mat === M.LeavesPine) {
       const r = RAMPS.get(s.mat)!;
-      let b = brightness(s, 0.08, 0.85, 0.75, 0.45);
-      b += (noise2(s.wx * 4 + s.wz * 3, s.wy * 4 - s.wz * 2, 7) - 0.5) * 0.3;
+      let b = brightness(s, 0.14, 0.88, 0.75, 0.4) + specular(s, 0.5);
+      b += (noise2(s.wx * 4 + s.wz * 3, s.wy * 4 - s.wz * 2, 7) - 0.5) * 0.3 + (noise2(s.wx * 14, s.wy * 14 + s.wz * 9, 8) - 0.5) * 0.22;
       if (s.mat === M.LeavesPine) b += frac(s.wz * 3.4) < 0.2 ? -0.15 : 0;
-      put(out, o, pick(r, b, s.sx, s.sy, 1.0));
+      put(out, o, grainPick(r, b, s.sx, s.sy, 0.6));
       return;
     }
     shadeObjectGeneric(s, out, o, RAMPS, STYLE);

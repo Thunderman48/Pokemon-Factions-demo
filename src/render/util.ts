@@ -76,6 +76,16 @@ export function pick(r: RGB[], v: number, sx = 0, sy = 0, dither = 0): RGB {
   return r[i];
 }
 
+/**
+ * Pick with a grainy random dither instead of an ordered pattern: the look of a 3D render reduced to
+ * a small palette (StarCraft-era pre-rendered sprites). Stable per screen pixel.
+ */
+export function grainPick(r: RGB[], v: number, sx: number, sy: number, grain: number): RGB {
+  const n = r.length;
+  const f = clamp01(v) * (n - 1) + (hash2(sx, sy, 977) - 0.5) * grain;
+  return r[Math.max(0, Math.min(n - 1, Math.round(f)))];
+}
+
 export function put(out: Uint8ClampedArray, o: number, c: RGB, a = 255) {
   out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = a;
 }

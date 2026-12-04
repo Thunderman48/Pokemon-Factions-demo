@@ -59,9 +59,10 @@ const DEFS = `
 #define M_LAMP ${M.Lamp}
 #define M_CRATE ${M.Crate}
 #define M_UNOWN ${M.Unown}
-#define M_ROOFTILE ${M.RoofTile}
+#define M_SHINGLE ${M.Shingle}
 #define M_CANVAS ${M.Canvas}
-#define M_PLANTERN ${M.PaperLantern}
+#define M_TEMPLE ${M.TempleStone}
+#define M_MARBLE ${M.Marble}
 #define M_BLADE ${BLADE}
 #define M_LEAFPILE ${LEAF_PILE}
 #define M_INK ${INK}
@@ -219,10 +220,7 @@ void main(void) {
     if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
     if ((lower & 8) != 0) edge = min(edge, fr.x);
   }
-  // painted edges: shadows and swaths get a crisp but brushy border instead of a soft blur
-  float brush = (noise(w.xy * 3.1) - 0.5) * 0.08 + (noise(vec2((w.x - w.y) * 5.0, (w.x + w.y) * 13.0)) - 0.5) * 0.06;
-  float shadowC = smoothstep(0.3, 0.42, shadow + brush);
-  float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadowC * 0.72) - ao * 0.4;
+  float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadow * 0.75) - ao * 0.4;
 
   // organic borders between soft grounds (grass, dirt, sand): look up the material a little off
   if (soft(mat)) {
@@ -239,14 +237,11 @@ void main(void) {
 
   if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
     int gm = mat == M_TALL ? M_TALL : M_GRASS;
-    // big darker, cooler swaths with defined painted edges over a light yellow-green field
-    float swath = smoothstep(0.5, 0.55, fbm(w.xy * 0.22 + 11.0) + brush * 1.4);
-    float mottle = fbm(w.xy * 0.9 + 4.0) - 0.5;                            // gentle variation inside
-    float t = 0.24 + 0.56 * light - swath * 0.3 + mottle * 0.1 + stroke * 0.06 + level * 0.03;
+    float mottle = fbm(w.xy * 0.9 + 4.0) - 0.5;                            // painted clumps
+    float t = 0.12 + 0.62 * light + sw * 0.4 + mottle * 0.22 + stroke * 0.08 + level * 0.04;
     col = tone(gm, t);
-    // little grass tuft strokes: light ones on the field, dark ones in the swaths
     float blade = noise(vec2((w.x - w.y) * 15.0, (w.x + w.y) * 34.0));
-    if (blade > 0.8) col = mix(col, tone(gm, t + (swath > 0.5 ? -0.16 : 0.26)), 0.6);
+    if (blade > 0.8) col = mix(col, tone(gm, t + 0.3), 0.55);
     if (edge < 0.07) col = mix(col, tone(gm, 0.95), 0.6);                  // sunlit lip of a cliff
     if (shore < 0.25) col = mix(col, tone(M_SAND, 0.6), (1.0 - shore / 0.25) * 0.35);
     // flowers (dense in flower fields) and autumn leaves
@@ -269,21 +264,14 @@ void main(void) {
     vec4 c = cells(w.xy * 5.0);
     if (c.w < 0.3 && c.x < 0.09) col = mix(tone(mat, t - 0.25), col, smoothstep(0.05, 0.09, c.x));
   } else if (mat == M_PAVED) {
-    // old rectangular stone slabs, warm in the light, with grass growing in the gaps
-    vec2 sz = vec2(0.62, 0.42);
-    float row = floor(w.y / sz.y);
-    vec2 g = vec2(w.x / sz.x + hash(vec2(row, 3.0)) * 0.7, w.y / sz.y);
-    vec2 q = fract(g), id = floor(g);
-    float r = hash(id);
-    float gap = min(min(q.x, 1.0 - q.x) * sz.x, min(q.y, 1.0 - q.y) * sz.y);
-    float t = 0.24 + 0.56 * light + (r - 0.5) * 0.16 + (q.y - 0.5) * 0.08;
+    // old stone slabs with grass in the gaps
+    vec4 c = cells(w.xy * 2.6);
+    float t = 0.18 + 0.58 * light + (c.w - 0.5) * 0.2 - c.z * 0.25;
     col = tone(M_PAVED, t);
-    // a bevel: lit far edge, dark near edge of each slab
-    if (q.y > 0.86) col = tone(M_PAVED, t + 0.12);
-    vec3 moss = tone(M_GRASS, 0.3 + light * 0.45);
-    float g2 = 1.0 - smoothstep(0.01, 0.03, gap);
-    col = mix(col, noise(w.xy * 4.0) > 0.55 ? moss : tone(M_PAVED, 0.16 + light * 0.1), g2);
-    if (r > 0.95 || (r > 0.85 && noise(w.xy * 1.3) > 0.7)) col = tone(M_GRASS, 0.32 + light * 0.45); // missing slab
+    float gap = 1.0 - smoothstep(0.02, 0.07, c.y);
+    vec3 moss = tone(M_GRASS, 0.3 + light * 0.4);
+    col = mix(col, noise(w.xy * 5.0) > 0.45 ? moss : tone(M_PAVED, 0.05), gap);
+    if (c.w > 0.8 && noise(w.xy * 3.0) > 0.6) col = mix(col, moss, 0.6);
   } else if (mat == M_STAIRS) {
     float s = fract(w.z * 4.0 + 0.02);
     float t = 0.25 + 0.55 * light + (s > 0.8 ? 0.15 : 0.0) - (1.0 - smoothstep(0.0, 0.22, s)) * 0.4;
@@ -412,7 +400,7 @@ void main(void) {
     vec3 board = m == M_SIGNP ? vec3(0.85, 0.24, 0.2) : vec3(0.2, 0.4, 0.85);
     col = edgeB ? vec3(0.16) : glyph(m == M_SIGNP ? 0 : 1, vUV) ? vec3(0.99) : board;
     col *= 0.7 + 0.35 * light;
-  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT || m == M_PLANTERN) {
+  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT) {
     float flick = 0.85 + 0.15 * sin(uTime * 6.0 + w.x * 9.0);
     t = m == M_CRYSTAL ? 0.35 + clamp(ndl, 0.0, 1.0) * 0.55 + 0.15 * sin(uTime * 2.0 + w.z * 8.0) : 0.6 + 0.4 * flick;
     col = tone(m, t) * (m == M_CRYSTAL ? 1.15 : 1.05);
@@ -420,23 +408,19 @@ void main(void) {
     // building materials: soft patterns
     vec2 uv = vUV;
     float px = 0.0;
-    if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE) {
+    if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE || m == M_TEMPLE) {
       vec2 sz = m == M_STONEBRICK ? vec2(0.26, 0.12) : vec2(0.42, 0.2);
       float row = floor(uv.y / sz.y);
       vec2 g = vec2(uv.x / sz.x + mod(row, 2.0) * 0.5, uv.y / sz.y);
       vec2 q = fract(g);
       float gap = min(min(q.x, 1.0 - q.x) * sz.x, min(q.y, 1.0 - q.y) * sz.y);
       px = -(1.0 - smoothstep(0.004, 0.018, gap)) * 0.3 + (hash(floor(g)) - 0.5) * 0.12 + (q.y - 0.5) * 0.12;
-    } else if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_THATCH) {
+    } else if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_SHINGLE || m == M_THATCH) {
       float rh = 0.12;
       float q = fract(uv.y / rh);
       px = (q - 0.5) * 0.28 - (1.0 - smoothstep(0.0, 0.14, q)) * 0.25;
       if (m != M_THATCH) px -= (1.0 - smoothstep(0.0, 0.05, fract(uv.x / 0.22 + floor(uv.y / rh) * 0.5))) * 0.12;
       else px += (noise(vec2(uv.x * 30.0, uv.y * 4.0)) - 0.5) * 0.3;
-    } else if (m == M_ROOFTILE) {
-      // kawara: rounded channels down the slope, a soft shadow under each course
-      float fu = fract(uv.x / 0.12), fv = fract(uv.y / 0.16);
-      px = (0.5 - abs(fu - 0.5)) * 0.5 - 0.12 - (1.0 - smoothstep(0.0, 0.18, fv)) * 0.22;
     } else if (m == M_CANVAS) {
       px = (noise(uv * 14.0) - 0.5) * 0.08 - (1.0 - smoothstep(0.0, 0.04, fract(uv.x / 0.45))) * 0.1;
     } else if (m == M_PLANK || m == M_DOORWOOD || m == M_CRATE || m == M_LOG) {
@@ -445,7 +429,7 @@ void main(void) {
       if (m == M_LOG) px += (q - 0.5) * 0.3;
     } else if (m == M_GLASS || m == M_DOORGLASS) {
       px = fract((uv.x * 0.7 + uv.y) * 2.2) < 0.2 ? 0.35 : -0.05;
-    } else if (m == M_PLASTERW || m == M_PLASTERC) {
+    } else if (m == M_PLASTERW || m == M_PLASTERC || m == M_MARBLE) {
       px = (noise(uv * 10.0) - 0.5) * 0.06 - (1.0 - smoothstep(0.0, 0.14, vHz)) * 0.12 * step(abs(n.z), 0.5);
     } else if (m == M_FIELD) {
       px = mod(floor((uv.x + uv.y) / 0.5), 2.0) * 0.08 - 0.04;
@@ -705,10 +689,9 @@ void main(void) {
     bool edgeB = vUV.x < 0.07 || vUV.x > 0.93 || vUV.y < 0.09 || vUV.y > 0.91;
     vec3 board = m == M_SIGNP ? vec3(0.92, 0.26, 0.22) : vec3(0.22, 0.44, 0.92);
     col = edgeB ? INKC : glyph(m == M_SIGNP ? 0 : 1, vUV) ? vec3(1.0) : board;
-  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT || m == M_PLANTERN) {
+  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT) {
     col = m == M_CRYSTAL ? flat2(m, ndl > -0.1) : hil(m);
     if (m == M_CRYSTAL && ndl > 0.55) col = hil(m);
-    if (m == M_PLANTERN && abs(fract(w.z * 14.0) - 0.5) < 0.08) col = lit(m);
   } else if (m == M_GLASS || m == M_DOORGLASS) {
     col = shd(m);
     if (fract((uv.x * 0.7 + uv.y) * 2.2) < 0.18) col = hil(m);
@@ -716,11 +699,9 @@ void main(void) {
     col = flat2(m, l);
     // a few flat drawn details, always in the material's shadow tone
     bool line = false;
-    if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_THATCH) {
+    if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_SHINGLE || m == M_THATCH) {
       line = fract(uv.y / 0.16) < 0.12;
-    } else if (m == M_ROOFTILE) {
-      line = fract(uv.x / 0.16) < 0.14 || fract(uv.y / 0.22) < 0.08;
-    } else if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE) {
+    } else if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE || m == M_TEMPLE) {
       vec2 sz = m == M_STONEBRICK ? vec2(0.3, 0.15) : vec2(0.45, 0.22);
       float row = floor(uv.y / sz.y);
       vec2 q = fract(vec2(uv.x / sz.x + mod(row, 2.0) * 0.5, uv.y / sz.y));

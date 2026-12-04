@@ -1,8 +1,8 @@
 // Generic shader for props and buildings, used by every pixel pack: surface patterns (bricks,
 // planks, logs, shingles, thatch, plaster, glass, crates) and decals (Poké Ball emblem, P / M signs,
 // braille dots). A pack supplies ramps (dark → light colours per material) and a style.
-import { M } from '../render/materials';
-import { bayer, clamp01, hash2, noise2, pick, put, ramp, type RGB } from '../render/util';
+import { M, SUN } from '../render/materials';
+import { bayer, clamp01, grainPick, hash2, noise2, pick, put, ramp, type RGB } from '../render/util';
 import { brightness } from './common';
 import type { Surface } from './types';
 
@@ -17,6 +17,34 @@ export interface Style {
   pattern: number;
   /** Blend smoothly between ramp colours instead of picking bands (non-pixel pack). */
   smooth?: boolean;
+  /** Grainy random dither (0 = off): a 3D render reduced to a palette, like StarCraft's sprites. */
+  grain?: number;
+  /** Specular highlight strength (0 = off), scaled per material by SHINE. */
+  spec?: number;
+}
+
+/** View direction (toward the camera) of the iso projection. */
+const VIEW = (() => { const v = [1, 1, 1.25]; const l = Math.hypot(v[0], v[1], v[2]); return v.map((c) => c / l); })();
+const HALF = (() => { const v = [SUN[0] + VIEW[0], SUN[1] + VIEW[1], SUN[2] + VIEW[2]]; const l = Math.hypot(v[0], v[1], v[2]); return v.map((c) => c / l); })();
+
+/** How shiny each material is for the specular highlight (default 0.3). */
+const SHINE: Partial<Record<M, number>> = {
+  [M.Metal]: 1, [M.Gold]: 1, [M.Glass]: 0.9, [M.GlassLit]: 0.6, [M.Crystal]: 1, [M.DoorGlass]: 0.9,
+  [M.RoofSlate]: 0.6, [M.Shingle]: 0.35, [M.Marble]: 0.7, [M.TempleStone]: 0.5, [M.RoofRed]: 0.55, [M.RoofBlue]: 0.55, [M.StoneBlock]: 0.45, [M.StoneBrick]: 0.4, [M.Ruin]: 0.45,
+  [M.PlasterWhite]: 0.35, [M.Thatch]: 0.12, [M.Sod]: 0.1, [M.Canvas]: 0.2,
+};
+
+/** Blinn specular for a surface sample (0 in cast shadow or facing away). */
+export function specular(s: Surface, k: number): number {
+  if (!k || s.ndl <= 0) return 0;
+  const nh = Math.max(0, s.nx * HALF[0] + s.ny * HALF[1] + s.nz * HALF[2]);
+  return k * (SHINE[s.mat] ?? 0.3) * Math.pow(nh, 22) * (1 - s.shadow);
+}
+
+/** Pick a ramp colour using the style's dithering. */
+export function stylePick(r: RGB[], b: number, s: Surface, st: Style): RGB {
+  if (st.smooth) return lerpRamp(r, b);
+  return st.grain ? grainPick(r, b, s.sx, s.sy, st.grain) : pick(r, b, s.sx, s.sy, st.dither);
 }
 
 /** Continuous colour along a ramp. */
@@ -88,9 +116,10 @@ export const BASE_RAMPS = makeRamps({
   [M.WaterPool]: ['#1e4a8a', '#2e66b0', '#4a8ad0', '#7ab4ea', '#c4e4fa'],
   [M.Unown]: ['#2a2a32', '#3a3a46', '#50505e', '#6a6a78', '#8a8a98'],
   [M.Rope]: ['#6a5030', '#8e7044', '#b2925c', '#d0b27a'],
-  [M.RoofTile]: ['#262a3a', '#363c50', '#4c5468', '#667086', '#8c96a8'],
+  [M.Shingle]: ['#3a2418', '#5a3822', '#7e5232', '#a26e44', '#c48e5c'],
   [M.Canvas]: ['#7a7260', '#a89e86', '#cfc6a8', '#e8e0c4', '#f8f2dc'],
-  [M.PaperLantern]: ['#a83a20', '#e0602a', '#f8a040', '#ffd27a', '#fff2c8'],
+  [M.TempleStone]: ['#1c343c', '#2a4a52', '#3c646a', '#568284', '#7ea4a2'],
+  [M.Marble]: ['#7e8296', '#a8acba', '#ced0d8', '#e8e8ec', '#fafaf8'],
   [M.Berry]: ['#2a3a8a', '#3a5ad0', '#6a8af0', '#b0c8ff'],
   [M.Sand]: ['#9a7a48', '#bc9a62', '#d6b67c', '#ead096'],
   [M.Dirt]: ['#6a4a2a', '#8a643a', '#a88050', '#c49c6a'],
@@ -104,7 +133,7 @@ const BERRY: string[][] = [
 ];
 const BERRY_RAMPS = BERRY.map((b) => ramp(...b));
 
-const EMISSIVE = new Set([M.Fire, M.Crystal, M.Lamp, M.GlassLit, M.PaperLantern]);
+const EMISSIVE = new Set([M.Fire, M.Crystal, M.Lamp, M.GlassLit]);
 
 // 5×7 glyphs for the Pokémon Center (P) and Mart (M) signs
 const GLYPH_P = ['1111.', '1...1', '1...1', '1111.', '1....', '1....', '1....'];
@@ -122,7 +151,7 @@ function pattern(s: Surface): number {
   const px = 1 / s.T; // one pixel in tiles
   const u = s.u, v = s.v;
   switch (s.mat) {
-    case M.StoneBrick: case M.StoneDark: case M.Ruin: case M.StoneBlock: {
+    case M.StoneBrick: case M.StoneDark: case M.Ruin: case M.StoneBlock: case M.TempleStone: {
       if (s.face === 0) {
         // paving on top surfaces
         const bw = s.mat === M.StoneBlock ? 0.5 : 0.33;
@@ -147,7 +176,7 @@ function pattern(s: Surface): number {
       if (d > 0.45) return -9;
       return (0.2 - d) * 0.6 + (hash2(cx, cy, 5) - 0.5) * 0.1;
     }
-    case M.PlasterWhite: case M.PlasterCream: {
+    case M.PlasterWhite: case M.PlasterCream: case M.Marble: {
       let b = (noise2(u * 14, v * 14) - 0.5) * 0.06;
       if (s.hz < 0.12 && s.face !== 0) b -= 0.12;
       return b;
@@ -175,21 +204,13 @@ function pattern(s: Surface): number {
       if (fv < 0.12 + ragged * 0.3) return -0.28;
       return (noise2(u * 40, v * 3) - 0.5) * 0.3;
     }
-    case M.RoofRed: case M.RoofBlue: case M.RoofSlate: case M.RoofGreen: case M.RoofOrange: {
+    case M.RoofRed: case M.RoofBlue: case M.RoofSlate: case M.RoofGreen: case M.RoofOrange: case M.Shingle: {
       const rh = 0.11, tw = 0.2;
       const r = Math.floor(v / rh), off = (r & 1) * tw * 0.5;
       const fv = frac(v / rh), fu = frac((u + off) / tw);
       if (fv * rh < px * 1.2) return -0.45; // shadow under each row
       if (fu * tw < px) return -0.22;
       return (fv - 0.5) * 0.18 + (hash2(Math.floor((u + off) / tw), r, 13) - 0.5) * 0.08;
-    }
-    case M.RoofTile: {
-      // kawara: rounded tile channels running down the slope, a shadow line under each tile course
-      const tw = 0.12, rh = 0.16;
-      const fu = frac(u / tw), fv = frac(v / rh);
-      if (fv * rh < px * 1.2) return -0.35;
-      if (fu * tw < px) return -0.3;
-      return (0.5 - Math.abs(fu - 0.5)) * 0.5 - 0.1 + (hash2(Math.floor(u / tw), Math.floor(v / rh), 17) - 0.5) * 0.06;
     }
     case M.Canvas:
       return (noise2(u * 14, v * 14) - 0.5) * 0.1 + (frac(u / 0.45) < 0.06 ? -0.1 : 0);
@@ -264,18 +285,18 @@ export function shadeObjectGeneric(s: Surface, out: Uint8ClampedArray, o: number
     let b = 0.65 + Math.max(0, s.ndl) * 0.35;
     if (mat === M.Crystal) b = 0.35 + Math.max(0, s.ndl) * 0.5 + (s.face === 5 ? hash2(s.part, 0) * 0.2 : 0.1);
     if (mat === M.Fire) b = clamp01(1 - s.hz * 1.4);
-    put(out, o, st.smooth ? lerpRamp(r, b) : pick(r, b, s.sx, s.sy, st.dither));
+    put(out, o, stylePick(r, b + specular(s, st.spec ?? 0), s, st));
     return;
   }
   const p = pattern(s);
   if (p <= -9) { put(out, o, r[0]); return; }
-  const b = brightness(s, st.amb, st.diff, st.shadowK, st.aoK) + p * st.pattern;
-  put(out, o, st.smooth ? lerpRamp(r, b) : pick(r, b, s.sx, s.sy, st.dither));
+  const b = brightness(s, st.amb, st.diff, st.shadowK, st.aoK) + p * st.pattern + specular(s, st.spec ?? 0);
+  put(out, o, stylePick(r, b, s, st));
 }
 
 function shadeC(c: RGB, s: Surface, st: Style): RGB {
   const b = brightness(s, st.amb, st.diff, st.shadowK, st.aoK);
-  const f = 0.55 + 0.6 * b;
+  const f = 0.55 + 0.6 * b + specular(s, st.spec ?? 0) * 0.5;
   return [Math.min(255, c[0] * f), Math.min(255, c[1] * f), Math.min(255, c[2] * f)];
 }
 

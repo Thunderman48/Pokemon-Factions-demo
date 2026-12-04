@@ -17,7 +17,7 @@ export interface GpuStyleSettings {
 export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
   painted: {
     ink: null,
-    shadow: { soft: 0.14, length: 1.45 },
+    shadow: { soft: 0.22, length: 1.05 },
     terrainInk: 0,
     grade: {
       summer: { saturation: 1.06, contrast: 1.03, brightness: 1.02, warmth: 0.14, vignette: 0.14, haze: 0.22 },

@@ -232,3 +232,47 @@ function polyTop(planes: P4[]): number {
       }
   return best === -Infinity ? 0 : best;
 }
+
+/** A dome (half ellipsoid) as a stack of frusta (convex parts, no hidden half): base radius r at z0, height h. */
+export function dome(cx: number, cy: number, r: number, z0: number, h: number, mat: M, steps = 4, tint?: number): Prim[] {
+  const out: Prim[] = [];
+  for (let i = 0; i < steps; i++) {
+    const a0 = (i / steps) * Math.PI / 2, a1 = ((i + 1) / steps) * Math.PI / 2;
+    out.push({ t: 'cone', c: [cx, cy], r0: r * Math.cos(a0), r1: Math.max(0.01, r * Math.cos(a1)), z0: z0 + h * Math.sin(a0), z1: z0 + h * Math.sin(a1), mat, tint });
+  }
+  return out;
+}
+
+/** A pointed round roof. */
+export const coneRoof = (cx: number, cy: number, r: number, z0: number, h: number, mat: M): Prim => cone(cx, cy, r, 0.01, z0, z0 + h, mat);
+
+/**
+ * Gambrel (barn) roof over [x0,x1]×[y0,y1] from height zb, ridge along `axis`: a steep lower slope up
+ * to zb + h1, then a shallow upper gable rising h2.
+ */
+export function gambrel(x0: number, y0: number, x1: number, y1: number, zb: number, h1: number, h2: number, mat: M, axis: 'x' | 'y'): Prim[] {
+  const hw = axis === 'x' ? (y1 - y0) / 2 : (x1 - x0) / 2;
+  const inset = hw * 0.32;
+  const steep = gable(x0, y0, x1, y1, zb, (h1 * hw) / inset, mat, axis) as Extract<Prim, { t: 'poly' }>;
+  const lower: Prim = { ...steep, planes: [...steep.planes, [0, 0, 1, zb + h1]] };
+  const upper = axis === 'x' ? gable(x0, y0 + inset, x1, y1 - inset, zb + h1, h2, mat, 'x') : gable(x0 + inset, y0, x1 - inset, y1, zb + h1, h2, mat, 'y');
+  return [lower, upper];
+}
+
+/** An iron lantern on a post (the glass glows). */
+export function ironLamp(x: number, y: number, h: number): Prim[] {
+  return [
+    box(x - 0.03, y - 0.03, 0, x + 0.03, y + 0.03, h, M.Metal),
+    box(x - 0.06, y - 0.06, h, x + 0.06, y + 0.06, h + 0.02, M.Metal),
+    box(x - 0.045, y - 0.045, h + 0.02, x + 0.045, y + 0.045, h + 0.15, M.GlassLit),
+    hip(x - 0.075, y - 0.075, x + 0.075, y + 0.075, h + 0.15, 0.08, M.Metal),
+  ];
+}
+
+/** A ring of beams in the vertical plane through (cx, cy) spanned by direction (dx, dy) and up. */
+export function vRing(cx: number, cy: number, cz: number, r: number, dx: number, dy: number, th: number, mat: M, n = 14): Prim[] {
+  const out: Prim[] = [];
+  const pt = (a: number): [number, number, number] => [cx + dx * Math.cos(a) * r, cy + dy * Math.cos(a) * r, cz + Math.sin(a) * r];
+  for (let i = 0; i < n; i++) out.push(beam(pt((i / n) * Math.PI * 2), pt(((i + 1) / n) * Math.PI * 2), th, mat));
+  return out;
+}

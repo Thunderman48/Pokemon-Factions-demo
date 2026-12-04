@@ -1,12 +1,12 @@
 # PokeWar view test
 
-A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in an old Hisui-style design (like *Pokémon Legends: Arceus*), and a **gallery** to review designs side by side.
+A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
 ## What's on the page
 
 | Menu row | Options |
 | --- | --- |
-| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (soft dithered pixel light), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
+| ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (rendered like the original StarCraft: crisp 3D light, highlights, grainy texture), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
 | SEASON | **Summer** / **Autumn** (Toon and Painted only) |
 | CC TIER | Command Center tier 1–6 on the map |
 | BUILD | Buildings finished or under construction |
@@ -65,7 +65,7 @@ Classic, Pixel and Retro work this way.
 The **Toon** and **Painted** styles skip the worker bake. Nothing is turned into an image, so they stay smooth at any zoom:
 1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
 2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`). Each style has its own terrain, water and object shaders:
-   - **Painted:** soft light with gentle colour bands; light yellow-green grass with big, defined, cooler swaths; crisp teal shadows; warm pink stone slabs with grass in the gaps; light sky-blue water with a stone rim and foam; swaying tall grass and canopies.
+   - **Painted:** soft light with gentle colour bands; soft painted grass swaths and brush strokes; old stone slabs with moss in the gaps; light sky-blue water with a stone rim and foam; layered leaf clumps; swaying tall grass and canopies.
    - **Toon:** flat colours with one hard shadow tone, ink lines at cliff tops and bottoms and along the shore, a white foam band, simple wave marks.
 3. **Toon ink outlines:** every model part is convex, so its outline on screen is the convex hull of its corners. That hull, grown a few pixels, is drawn in ink just before the part, so the line shows wherever the part meets something behind it (`Builder` in `src/gpu/tessellate.ts`). Glass, decals and thin plates get no outline.
 4. **Seasons:** Summer and Autumn are palettes per style (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.

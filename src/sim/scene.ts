@@ -28,7 +28,7 @@ export const FOOTPRINT: Record<BuildingKind, [number, number]> = {
   storehouse: [3, 3],
   training: [5, 4],
   lab: [3, 3],
-  altar: [3, 3],
+  altar: [6, 6],
   mine: [3, 3],
   watchtower: [2, 2],
   safehouse: [3, 2],
@@ -124,8 +124,8 @@ export function buildScene(): SceneDef {
   B('storehouse', 13, 50);
   B('training', 2, 51);
   B('lab', 8, 56);
-  B('altar', 21, 52, 0);
-  B('altar', 21, 56, 1);
+  B('altar', 20, 46, 0);
+  B('altar', 20, 53, 1);
   B('watchtower', 24, 35);
   B('safehouse', 2, 39);
   B('campfire', 14, 47);
@@ -200,7 +200,7 @@ export function buildScene(): SceneDef {
 
   const squads: SquadSpawn[] = [
     { species: 'eevee', team: PLAYER, x: 19.5, y: 47.5 },
-    { species: 'zigzagoon', team: PLAYER, x: 22.5, y: 49.5 },
+    { species: 'zigzagoon', team: PLAYER, x: 17.5, y: 50.5 },
     { species: 'snorlax', team: PLAYER, x: 17.5, y: 45.5 },
     { species: 'kangaskhan', team: ENEMY, x: 51.5, y: 29.5 },
     { species: 'rattata', team: ENEMY, x: 12.5, y: 10.5 },
@@ -232,7 +232,7 @@ export function buildGallery(): SceneDef {
   for (let t = 1; t <= 6; t++) add('command', 3 + (t - 1) * 8, 3, { tier: t });
   // Row 2: the other buildings; row 3: the same under construction.
   const kinds: [BuildingKind, number][] = [
-    ['center', 0], ['storehouse', 0], ['training', 0], ['lab', 0], ['altar', 0], ['altar', 1],
+    ['center', 0], ['storehouse', 0], ['training', 0], ['lab', 0],
     ['mine', 0], ['watchtower', 0], ['safehouse', 0], ['campfire', 0], ['converter', 0],
   ];
   let x = 3;
@@ -240,6 +240,9 @@ export function buildGallery(): SceneDef {
   x = 3;
   for (const [kind, variant] of kinds) x += add(kind, x, 21, { variant, construction: true }) + 2;
   add('command', 3, 28, { tier: 3, construction: true });
+  // Row 6: the two 6 × 6 altars, finished and under construction.
+  add('altar', 3, 48, { variant: 0 }); add('altar', 12, 48, { variant: 1 });
+  add('altar', 21, 48, { variant: 0, construction: true }); add('altar', 30, 48, { variant: 1, construction: true });
   // Row 4: props.
   const prop = (i: number, j: number, p: Prop, sub: number, v: number) => {
     const k = m.idx(i, j);
