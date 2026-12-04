@@ -2,6 +2,54 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
+## Art polish pass toward a real RTS look (2026-12-04)
+
+A review of all five styles against StarCraft and Warcraft III, then ten changes, **one commit each**, so any of them can be undone with `git revert <commit>`:
+
+| # | Change | Commit | What it does |
+| --- | --- | --- | --- |
+| 1 | Soft fog | `a2a91cd` | Fog edges are blurred and bent by noise instead of tile blocks. Fixes tree tops past the map edge showing through black fog. |
+| 2 | Organic terrain edges | `4ce6e16` | Shores, paths, paving and tall grass curve instead of stepping tile by tile, in every style. Drawing only; pathing still uses tiles. |
+| 3 | Rock cliffs | `fff64c3` | Cliff lines get diagonal cuts. Natural rock cliffs everywhere, cut-stone walls only on the ruin hilltop. |
+| 4 | Ground variety | `0bafe40` | Darker forest floor and leaf litter, worn earth around buildings and paths, scree, reeds, lily pads, logs, stumps, clover, placed by rules. |
+| 5 | WC3-style boundary | `862dc5f` | An 8-tile ring of hills, rock cliffs and forest around the map, fading to black; the river runs out under it. Not walkable, not on the minimap; the camera stays over the play area. The old stone skirt is gone. |
+| 6 | Taller buildings | `153335f` | Buildings are 1.6× taller (same footprints) so they tower over units. Doors, crates, decals and lamps keep their size. |
+| 7 | Unit readability | `3e577b1` | Soft ground shadow per Pokémon, thin team ring (green when selected), one Pokémon-style HP bar per squad on hover, selection and Alt. |
+| 8 | Team colours, enemy camp, damage VFX | `788ed8d` | Flags and cloth in blue or red per owner, a small red enemy camp in the east, a red row in the gallery, and the BUILD option **Damaged** (smoke plumes and fires made for this game). |
+| 9 | Ambient life | `00083d7` | Chimney smoke, water sparkles, butterflies, bird flocks with shadows; flags wave in the GPU styles; Classic sways more. |
+| 10 | RTS bottom HUD | `16174f0` | Bottom console (minimap, selection, portrait, 3×3 command card), resource bar, PMD portraits, test options in their own window. See README, "The HUD". |
+
+### Performance (software GPU in a headless browser, 1280 × 800; real GPUs are much faster)
+
+| Style | Build before → after | FPS before → after |
+| --- | --- | --- |
+| Classic | 2.5 s → 3.8 s | 13 → 12 |
+| Pixel | 2.1 s → 3.3 s | 14 → 13 |
+| Retro | 1.5 s → 2.6 s | 5 → 3 |
+| Toon | 1.6 s → 2.7 s | 5 → 4 |
+| Painted | 1.2 s → 2.3 s | 5 → 3 |
+
+This is **over the +30% budget** in the plan. Most of it is the boundary: the drawn map grew from 64 × 64 to 80 × 80 tiles (+56% area), full of trees and cliffs. Ways to win it back, if you want: a narrower ring (5–6 tiles), fewer ring trees, or simpler ring trees in the baked styles. The software-GPU frame rates are only useful as a relative number.
+
+### Guesses in this pass (please confirm or change)
+
+- **Building height 1.6×** (`CONFIG.art.buildings.height`).
+- **Boundary ring 8 tiles wide** (`CONFIG.art.boundary.width`), its hills, forest density and fade.
+- **Enemy camp:** CC tier 2, storehouse and watchtower at the east spawn.
+- **HP test values:** enemy squads show 100 / 45 / 15% so every bar colour can be seen (`CONFIG.testEnemyHp`; there is no damage yet). Squads share one HP pool, per the wiki.
+- **Command card:** Move, Stop, Attack, Patrol, Hold Position in StarCraft's positions and hotkeys; Patrol and Hold are not wired; attack on open ground moves (no attack-move yet). The other four slots are padlocks for unlocks.
+- **Selection panel** shows three locked Skill slots and one Passive slot as placeholders.
+- **Damaged** is a test toggle only; when real buildings start to smoke (an HP threshold) is not decided.
+- **Ambient amounts:** butterflies (0.3 per flower tile, max 24), a bird flock about every 25 s, chimney smoke rate (`CONFIG.art.ambient`).
+- **Portraits:** PMD Collab "Normal" portraits. Zigzagoon, Rattata and Kangaskhan portraits are fan-made (PMD Collab license, credited in `CREDITS.md`); the rest are official.
+
+### Limits
+
+- Flags wave only in the GPU styles (Retro, Toon, Painted). In Classic and Pixel they stay still: animating them there means baking extra frames per flag.
+- Taller buildings hide units behind them more often (e.g. a squad behind the keep). There is no see-through silhouette for hidden units yet.
+- Burning-building smoke is drawn above everything, so it can cover a unit standing in front of the building.
+- Butterflies and birds are generic, not Pokémon.
+
 ## Art styles (December 2026)
 
 Five switchable art styles, all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
@@ -107,5 +155,5 @@ My first impressions from building the test. Your own play on a real PC and phon
 - **Left click on empty ground** clears the selection, as in StarCraft. Left-clicking an enemy does nothing (no enemy info panel).
 - **Plateau look:** a slightly yellower grass, so high ground reads even from above.
 - **Building footprints:** main base 5 × 4 tiles, small building 2 × 2.
-- **HUD layout and skin:** a Gen 3-style white menu box with a ▶ cursor, and the free "Pixelify Sans" pixel font. This is a placeholder, not a UI design.
+- **HUD skin:** Pokémon-style white menu boxes with a ▶ cursor, the Gen 4 battle HP bar, and the free "Pixelify Sans" pixel font. The layout follows StarCraft / Warcraft III (see README, "The HUD").
 - **Sprite licences:** every animation used (walk, idle, attack for all six Pokémon) is an original PMD game sprite (credited to Chunsoft, licence "Unspecified" in SpriteCollab), not fan art. It's fine for a personal test but is not CC-licensed. See `CREDITS.md`.

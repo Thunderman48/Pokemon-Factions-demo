@@ -2,33 +2,53 @@
 
 A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
+The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The screen has an RTS console at the bottom (minimap, selection, portrait, command card), a resource bar top-right, and the art-test options in a **TEST OPTIONS** window top-left.
+
 ## What's on the page
 
-| Menu row | Options |
+| TEST OPTIONS row | Options |
 | --- | --- |
 | ART | **Classic** (Emerald / FireRed route pixels), **Pixel** (lush outlined pixel ruins), **Retro** (the Painted look through a pixelization shader: big square pixels, non-pixel below zoom 1), **Toon** (flat cartoon with ink outlines, non-pixel), **Painted** (hand-painted, non-pixel) |
 | SEASON | **Summer** / **Autumn** (Toon and Painted only) |
 | CC TIER | Command Center tier 1–6 on the map |
-| BUILD | Buildings finished or under construction |
+| BUILD | Buildings **Finished**, **Damaged** (smoke and fire on the roofs) or under **Construction** |
 | SCENE | **Map** (the 64 × 64 test map) or **Gallery** (every building, all tiers, construction stages, every prop and terrain type) |
 | FOG | StarCraft-style fog of war on/off · **+100 squads** stress test |
 
-The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau.
+The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau. A small enemy camp (red) sits in the east, hidden by fog until scouted.
+
+### The HUD
+
+Laid out like the real RTS consoles it copies, and skinned like Pokémon menus:
+
+| Part | Reference | What's in it |
+| --- | --- | --- |
+| Bottom console | StarCraft (minimap lower left, [Liquipedia](https://liquipedia.net/starcraft/Minimap); controls, [StrategyWiki](https://strategywiki.org/wiki/StarCraft/Controls)) and Warcraft III | Minimap · selection panel · portrait · 3 × 3 command card |
+| Selection, one squad | StarCraft unit info | Name, members, Gen 4 battle-style HP bar, current order, locked Skill and Passive slots (room for unlocks) |
+| Selection, several squads | StarCraft's 12-unit group view + the Pokémon party screen ([party icons, Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_sprite)) | Up to 12 cells with portrait, member count and HP; click one to select just it, Shift+click to drop it |
+| Portrait | StarCraft / WC3 portrait box | The PMD Collab portrait (Normal) of the selected Pokémon |
+| Command card | StarCraft's order: Move, Stop, Attack / Patrol, Hold; grid hotkeys like [WC3's grid layout](https://etofok.github.io/Displaced-Grid-for-Warcraft-III/web/index) | Move (M), Stop (S), Attack (A) work; Patrol and Hold are shown but not wired; the other four slots are padlocked for later unlocks |
+| Resource bar | Warcraft III's top bar | Berries, Stones, Mega Stones (wiki Economy), all 0 here. No supply count: the wiki uses upkeep ([WC3 upkeep](https://classic.battle.net/war3/basics/upkeep.shtml) is shown as a tax, not a cap) |
+
+On phones the console is compact: minimap, name and HP (no portrait), and a 3 × 2 card.
 
 ## Controls
 
 **PC (StarCraft / Warcraft III style)**
 - Left click a Pokémon: select its squad. Left drag: box select. Shift adds to the selection.
 - Right click on the ground: move. Right click on an enemy: attack.
+- Command card or hotkeys: **M** then click = move, **A** then click an enemy = attack, **S** = stop. Esc or right click cancels.
+- Hold **Alt** to show every HP bar (otherwise bars show on hover and selection, like Warcraft III).
 - Pan with the screen edge, the arrow keys, or a middle-mouse drag. Zoom with the mouse wheel.
 
 **Phone / tablet**
 - Tap your squad: select it. Tap the ground: move. Tap an enemy: attack. **Deselect** button: clear the selection.
 - Drag on the map: pan. Pinch: zoom.
 - Hold a finger still for about half a second, then drag: box select.
-- **MENU** folds the options panel away.
+- The command card works by tapping a button, then the map.
+- **TEST OPTIONS** folds the options window away (folded by default on phones).
 
-Tap or click the minimap to jump the camera.
+Tap or click the minimap to jump the camera. Clicks on the console never reach the map.
 
 ## Run locally
 
@@ -59,6 +79,19 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 
 Classic and Pixel work this way.
 
+### Shared look rules (all five styles)
+
+- **Organic edges** (`src/render/edges.ts`): water, paving, paths and tall grass use smooth fields blurred from the tile grid and bent by noise, so borders curve instead of stepping tile by tile (Warcraft III blends ground types at tile corners the same way).
+- **Rock cliffs:** cliff outlines are cut diagonally where they step, natural rock everywhere except the ruin hilltop, which keeps the cut-stone wall.
+- **Ground detail** (`src/sim/groundDetail.ts`): darker floor and leaf litter in forests, worn earth around buildings and along paths, scree under cliffs, reeds and lily pads at calm shores, logs, stumps, clover. Placed by rules, not by hand.
+- **Boundary** (`src/sim/boundary.ts`): the 64 × 64 map is embedded in an 80 × 80 map. The 8-tile ring continues the edge tiles (the river runs out under it), rises into hills with rock cliffs, and is filled with forest and boulders. It is never walkable or on the minimap, and the fog draws it fading to black.
+- **Taller buildings:** models are stretched 1.6× above 0.7 tiles (`stretchUp` in `src/models/parts.ts`); doors, crates, decals and lamps keep their shape.
+- **Units:** a soft ground shadow per Pokémon, a thin team ring (green when selected), one Pokémon-style HP bar per squad (`src/views/hpBars.ts`).
+- **Team colours:** flags, banners, awnings and tents use blue or red cloth per owner.
+- **VFX made for this game** (`src/views/vfx.ts`): soft smoke plumes, additive flickering fire and a warm glow for damaged buildings.
+- **Ambient life** (`src/views/ambient.ts`): pale chimney smoke, sparkles on open water, butterflies over flowers, a flock of birds with ground shadows now and then. Flags wave in the GPU styles.
+- All of these numbers are in `CONFIG.art` and `CONFIG.unitUi` in `src/config.ts`.
+
 ### Retro, Toon and Painted: drawn live on the GPU
 
 The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Painted are never turned into an image, so they stay smooth at any zoom. Retro is Painted plus a pixelization pass (see below):
@@ -78,14 +111,14 @@ The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Pa
 | Path | What |
 | --- | --- |
 | `src/config.ts` | Every number: tile size (16 px), cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
-| `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), A* pathfinding, squads and orders, fog of war |
+| `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), the boundary ring (`boundary.ts`), ground detail and decor rules (`groundDetail.ts`), A* pathfinding, squads and orders, fog of war |
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
 | `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
 | `src/gpu/` | The Toon and Painted styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
-| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders |
-| `src/input/`, `src/ui/` | Mouse, keyboard and touch; HUD, minimap, all display text (`strings.ts`) |
-| `public/sprites/` | PMD Collab sprite sheets (see `CREDITS.md`) |
+| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`) |
+| `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting; HUD console, minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`) |
+| `public/sprites/` | PMD Collab sprite sheets and portraits (see `CREDITS.md`) |
 
 ### Adding or changing an art style
 
