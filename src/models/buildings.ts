@@ -523,12 +523,11 @@ function arceusAltar(): Parts {
   // square gate frame at the back with a carved lintel
   out.push(box(3.1, 0.6, P2, 3.55, 1.05, P2 + 2.75, M.Ruin), box(4.45, 0.6, P2, 4.9, 1.05, P2 + 2.75, M.Ruin));
   out.push(box(2.9, 0.55, P2 + 2.75, 5.1, 1.1, P2 + 3.15, M.Ruin), box(2.9, 1.1, P2 + 2.84, 5.1, 1.13, P2 + 3.04, M.RoofBlue));
-  // twelve columns: back row of four (by the gate), four down each side, two low stumps by the stair;
+  // eight columns: the back corners, two by the gate, the middle of each side and the front corners;
   // one whole, the rest broken at different heights
   const cols: [number, number, number, boolean][] = [
     [1.0, 1.0, 3.15, false], [7.0, 1.0, 2.55, true], [2.3, 0.95, 2.4, true], [5.7, 0.95, 1.7, true],
-    [1.0, 2.7, 2.05, true], [7.0, 2.7, 2.85, true], [1.0, 4.4, 2.6, true], [7.0, 4.4, 1.8, true],
-    [1.0, 6.1, 1.45, true], [7.0, 6.1, 1.95, true], [2.3, 6.1, 0.95, true], [5.7, 6.1, 1.25, true],
+    [1.0, 3.55, 2.05, true], [7.0, 3.55, 2.85, true], [1.0, 6.1, 1.45, true], [7.0, 6.1, 1.95, true],
   ];
   cols.forEach(([x, y, h, broken], i) => out.push(...column(x, y, P2, 0.34, h, broken, i + 1)));
   // fallen drums and rubble
