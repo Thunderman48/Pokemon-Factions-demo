@@ -5,7 +5,7 @@
 import { M } from '../render/materials';
 import { fbm, hash2, hex, noise2, pick, put, ramp } from '../render/util';
 import { brightness, makeProps, stamp } from './common';
-import { decorSprite, flameSprite, minimapColor, stones, tallGrassSprite } from './classic';
+import { decorSprite, flameSprite, minimapColor, rockFace, stones, tallGrassSprite } from './classic';
 import { BASE_RAMPS, makeRamps, shadeObjectGeneric, type Style } from './materials';
 import type { PixelPack, Surface } from './types';
 
@@ -19,6 +19,7 @@ const C = {
   paved: ramp('#3a3440', '#58525e', '#76707a', '#948e96', '#b6b0b4'),
   stairs: ramp('#3a3440', '#5c5662', '#827c86', '#a8a2aa', '#cac4c6'),
   cliff: ramp('#2b2238', '#4a4256', '#655e70', '#827b8c', '#a39cab'),
+  rock: ramp('#2b2238', '#4a3e48', '#6a5a5a', '#8c7a70', '#ae9c88', '#cfc0a6'),
   moss: ramp('#26482c', '#3a6834', '#56883c', '#7aa84a'),
   bank: ramp('#3e2a24', '#5a3e2e', '#76543a'),
   water: ramp('#174a5a', '#206474', '#2c8088', '#44a09e', '#6cc0b6', '#b6ecdc'),
@@ -125,7 +126,8 @@ const pack: PixelPack = {
         put(out, o, C.bridgeSide[frac(s.u * 2) < 0.12 ? 0 : 1 + (side < 0 ? 0 : 1)]);
         return false;
       }
-      // cut stone blocks with moss hanging from the top
+      if (s.mat === M.RockCliff) { put(out, o, rockFace(s, C.rock, s.wz > 1.5 ? C.grassTop : C.grassHigh)); return false; }
+      // ruin walls: cut stone blocks with moss hanging from the top
       const fromTop = s.faceH - s.edge;
       const drip = 0.06 + noise2(s.u * 9, 3) * 0.16 + (hash2(Math.floor(s.u * s.T / 2), 5, 9) < 0.15 ? 0.12 : 0);
       if (fromTop < drip) {

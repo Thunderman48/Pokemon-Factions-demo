@@ -181,12 +181,50 @@ export class GameMap {
     const i = Math.floor(x);
     const j = Math.floor(y);
     if (!this.inside(i, j)) return 0;
+    const cut = this.cliffCut(i, j);
+    if (cut && cutSide(cut, x - i, y - j) < 0) return this.flatHeight(...CUT_DIAG[cut](i, j));
+    return this.flatHeight(i, j, x, y);
+  }
+
+  private flatHeight(i: number, j: number, x = i + 0.5, y = j + 0.5): number {
     const k = this.idx(i, j);
     const ri = this.ramp[k];
     if (ri >= 0) return this.rampHeight(this.ramps[ri], x, y);
     const g = this.ground[k];
     if (g === Ground.Water || g === Ground.Shallow) return this.level[k] + WATER_Z;
     return this.level[k];
+  }
+
+  /**
+   * Drawing only: a raised tile whose one corner sticks out into lower ground has that corner cut off
+   * diagonally (like StarCraft's diagonal cliffs), so cliff lines run straight instead of in tile steps.
+   * 0 none, 1 NW, 2 NE, 3 SE, 4 SW (the corner that is cut away).
+   */
+  cliffCut(i: number, j: number): number {
+    if (!this.inside(i, j)) return 0;
+    const k = this.idx(i, j);
+    if (this.ramp[k] >= 0 || this.prop[k] !== Prop.None || this.building[k] >= 0 || this.ground[k] === Ground.Bridge || this.isWater(i, j)) return 0;
+    const h = this.level[k];
+    const low = (a: number, b: number) => {
+      if (!this.inside(a, b)) return -1;
+      const kk = this.idx(a, b);
+      if (this.ramp[kk] >= 0) return -1;
+      const z = this.flatHeight(a, b);
+      return z <= h - 0.5 ? z : -1;
+    };
+    let found = 0;
+    for (let c = 1; c <= 4; c++) {
+      const [dx, dy] = CUT_DIR[c];
+      const za = low(i + dx, j), zb = low(i, j + dy), zd = low(i + dx, j + dy);
+      if (za < 0 || zb < 0 || zd < 0 || Math.abs(za - zb) > 0.2 || Math.abs(za - zd) > 0.2) continue;
+      if (found) return 0; // a peninsula: leave it square
+      found = c;
+    }
+    if (!found) return 0;
+    // the two other sides must stay high, or the tile is a thin spur
+    const [dx, dy] = CUT_DIR[found];
+    if (low(i - dx, j) >= 0 || low(i, j - dy) >= 0) return 0;
+    return found;
   }
 
   /** Heights of a tile's 4 corners: NW, NE, SE, SW. */
@@ -197,7 +235,7 @@ export class GameMap {
       const r = this.ramps[ri];
       return [this.rampHeight(r, i, j), this.rampHeight(r, i + 1, j), this.rampHeight(r, i + 1, j + 1), this.rampHeight(r, i, j + 1)];
     }
-    const h = this.heightAt(i + 0.5, j + 0.5);
+    const h = this.flatHeight(i, j);
     return [h, h, h, h];
   }
 
@@ -243,5 +281,24 @@ export class GameMap {
       this.prop[k] = Prop.None;
       if (r.stairs) this.ground[k] = Ground.Paved;
     }
+  }
+}
+
+/** Per cut corner: the direction of the cut-off corner (dx, dy). */
+const CUT_DIR: [number, number][] = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]];
+/** The diagonal neighbour whose height the cut-off triangle takes. */
+const CUT_DIAG: ((i: number, j: number) => [number, number])[] = [
+  (i, j) => [i, j], (i, j) => [i - 1, j - 1], (i, j) => [i + 1, j - 1], (i, j) => [i + 1, j + 1], (i, j) => [i - 1, j + 1],
+];
+
+/** Signed distance (tiles) of a point (fx, fy within the tile) from the cut diagonal; > 0 on the high side. */
+export function cutSide(cut: number, fx: number, fy: number): number {
+  const r = Math.SQRT1_2;
+  switch (cut) {
+    case 1: return (fx + fy - 1) * r;
+    case 2: return (fy - fx) * r;
+    case 3: return (1 - fx - fy) * r;
+    case 4: return (fx - fy) * r;
+    default: return 9;
   }
 }

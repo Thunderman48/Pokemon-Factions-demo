@@ -15,6 +15,8 @@ export enum M {
   PokeBall, SignP, SignM, Lamp, Scaffold, Ash, WaterPool, Unown, Rope,
   // rustic buildings and shrines: wooden shingle roof, tent canvas, teal temple stone, white marble
   Shingle, Canvas, TempleStone, Marble,
+  // natural rock cliff faces (cut stone walls, M.Cliff, stay for ruins)
+  RockCliff,
 }
 
 /** Build-time sun direction (toward the sun): from the screen's left, a little behind, high up. */

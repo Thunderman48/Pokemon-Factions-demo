@@ -116,7 +116,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
     for (let i = 0; i < n; i++) {
       const k = map.idx(i, j), o = k * 4;
       tileData[o] = TERRAIN_TOP[map.ground[k]] ?? M.Grass;
-      tileData[o + 1] = info.lower[k];
+      tileData[o + 1] = info.lower[k] | (map.cliffCut(i, j) << 4);
       tileData[o + 2] = info.higher[k];
       tileData[o + 3] = Math.min(3, map.level[k]) * 64 + (map.variant[k] % 64);
     }
@@ -191,25 +191,22 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
         // land that reaches into the water tile: drawn by the terrain shader at land height (water parts discard)
         const up = (v: V3): V3 => [v[0], v[1], lv];
         const n0: V3 = [0, 0, 1];
-        tb.tri(up(q.pts[0]), up(q.pts[1]), up(q.pts[2]), n0, n0, n0, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
-        tb.tri(up(q.pts[0]), up(q.pts[2]), up(q.pts[3]), n0, n0, n0, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+        for (let t = 1; t + 1 < q.pts.length; t++) tb.tri(up(q.pts[0]), up(q.pts[t]), up(q.pts[t + 1]), n0, n0, n0, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
       } else if (nearWaterSameLevel(map, i, j)) {
         // water under shore land, seen where the organic water edge reaches into this tile
         const dn = (v: V3): V3 => [v[0], v[1], lv + WATER_Z];
         const n0: V3 = [0, 0, 1];
-        waterB.tri(dn(q.pts[0]), dn(q.pts[1]), dn(q.pts[2]), n0, n0, n0, M.Water, [0, 0], [0, 0], [0, 0], 0, 0, 0);
-        waterB.tri(dn(q.pts[0]), dn(q.pts[2]), dn(q.pts[3]), n0, n0, n0, M.Water, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+        for (let t = 1; t + 1 < q.pts.length; t++) waterB.tri(dn(q.pts[0]), dn(q.pts[t]), dn(q.pts[t + 1]), n0, n0, n0, M.Water, [0, 0], [0, 0], [0, 0], 0, 0, 0);
       }
     }
-    const [a, bb, c, d] = q.pts;
-    const top = Math.max(a[2], bb[2]);
-    // faces carry (face, bottom z) in uv and their top height in hz
-    const uvA: [number, number] = [q.face, d[2]], uvB: [number, number] = [q.face, c[2]];
     const n3 = q.n;
     if (q.face === 0) {
-      b.tri(a, bb, c, n3, n3, n3, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
-      b.tri(a, c, d, n3, n3, n3, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
+      for (let t = 1; t + 1 < q.pts.length; t++) b.tri(q.pts[0], q.pts[t], q.pts[t + 1], n3, n3, n3, q.mat, [0, 0], [0, 0], [0, 0], 0, 0, 0);
     } else {
+      const [a, bb, c, d] = q.pts;
+      const top = Math.max(a[2], bb[2]);
+      // faces carry (face, bottom z) in uv and their top height in hz
+      const uvA: [number, number] = [q.face, d[2]], uvB: [number, number] = [q.face, c[2]];
       b.tri(a, bb, c, n3, n3, n3, q.mat, uvA, uvB, uvB, top, top, top);
       b.tri(a, c, d, n3, n3, n3, q.mat, uvA, uvB, uvA, top, top, top);
     }

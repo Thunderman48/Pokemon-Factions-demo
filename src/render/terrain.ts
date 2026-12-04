@@ -2,7 +2,7 @@
 // depth) → light, shadows, occlusion → the art pack's terrain shader → RGBA chunks.
 // Runs inside the bake worker.
 import type { PixelPack, Sprite2D, Surface } from '../packs/types';
-import { Decor, GameMap, Ground } from '../sim/map';
+import { cutSide, Decor, GameMap, Ground } from '../sim/map';
 import { M, SUN } from './materials';
 import type { ShadowGrids } from './shadows';
 import { borderAt, gridAt, LAYER_MATS, layerAt, type EdgeField } from './edges';
@@ -47,7 +47,17 @@ function topMat(map: GameMap, k: number): M {
   }
 }
 
-/** Tile tops + visible faces (+x, +y) with materials. */
+/** Where to read the height of a cut-off corner (just inside the diagonal neighbour). */
+const CUT_PROBE: ((i: number, j: number) => [number, number])[] = [
+  (i, j) => [i + 0.5, j + 0.5], (i, j) => [i - 0.5, j - 0.5], (i, j) => [i + 1.5, j - 0.5], (i, j) => [i + 1.5, j + 1.5], (i, j) => [i - 0.5, j + 1.5],
+];
+
+/** Cliff wall material: cut stone for the ruin hilltop (level 2 and up), natural rock everywhere else. */
+function faceMat(map: GameMap, k: number): M {
+  return map.level[k] >= 2 ? M.Cliff : M.RockCliff;
+}
+
+/** Tile tops + visible faces (+x, +y, and the diagonal of a cut corner) with materials. */
 export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
   const n = map.n;
   const out: TPoly[] = [];
@@ -60,10 +70,32 @@ export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
     return q;
   };
   const heights = (i: number, j: number) => map.cornerHeights(i, j);
+  const UP: V3 = [0, 0, 1];
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const k = map.idx(i, j);
       const [nw, ne, se, sw] = heights(i, j);
+      const cut = map.cliffCut(i, j);
+      if (cut) {
+        // a corner cut off diagonally: a high triangle, the cut-off triangle at the lower height, and
+        // (for the corner facing the camera) a diagonal cliff face between them
+        const h = nw, zl = map.heightAt(...CUT_PROBE[cut](i, j));
+        const P: V3[] = [[i, j, h], [i + 1, j, h], [i + 1, j + 1, h], [i, j + 1, h]];
+        const L = (v: V3): V3 => [v[0], v[1], zl];
+        const c = cut - 1; // index of the cut corner in P (NW, NE, SE, SW)
+        const hi = [P[(c + 1) % 4], P[(c + 2) % 4], P[(c + 3) % 4]];
+        const lo = [L(P[(c + 3) % 4]), L(P[c]), L(P[(c + 1) % 4])];
+        const mat = topMat(map, k);
+        out.push(bound({ pts: hi, mat, face: 0, owner: k, n: UP, bx0: 0, by0: 0, bx1: 0, by1: 0 }));
+        out.push(bound({ pts: lo, mat, face: 0, owner: k, n: UP, bx0: 0, by0: 0, bx1: 0, by1: 0 }));
+        if (cut === 3) {
+          const a = P[1], b = P[3];
+          out.push(bound({
+            pts: [a, b, L(b), L(a)], mat: faceMat(map, k), face: 3, owner: k, n: [Math.SQRT1_2, Math.SQRT1_2, 0],
+            bx0: 0, by0: 0, bx1: 0, by1: 0,
+          }));
+        }
+      } else {
       // top normal from corner heights
       const dzdx = ((ne + se) - (nw + sw)) / 2, dzdy = ((sw + se) - (nw + ne)) / 2;
       const l = Math.hypot(dzdx, dzdy, 1);
@@ -72,6 +104,7 @@ export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
         mat: topMat(map, k), face: 0, owner: k, n: [-dzdx / l, -dzdy / l, 1 / l],
         bx0: 0, by0: 0, bx1: 0, by1: 0,
       }));
+      }
       // +x face (east edge) and +y face (south edge), where the neighbour is lower
       const faceTo = (ni: number, nj: number, a: V3, b: V3, nrm: V3, face: number) => {
         let za: number, zb: number;
@@ -84,7 +117,7 @@ export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
         if (a[2] <= za + 1e-4 && b[2] <= zb + 1e-4) return;
         const nk = map.inside(ni, nj) ? map.idx(ni, nj) : -1;
         const g = map.ground[k];
-        let mat = M.Cliff;
+        let mat = faceMat(map, k);
         if (g === Ground.Bridge) mat = M.BridgeSide;
         else if (nk >= 0 && (map.ground[nk] === Ground.Water || map.ground[nk] === Ground.Shallow) && Math.max(a[2] - za, b[2] - zb) < 0.3) mat = M.Bank;
         out.push(bound({
@@ -92,8 +125,9 @@ export function terrainPolys(map: GameMap, proj: Proj): TPoly[] {
           mat, face, owner: k, n: nrm, bx0: 0, by0: 0, bx1: 0, by1: 0,
         }));
       };
-      faceTo(i + 1, j, [i + 1, j, ne], [i + 1, j + 1, se], [1, 0, 0], 1);
-      faceTo(i, j + 1, [i, j + 1, sw], [i + 1, j + 1, se], [0, 1, 0], 2);
+      // with a cut corner, only the side whose two ends both stay high keeps its wall
+      if (cut !== 2 && cut !== 3) faceTo(i + 1, j, [i + 1, j, ne], [i + 1, j + 1, se], [1, 0, 0], 1);
+      if (cut !== 3 && cut !== 4) faceTo(i, j + 1, [i, j + 1, sw], [i + 1, j + 1, se], [0, 1, 0], 2);
     }
   return out;
 }
@@ -296,6 +330,13 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
           if (hm & 32) side(Math.hypot(1 - fx, 1 - fy));
           if (hm & 64) side(Math.hypot(fx, 1 - fy));
           if (hm & 128) side(Math.hypot(fx, fy));
+        }
+        // a cut corner: the lip follows the diagonal; the cut-off triangle is low ground at the cliff's foot
+        const cut = map.cliffCut(ti, tj);
+        if (cut) {
+          const dd = cutSide(cut, wx - ti, wy - tj);
+          if (wz < info.top[tile] - 0.25) { s.edge = 9; const t = 1 - Math.abs(dd) / 0.7; if (t > 0) ao = Math.max(ao, t * t); }
+          else s.edge = Math.min(s.edge, dd);
         }
         s.ao = ao;
       } else {

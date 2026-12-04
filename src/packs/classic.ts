@@ -18,6 +18,7 @@ const C = {
   paved: ramp('#5c5852', '#8c877c', '#aca698', '#cac4b4', '#e2dccc'),
   stairs: ramp('#5a5652', '#949088', '#bcb8ae', '#dedad0'),
   cliff: ramp('#3e2626', '#6e4440', '#94605a', '#b47e72', '#d4a292'),
+  rock: ramp('#3a3030', '#5e5048', '#84705e', '#a8927a', '#cab49a'),
   bank: ramp('#5e4428', '#83643e', '#a88454', '#c8a46e'),
   water: ramp('#3466bc', '#4580d4', '#5e9ce6', '#8cbcf4', '#d4eeff'),
   shallow: ramp('#4692c8', '#5eaad8', '#7ec2e6', '#aadcf2'),
@@ -59,6 +60,45 @@ export function stones(u: number, v: number, cw: number, ch: number, seed: numbe
       else if (d < f2) f2 = d;
     }
   return { f1, f2, du, dv, rnd };
+}
+
+/**
+ * Natural rock cliff face: rough boulders in uneven strata, lit on top, dark crevices, the odd crack,
+ * grass hanging over the lip and shade at the foot. `lip` is the grass ramp of the ground above.
+ */
+export function rockFace(s: Surface, rock: RGB[], lip: RGB[]): RGB {
+  const side = s.face === 1 ? -1 : s.face === 3 ? -0.5 : 0;
+  const fromTop = s.faceH - s.edge;
+  const hang = 0.05 + noise2(s.u * 7, 1.3) * 0.12 + (hash2(Math.floor((s.u * s.T) / 3), 7, 3) < 0.2 ? 0.08 : 0);
+  if (fromTop < hang) {
+    if (fromTop > hang - 1.2 / s.T) return lip[0]; // shade under the overhang
+    const li = (fromTop * s.T < 1.5 ? lip.length - 1 : lip.length - 2) + Math.round(side);
+    return lip[Math.max(0, Math.min(lip.length - 1, li))];
+  }
+  const wav = noise2(s.u * 1.3, 5.7) * 0.25;
+  const st = stones(s.u, s.v + wav, 0.42, 0.26, 23);
+  if ((st.f2 - st.f1) * s.T < 1.2) return rock[0];
+  let b = 0.55 + st.dv * 1.5 + (st.rnd - 0.5) * 0.35 + side * 0.35;
+  if (Math.abs(noise2(s.u * 6, s.v * 2.5, 9) - 0.5) < 0.03 && st.rnd > 0.5) b -= 0.4; // cracks
+  if (s.edge < 0.12) b -= 0.25 * (1 - s.edge / 0.12); // shade at the foot
+  return rock[Math.max(1, Math.min(rock.length - 1, Math.round(1 + b * (rock.length - 2))))];
+}
+
+/** Cut stone wall (ruins): staggered blocks with lit top edges and moss. */
+export function blockFace(s: Surface, stone: RGB[], moss: RGB[]): RGB {
+  const side = s.face === 1 ? -1 : 0;
+  const fromTop = s.faceH - s.edge;
+  const drip = 0.05 + noise2(s.u * 9, 3) * 0.12;
+  if (fromTop < drip) return moss[Math.max(0, Math.min(moss.length - 1, (fromTop * s.T < 1.5 ? moss.length - 1 : moss.length - 2) + side))];
+  const bw = 0.42, bh = 0.2;
+  const row = Math.floor(s.v / bh), off = (row & 1) * bw * 0.5;
+  const fu = ((s.u + off) / bw) % 1, fv = (s.v / bh) % 1;
+  const px = 1 / s.T;
+  if ((fu < 0 ? fu + 1 : fu) * bw < px || (fv < 0 ? fv + 1 : fv) * bh < px) return stone[0];
+  let i = 2 + side + (hash2(Math.floor((s.u + off) / bw), row, 4) < 0.3 ? -1 : 0);
+  if ((1 - (fv < 0 ? fv + 1 : fv)) * bh < px * 1.5) i += 1;
+  if (s.edge < 0.1) i -= 1;
+  return stone[Math.max(0, Math.min(stone.length - 1, i))];
 }
 
 // tuft: a small "v" of darker grass with a light tip
@@ -154,14 +194,9 @@ const pack: PixelPack = {
         put(out, o, C.bridgeSide[beam ? 0 : 1 + (side < 0 ? 0 : 1)]);
         return false;
       }
-      // rocky ledge made of irregular rounded rock lumps
-      if (s.faceH - s.edge < 1.2 / s.T) { put(out, o, C.cliff[4]); return false; } // top lip
-      const st = stones(s.u, s.v, 0.3, 0.24, 5);
-      if ((st.f2 - st.f1) * s.T < 1.3) { put(out, o, C.cliff[0]); return false; }
-      // each lump is lit on its upper side and darker underneath
-      let b = 0.5 + st.dv * 1.6 - st.du * 0.5 * (s.face === 1 ? -1 : 1) + (st.rnd - 0.5) * 0.3 + side * 0.25;
-      if (s.edge < 0.08) b -= 0.25;
-      put(out, o, C.cliff[Math.max(1, Math.min(4, Math.round(1 + b * 3)))]);
+      if (s.mat === M.RockCliff) { put(out, o, rockFace(s, C.rock, s.wz > 1.5 ? C.grassTop : C.grassHigh)); return false; }
+      // ruin walls: cut stone blocks
+      put(out, o, blockFace(s, C.paved, C.grassTop));
       return false;
     }
     // ---------- tops ----------

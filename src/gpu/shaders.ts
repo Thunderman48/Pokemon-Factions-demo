@@ -18,6 +18,7 @@ const DEFS = `
 #define M_BRIDGE ${M.Bridge}
 #define M_STAIRS ${M.Stairs}
 #define M_CLIFF ${M.Cliff}
+#define M_ROCKCLIFF ${M.RockCliff}
 #define M_BANK ${M.Bank}
 #define M_BRIDGESIDE ${M.BridgeSide}
 #define M_LEAVES ${M.Leaves}
@@ -193,7 +194,8 @@ void main(void) {
   int face = int(vUV.x + 0.5);
   ivec2 tc = clamp(ivec2(floor(w.xy)), ivec2(0), ivec2(int(uMapN) - 1));
   vec4 tile = texelFetch(uTileTex, tc, 0) * 255.0;
-  int lower = int(tile.g + 0.5), higher = int(tile.b + 0.5);
+  int gch = int(tile.g + 0.5);
+  int lower = gch & 15, cut = gch >> 4, higher = int(tile.b + 0.5);
   float level = floor(tile.a / 64.0);
   vec2 fr = w.xy - vec2(tc);
   vec4 sh = texture(uShadow, w.xy / uMapN);
@@ -207,9 +209,22 @@ void main(void) {
     float along = face == 1 ? w.y : w.x;
     float topZ = vHz, botZ = vUV.y;
     float fromTop = topZ - w.z, fromBot = w.z - botZ;
-    float lit = face == 2 ? 0.6 : 0.3;
+    float lit = face == 2 ? 0.6 : face == 3 ? 0.45 : 0.3;
     if (mat == M_BANK) { col = tone(M_BANK, lit + 0.2 * smoothstep(0.0, 0.15, fromBot) - 0.15); }
     else if (mat == M_BRIDGESIDE) { col = tone(M_BRIDGESIDE, lit + (fract(along * 4.0) < 0.1 ? -0.2 : 0.0)); }
+    else if (mat == M_ROCKCLIFF) {
+      // natural rock: rough boulders in uneven strata, warm lit tops, cracks, shade at the foot
+      vec4 c = cells(vec2(along * 1.7, w.z * 3.0 + noise(vec2(along * 1.3, 5.7)) * 0.8));
+      float t = lit + c.z * 0.55 + (c.w - 0.5) * 0.22;
+      t -= (1.0 - smoothstep(0.0, 0.05, c.y)) * 0.38;              // dark crevices
+      t -= (1.0 - smoothstep(0.0, 0.3, fromBot)) * 0.25;           // shade at the foot
+      float crack = smoothstep(0.025, 0.0, abs(noise(vec2(along * 6.0, w.z * 2.0)) - 0.5)) * step(0.55, c.w);
+      t -= crack * 0.3;
+      col = tone(M_ROCKCLIFF, t);
+      float hang = 0.05 + noise(vec2(along * 7.0, 1.3)) * 0.1;      // grass over the lip
+      if (fromTop < hang) col = tone(M_GRASS, 0.55 + lit * 0.3 - fromTop * 3.0);
+      else if (fromTop < hang + 0.03) col *= 0.72;
+    }
     else {
       vec4 c = cells(vec2(along * 2.4, w.z * 3.6));
       float t = lit + c.z * 0.35 + (c.w - 0.5) * 0.18;
@@ -245,6 +260,12 @@ void main(void) {
     if ((lower & 2) != 0) edge = min(edge, 1.0 - fr.x);
     if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
     if ((lower & 8) != 0) edge = min(edge, fr.x);
+  }
+  // a cut corner (diagonal cliff): the lip follows the diagonal; the cut-off triangle is the cliff's foot
+  if (cut > 0) {
+    float dd = 0.7071 * (cut == 1 ? fr.x + fr.y - 1.0 : cut == 2 ? fr.y - fr.x : cut == 3 ? 1.0 - fr.x - fr.y : fr.x - fr.y);
+    if (w.z < level - 0.25) { edge = 9.0; ao = max(ao, pow(max(0.0, 1.0 - abs(dd) / 0.7), 2.0)); }
+    else edge = min(edge, dd);
   }
   float light = clamp(ndl / 0.82, 0.0, 1.0) * (1.0 - shadow * 0.75) - ao * 0.4;
 
@@ -546,7 +567,8 @@ void main(void) {
   int face = int(vUV.x + 0.5);
   ivec2 tc = clamp(ivec2(floor(w.xy)), ivec2(0), ivec2(int(uMapN) - 1));
   vec4 tile = texelFetch(uTileTex, tc, 0) * 255.0;
-  int lower = int(tile.g + 0.5), higher = int(tile.b + 0.5);
+  int gch = int(tile.g + 0.5);
+  int lower = gch & 15, cut = gch >> 4, higher = int(tile.b + 0.5);
   float level = floor(tile.a / 64.0);
   vec2 fr = w.xy - vec2(tc);
   vec4 sh = texture(uShadow, w.xy / uMapN);
@@ -559,9 +581,18 @@ void main(void) {
     float along = face == 1 ? w.y : w.x;
     float topZ = vHz, botZ = vUV.y;
     float fromTop = topZ - w.z, fromBot = w.z - botZ;
-    bool sunny = face == 2;
+    bool sunny = face != 1;
     if (mat == M_BANK || mat == M_BRIDGESIDE) {
       col = flat2(mat, sunny);
+    } else if (mat == M_ROCKCLIFF) {
+      // natural rock: big boulders in strata, ink cracks between them
+      vec4 c = cells(vec2(along * 1.3, w.z * 2.2 + noise(vec2(along, 5.7)) * 0.6));
+      col = flat2(M_ROCKCLIFF, sunny);
+      if (c.y < 0.06) col = mix(shd(M_ROCKCLIFF), INKC, sunny ? 0.3 : 0.6);
+      else if (c.z > 0.18) col = sunny ? hil(M_ROCKCLIFF) : lit(M_ROCKCLIFF);
+      float hang = 0.06 + noise(vec2(along * 6.0, 3.0)) * 0.07;
+      if (fromTop < hang) col = flat2(M_GRASS, sunny);
+      else if (fromTop < hang + uInk * 0.8) col = INKC;
     } else {
       vec4 c = cells(vec2(along * 1.6, w.z * 2.4));
       col = flat2(M_CLIFF, sunny);
@@ -594,6 +625,12 @@ void main(void) {
     if ((lower & 2) != 0) edge = min(edge, 1.0 - fr.x);
     if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
     if ((lower & 8) != 0) edge = min(edge, fr.x);
+  }
+  // a cut corner (diagonal cliff): the lip follows the diagonal; the cut-off triangle is the cliff's foot
+  if (cut > 0) {
+    float dd = 0.7071 * (cut == 1 ? fr.x + fr.y - 1.0 : cut == 2 ? fr.y - fr.x : cut == 3 ? 1.0 - fr.x - fr.y : fr.x - fr.y);
+    if (w.z < level - 0.25) { edge = 9.0; ao = max(ao, pow(max(0.0, 1.0 - abs(dd) / 0.7), 2.0)); }
+    else edge = min(edge, dd);
   }
   // one hard shadow edge, slightly wobbly so it reads drawn rather than computed
   float wob = (noise(w.xy * 3.0) - 0.5) * 0.12;
