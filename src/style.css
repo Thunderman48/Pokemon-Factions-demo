@@ -308,3 +308,36 @@ body.targeting #game { cursor: crosshair; }
   .lay-thumb { width: 56px; height: 35px; }
   .lay-name { font-size: 10px; }
 }
+
+/* ---------- 2.2 parts: squad cards, production side bar, party rows, radial ring (hidden unless a layout uses them) ---------- */
+.squad-cards, .prod-panel, .sidebar-bg, .ctx-hint { display: none; }
+.party-slot-info { display: none; }
+/* squad cards (Company of Heroes / Dawn of War II, Total War) */
+.squad-cards { position: absolute; gap: 5px; align-items: flex-end; }
+.squad-card { position: relative; width: 96px; padding: 3px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
+.squad-card.sel { border-color: var(--active); box-shadow: var(--box-shadow), 0 0 0 2px var(--slot-active-ring); }
+.sc-portrait { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 3px; background: var(--portrait-bg); align-self: center; }
+.sc-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-name { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.squad-card .hpbar { width: 100%; height: 8px; padding: 1px 2px; }
+.squad-card .hp-track { height: 4px; }
+.squad-card .pip { width: 7px; height: 7px; border-width: 1px; }
+.sc-order { position: absolute; right: 3px; top: 2px; font-size: 9px; color: var(--label); }
+/* production side bar (Command & Conquer) */
+.prod-panel { flex-direction: column; gap: 4px; padding: 4px; min-height: 0; }
+.prod-tabs { display: flex; gap: 2px; }
+.prod-tab { flex: 1; background: var(--slot-locked-bg); border: 2px solid var(--slot-border); border-radius: 4px 4px 0 0; padding: 3px 2px; font-size: 11px; font-weight: 600; }
+.prod-tab.active { background: var(--slot-active-bg); border-color: var(--active); color: var(--active); }
+.prod-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 62px; gap: 3px; overflow-y: auto; min-height: 0; }
+.prod-btn { position: relative; padding: 2px; background: var(--slot-bg); border: 2px solid var(--slot-border); border-radius: var(--slot-radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.prod-btn:hover { border-color: var(--active); }
+.prod-btn.locked { background: var(--slot-locked-bg); }
+.prod-btn.locked .prod-icon { opacity: 0.45; }
+.prod-icon { width: 30px; height: 30px; image-rendering: pixelated; }
+.prod-icon.portrait-icon { width: 34px; height: 34px; border-radius: 3px; }
+.prod-name { font-size: 9.5px; line-height: 1.05; text-align: center; max-height: 2.1em; overflow: hidden; }
+/* party rows (Party Bar layout) */
+.party-slot-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.party-slot-kind { font-size: 10px; color: var(--label); }
+/* Halo Wars hint */
+.ctx-hint { position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }

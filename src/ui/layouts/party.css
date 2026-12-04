@@ -1,0 +1,42 @@
+/* Party Bar: the 10 party slots as big rows down the left side, like the Pokémon party screen standing next
+   to the map: icon, name, slot kind, squads alive and their HP. Click a row to select all its squads.
+   Resources and minimap top-right, the selection bottom-centre, the command card bottom-right. */
+body[data-layout="party"] { --pb: 196px; }
+body[data-layout="party"] .party-strip { display: flex; flex-direction: column; position: absolute; left: 8px; top: 52px; width: var(--pb); gap: 4px; padding: 6px; align-items: stretch; }
+body[data-layout="party"] .party-slot { width: auto; height: 50px; border-radius: 8px 24px 24px 8px; justify-content: flex-start; gap: 6px; padding: 2px 10px 6px 4px; }
+body[data-layout="party"] .party-slot.worker { border-radius: 8px 24px 24px 8px; }
+body[data-layout="party"] .party-slot-icon { flex: none; }
+body[data-layout="party"] .party-slot-info { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 1; }
+body[data-layout="party"] .party-slot-count { position: static; font-size: 16px; text-shadow: none; }
+body[data-layout="party"] .party-slot::after { content: ''; position: absolute; left: 48px; right: 14px; bottom: 5px; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--hp-green) var(--hp, 0%), var(--hp-track) var(--hp, 0%)); }
+body[data-layout="party"] .party-slot.locked::after { display: none; }
+body[data-layout="party"] .party-slot .over-lock { right: 8px; bottom: auto; top: 50%; transform: translateY(-50%); }
+body[data-layout="party"] .party-slot.locked .party-slot-name { opacity: 0.5; }
+body[data-layout="party"] .idle-btn { display: flex; left: 8px; top: auto; bottom: 8px; }
+body[data-layout="party"] .top-center { display: flex; position: absolute; right: 8px; top: 54px; padding: 3px 10px; font-size: 14px; }
+body[data-layout="party"] .console { background: none !important; border: 0 !important; box-shadow: none !important; height: auto; pointer-events: none; align-items: flex-end; gap: 8px; padding-left: calc(var(--pb) + 24px); }
+body[data-layout="party"] .console > * { pointer-events: auto; }
+body[data-layout="party"] .minimap-box { position: fixed; right: 8px; top: 94px; }
+body[data-layout="party"] .minimap { width: 128px; height: 128px; }
+body[data-layout="party"] .selection { margin-left: auto; flex: 0 1 460px; height: 140px; }
+body[data-layout="party"] .portrait-box { width: 140px; height: 140px; }
+body[data-layout="party"] .portrait { width: 128px; height: 128px; }
+body[data-layout="party"] .portrait.pixel { width: 84px; height: 84px; }
+body[data-layout="party"] .card { margin-left: auto; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  body[data-layout="party"] { --pb: 50px; }
+  body[data-layout="party"] .party-strip { top: 44px; padding: 3px; gap: 3px; }
+  body[data-layout="party"] .party-slot { height: 40px; padding: 1px; justify-content: center; border-radius: 8px; }
+  body[data-layout="party"] .party-slot-info, body[data-layout="party"] .party-slot::after { display: none; }
+  body[data-layout="party"] .party-slot-count { position: absolute; right: 1px; bottom: -1px; font-size: 11px; }
+  body[data-layout="party"] .party-slot .over-lock { right: 1px; top: auto; bottom: 1px; transform: none; }
+  body[data-layout="party"] .minimap { width: 84px; height: 84px; }
+  body[data-layout="party"] .minimap-box { top: 84px; }
+  body[data-layout="party"] .top-center { top: 44px; font-size: 11px; }
+  body[data-layout="party"] .top-center .res-icon { display: none; }
+  body[data-layout="party"] .console { padding-left: 8px; }
+  body[data-layout="party"] .selection { height: auto; align-self: stretch; margin-left: 0; }
+  body[data-layout="party"] .idle-btn { bottom: auto; top: 500px; }
+}

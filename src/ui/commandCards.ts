@@ -172,3 +172,30 @@ export function cardFor(sel: Selection, sub: string | null, ccTier: number): Car
   if (sel.kind === 'building') return buildingCard(sel.building, ccTier, sel.player);
   return pad([]);
 }
+
+export type ProdTab = 'pokemon' | 'buildings' | 'research';
+export const PROD_TABS: ProdTab[] = ['pokemon', 'buildings', 'research'];
+
+/** Command & Conquer side bar: everything you can train, build or research, without selecting a building first. */
+export function productionTab(tab: ProdTab, ccTier: number): Cmd[] {
+  if (tab === 'pokemon') {
+    const worker = TEST_PARTY.find((p) => p.kind === 'worker')!;
+    const out: Cmd[] = [{ ...c('trainWorker', `poke:${worker.species}`, { cost: ['berries'] }) }];
+    for (const p of TEST_PARTY.filter((q) => q.kind === 'free')) { const t = trainPoke(p.species, p.tier, ccTier); if (t) out.push(t); }
+    out.push(c('trainRegigigas', 'hero', { cost: ['berries', 'stones', 'mega'], lock: ccTier < 4 ? TEXT.locks.tier(4) : undefined }));
+    out.push(c('trainArceus', 'hero', { cost: ['berries', 'stones', 'mega'], lock: ccTier < 5 ? TEXT.locks.tier(5) : undefined }));
+    return out;
+  }
+  if (tab === 'buildings') return BUILD_LIST.map((k) => ({ id: `build:${k}`, name: TEXT.buildings[k], tip: TEXT.buildingDesc[k], icon: `b:${k}`, cost: ['stones'] as Cost[] }));
+  return [
+    ...Object.values(RESEARCH).flatMap((line) => line.map(([k, cost]) => c(k, 'research', { cost: [cost] }))),
+    ...CLASS_LINES.map((k) => c(k, 'classUp', { cost: ['stones', 'mega'] })),
+  ];
+}
+
+/** Mobile (Pokémon Unite) placement: the main button in the corner, skills on the inner arc, the rest outside. */
+export function arcRole(c: Cmd): 'main' | 'inner' | 'outer' {
+  if (c.id === 'attack' || c.id === 'gather' || c.id === 'towerAttack') return 'main';
+  if (/^skill\d$/.test(c.id) || c.id === 'evolve' || c.id === 'evolveMenu' || c.id === 'mega') return 'inner';
+  return 'outer';
+}

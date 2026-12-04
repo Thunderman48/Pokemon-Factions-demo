@@ -2,18 +2,18 @@
 
 A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
-The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use five whole-screen **layouts** copied from real RTS games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
+The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use ten whole-screen **layouts** copied from real RTS and Pokémon games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
 
 ## Versions
 
 | Version | Where | State |
 | --- | --- | --- |
 | **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.1** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Title screen, main menu and lobby; Settings window; five HUD layouts; building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **2.2** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Title screen, main menu and lobby; Settings window; ten HUD layouts (2.2 replaced Warcraft III and Age of Empires II with seven new ones); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
 `docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
 
-Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `wc3`, `sc2`, `aoe2`, `pokewar`), and `?ui=` picks a UI style (`gen4`, `gen5`). For example [`?layout=wc3&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=wc3&ui=gen5&play). Choices made in the page are remembered in this browser.
+Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `unite`, `party`, `pokewar`), and `?ui=` picks a UI style (`gen4`, `gen5`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser.
 
 ## Start screen, main menu and lobby (2.1)
 
@@ -48,16 +48,21 @@ The owner kept two of the six 2.0 styles (2026-12-04); Mystery Dungeon, Gen 3, C
 
 Everything is drawn with CSS; no game graphics or fonts are copied. Fonts are free (OFL) Google Fonts: Pixelify Sans (Gen 4, title) and Jersey 15 (Gen 5). The HP bars over units on the map follow the style too (`MAP_BARS` in `src/ui/uiStyles.ts`).
 
-## Layouts (2.1)
+## Layouts (2.1, 2.2)
 
-The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. Each copies where a real RTS puts things:
+The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. Each copies where a real game puts things. In 2.2 the owner dropped Warcraft III and Age of Empires II and asked for more different, easier layouts that fit the game's features; the seven new ones are marked ★.
 
 | Layout | Reference | Placement |
 | --- | --- | --- |
 | **StarCraft** (`sc1`, default) | StarCraft's in-game console ([Wikipedia: Zerg colony](https://en.wikipedia.org/wiki/File:Zerg_colony_(StarCraft).png)) | One full-width console at the bottom: minimap, selection, portrait, command card. Resources top-right, MENU top-left. |
-| **Warcraft III** (`wc3`) | Reign of Chaos HUD ([Wikipedia: Reign of Chaos campaign](https://en.wikipedia.org/wiki/File:Reign_of_Chaos_campaign.png)) | Top bar: menu buttons left, clock and CC tier centre, resources and upkeep right. Hero icons down the left edge (Regigigas, Arceus; locked until their tier). Bottom console with raised ends: minimap left, portrait, unit stats and the inventory spot (held item and passive) in the lower centre, command card right. |
 | **StarCraft II** (`sc2`) | From memory of the Wings of Liberty / Legacy of the Void HUD (no screenshot of it was found to keep) | No strip, so more of the map shows. Three floating panels: minimap bottom-left, selection and portrait bottom-centre, command card bottom-right. Idle-worker button and clock above the minimap. MENU top-left, resources top-right. |
-| **Age of Empires II** (`aoe2`) | The original game's HUD ([Wikipedia: Feudal Age, Celts](https://en.wikipedia.org/wiki/File:Age_ii_feudal_age_celts.jpg)) | Full-width top bar: resources left, CC tier (AoE's age) and clock centre, MENU right. One bottom panel: command grid left, selection in the middle, minimap right. |
+| ★ **Squad Cards** (`coh`) | Company of Heroes ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:Company_Of_Heroes_MWSnap013.jpg)) with Dawn of War II's squad bar (from memory) | A card for **every squad you own, always on screen**: portrait, HP, member pips and current order. Click a card to select, Shift-click to add, double-click to jump the camera. Minimap bottom-left with the resources stacked beside it (CoH's manpower / munitions / fuel column), portrait and info bottom-centre, a big command grid bottom-right. Made for PokeWar's squads: you see at a glance which squads are hurt or idle. |
+| ★ **Unit Row** (`tw`) | Total War's battle HUD (from memory: the Shogun 2 screenshot found shows no HUD) | A row of **large squad cards** along the bottom centre, the selected squad's orders in **one bar** above the row, a small minimap bottom-left. The info panel only appears for a building; squads show their details on their cards. |
+| ★ **Side Bar** (`cnc`) | Command & Conquer: Red Alert ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:RedAlertScreenshot.jpg)) | Everything in one bar down the right edge: resources on top, then the radar (minimap), the selection and its orders, then **POKéMON / BUILD / RESEARCH tabs** that show what you can train, place and research **without clicking a building first** (scrolls like C&C's build column). The rest of the screen is map. |
+| ★ **Minimal** (`northgard`) | Northgard (from memory: no screenshot found) | A thin bar on top (MENU left, resources centre, tier and clock right) and a small minimap bottom-right. The selection panel and its orders **only appear while something is selected**, so almost all of the screen is map. |
+| ★ **Radial Menu** (`halo`) | Halo Wars, made for a gamepad (from memory: the screenshot found shows no HUD) | No fixed command card. **Right click your own squad or building** (on touch: tap it, then tap it again) and its orders open as a **ring of round buttons around it**. Sub-cards (Evolve, research lines) open in the same ring; Esc goes back, and a click elsewhere closes it. Small info panel bottom-left, minimap bottom-right. |
+| ★ **Touch Buttons** (`unite`) | Pokémon Unite, a phone game ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:PokemonUniteAbsol.png)) | Big **round buttons in arcs around the bottom-right corner**, made for a thumb: the main action (Attack, Gather) biggest in the corner, then skills, Evolve and Mega, then the other orders further out. Minimap top-left, resources top-centre, MENU top-right, a small portrait-and-HP panel bottom-left. |
+| ★ **Party Bar** (`party`) | Pikmin's squad counter and the Pokémon party screen (from memory) | A column down the left edge with **one row per party slot**: icon, name, slot type, squads alive and an HP bar for that species. Click a row to select all its squads. Empty and locked slots keep their row (room for unlocks). Minimap top-right; selection and command card at the bottom. |
 | **PokeWar** (`pokewar`) | My own, from the wiki's features: a Pokémon battle screen on RTS bones | **Party strip** top-left: the 10 party slots (worker, 7 free, sub-legendary, legendary) with icons and squads alive; click one to select all its squads. Top-right: resources, upkeep, captured points, CC tier, clock, and a small minimap. Bottom-left: the selection as a battle HP box. Bottom-right: the command card as the FIGHT menu (skills on top, orders below, names on the buttons). |
 
 Every layout has a phone version: compact strip or floating panels, no horizontal scroll.
@@ -112,6 +117,8 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Right click on the ground: move. Right click on an enemy: attack.
 - Command card or hotkeys: **M** then click = move, **A** then click an enemy = attack, **S** = stop. Esc closes a sub-card, then cancels targeting.
 - **F10** or MENU: Settings. The wrench: test options.
+- Radial Menu layout: **right click** your own squad or building to open its ring of orders; Esc steps back, then closes it.
+- Squad Cards, Unit Row: click a squad card to select it, Shift-click to add, double-click to jump the camera. Party Bar: click a row to select every squad of that Pokémon.
 - Hold **Alt** to show every HP bar (otherwise bars show on hover and selection, like Warcraft III).
 - Pan with the screen edge, the arrow keys, or a middle-mouse drag. Zoom with the mouse wheel.
 
@@ -120,6 +127,7 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Drag on the map: pan. Pinch: zoom.
 - Hold a finger still for about half a second, then drag: box select.
 - Command card: tap a button (its tooltip shows), then the map for Move or Attack.
+- Radial Menu layout: tap your squad or building to select it, then tap it again to open its ring.
 
 Tap or click the minimap to jump the camera. Clicks on the HUD never reach the map.
 
