@@ -2,6 +2,47 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
+## 2.0: UI styles to pick from (2026-12-04)
+
+Art prototype 1.0 is frozen at `…/1.0/` (commit `989b480`). 2.0 adds six HUD looks over the same layout. Pick one in TEST OPTIONS → UI. The references and what each part copies are in README → UI styles.
+
+**What works**
+- All six styles cover every HUD part:
+  - options window, resource bar, help, status/loading box, target hint, Deselect
+  - console strip, minimap frame
+  - selection panel for one squad and for several squads, portrait
+  - command card slots: normal, active, unwired, locked
+  - box-select rectangle and the on-map HP bars
+- All six work on phones, with the compact console.
+- Switching style keeps the selection and the game state. The choice is remembered per browser; `?ui=<id>` sets it from a link.
+- Gen 4 is pixel-identical to 1.0 in the HUD (checked by screenshot diff).
+- HUD behaviour checks still pass: console clicks don't deselect, M/S/A, Esc and the card buttons work. No console errors in any style.
+
+**Guesses (please confirm or change)**
+- **Gen 3:** the HUD mixes three FRLG pieces:
+  - the command window frame for windows and the command card
+  - the message box for the console strip
+  - the battle HP box for the selection panel
+- **Gen 3, party cells:** they use the cream HP-box look; I had no clean FRLG party-screen reference.
+- **Mystery Dungeon:**
+  - The HP bar's empty part is dark blue; I couldn't confirm the in-game colour.
+  - The command card slots are dark blue so they sit with the dark windows. The game has no matching button, since PMD menus are text lists.
+- **Gen 5:**
+  - The command card uses glossy grey buttons, not the coloured FIGHT/BAG/RUN/POKéMON ones, so the icons stay readable.
+  - Highlight colour is the blue used for names in the summary screen.
+- **Conquest:**
+  - The console is indigo, like the title bars; the real game has no bottom console.
+  - The portrait frame uses army red with gold.
+- **Fonts:** free stand-ins chosen by look, not the games' own fonts:
+  - DotGothic16 for PMD and Conquest
+  - Tiny5 for Gen 3
+  - Jersey 15 for Gen 5
+- **Ruins:** my own design, with nothing in the wiki to check it against.
+
+**Not done yet**
+- The command-card icons keep one palette in every style (black outline, white highlights). In the dark styles they could get a lighter outline if wanted.
+- Only colours, frames and fonts change. The layout stays the StarCraft-style one, by the owner's choice.
+
 ## Art polish pass toward a real RTS look (2026-12-04)
 
 A review of all five styles against StarCraft and Warcraft III, then ten changes (plus follow-ups 11–14), **one commit each**, so any of them can be undone with `git revert <commit>`:

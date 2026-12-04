@@ -8,10 +8,32 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 
 | Version | Where | State |
 | --- | --- | --- |
-| **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.0** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Trying out several UI styles to pick one. |
+| **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
+| **2.0** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Six UI styles to pick from (TEST OPTIONS → UI). |
 
 `docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
+
+## UI styles (2.0)
+
+The HUD layout is the same in every style (StarCraft-style console, resource bar, options window); only the look changes, so the styles can be compared fairly. Pick one in **TEST OPTIONS → UI**. The page remembers the choice in this browser, and a link can set it: add `?ui=` plus `gen4`, `pmd`, `gen3`, `gen5`, `conquest` or `ruins` (for example [`?ui=pmd`](https://thunderman48.github.io/pokewar-art-test/?ui=pmd)).
+
+| Style | Based on | What each HUD part copies |
+| --- | --- | --- |
+| **Gen 4** (`gen4`) | Diamond / Pearl / Platinum menus (the 1.0 look, unchanged) | White windows with a slate frame, ▶ cursor, Gen 4 battle HP bar |
+| **Mystery Dungeon** (`pmd`) | Explorers of Sky: window frame and message box ([SkyTemple wiki: frame example](https://wiki.skytemple.org/images/e/e0/Frame_window_vertical_example.png), [frame colour map](https://wiki.skytemple.org/images/5/5b/Window_frame_colormap.png), [message box with portrait](https://wiki.skytemple.org/images/d/d4/ChangePortraitMidTextDemo.gif)) | Every window uses the glowing blue/white rounded frame on charcoal. The frame's eight pixel rows use colours sampled from the game. White text with black shadow, cyan names like the speaker name, yellow highlights, portrait in the same frame. Matches the PMD unit sprites. |
+| **Gen 3** (`gen3`) | FireRed / LeafGreen battle screen ([Wikipedia](https://upload.wikimedia.org/wikipedia/en/f/f0/Pok%C3%A9mon_FireRed_first_battle.png)) | Windows and command card: the white command window with its purple-grey double frame. Console strip: the teal message box with its gold frame. Selection panel: the cream battle HP box with the olive frame, orange HP tag and green bar. Names in capitals. |
+| **Gen 5** (`gen5`) | Black / White summary and battle screens ([summary](https://pokemon.fandom.com/wiki/File:TepigSummaryBW.png), [triple battle](https://pokemon.fandom.com/wiki/File:TripleBattleWh.png), pokemon.fandom) | Console: dark graph paper. Options title: a black header bar with teal text. Panels: light grey with diagonal-cut corners. Option names: dark label rows with • bullets. Command card: glossy bottom-screen buttons. HP: the arrow-shaped plate. Names in blue. |
+| **Conquest** (`conquest`) | Pokémon Conquest battle screen ([Wikipedia](https://upload.wikimedia.org/wikipedia/en/a/a9/Pokemon_Conquest_gameplay.png)) | Soft parchment panels with rounded corners. Indigo title bars with white text, as in "Takatora / Charmander", used for the options title and the squad name. Indigo console with gold trim. Violet buttons for ? and Deselect. Army-red portrait frame and highlights. |
+| **Ruins** (`ruins`) | My own style for this game: the Temple of Sinnoh / Snowpoint Temple shrines and the altars on the map | Pale stone slabs with chamfered corners and speckle. A dark teal frame with a heavier top lintel and a gold band, like the altars' gold rings. Teal stone console with a gold trim line and a carved groove. Labels in engraved capitals. |
+
+Everything is drawn with CSS; no game graphics or fonts are copied. Fonts are free (OFL) Google Fonts:
+- Pixelify Sans: Gen 4, Ruins
+- DotGothic16: Mystery Dungeon, Conquest
+- Tiny5: Gen 3
+- Jersey 15: Gen 5
+- Silkscreen: Ruins labels
+
+The HP bars over units on the map follow the style too (`MAP_BARS` in `src/ui/uiStyles.ts`).
 
 ## What's on the page
 
@@ -23,6 +45,8 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 | BUILD | Buildings **Finished**, **Damaged** (smoke and fire on the roofs) or under **Construction** |
 | SCENE | **Map** (the 64 × 64 test map) or **Gallery** (every building, all tiers, construction stages, every prop and terrain type) |
 | FOG | StarCraft-style fog of war on/off · **+100 squads** stress test |
+| UI | The HUD style under test (see [UI styles](#ui-styles-20)) |
+| VERSION | This build, and a link that opens the frozen 1.0 |
 
 The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau. A small enemy camp (red) sits in the east, hidden by fog until scouted.
 
@@ -126,7 +150,7 @@ The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Pa
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
 | `src/gpu/` | The Toon and Painted styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
 | `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`), hidden-unit outlines (`xray.ts`) |
-| `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting; HUD console, minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`) |
+| `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting; HUD console, minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`); UI styles (`uiStyles.ts`, skins in `skins/*.css`, layout and the Gen 4 default in `src/style.css`) |
 | `public/sprites/` | PMD Collab sprite sheets and portraits (see `CREDITS.md`) |
 
 ### Adding or changing an art style
