@@ -3,6 +3,7 @@
 import type { PackId } from '../packs/types';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
+import type { Building } from '../sim/map';
 import type { SpeciesSprites } from '../sprites/pmd';
 
 /** A short-lived move/attack marker on the ground. */
@@ -55,6 +56,10 @@ export interface View {
   // picking (screen px in CSS pixels)
   screenToGround(sx: number, sy: number): { x: number; y: number } | null;
   pickSquad(sx: number, sy: number): Squad | null;
+  /** The building drawn under a screen point (front-most), if any. */
+  pickBuilding(sx: number, sy: number): Building | null;
+  /** A picture of a building in the current art style (data URL), for the HUD portrait. */
+  buildingPortrait(id: number): string | null;
   squadsInRect(x0: number, y0: number, x1: number, y1: number, team: number): Squad[];
   /** Ground points (tiles) under the 4 screen corners, for the minimap. */
   viewCorners(): { x: number; y: number }[];

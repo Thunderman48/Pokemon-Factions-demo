@@ -147,6 +147,7 @@ async function main() {
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
     quitToTitle: () => {
       ctx.world.selected.clear();
+      ctx.world.selectedBuilding = null;
       controls.setTargeting(null);
       screens.show('title');
     },
@@ -155,6 +156,7 @@ async function main() {
   document.body.appendChild(settings.el);
   settings.displayPage.prepend(layoutRow());
   const hud = new Hud(hudRoot, ctx, settings, controls, () => view);
+  hud.buildingPortrait = (b) => view.buildingPortrait(b.id);
 
   step('Painting the map');
   await view.activate((f, label) => step(`${label} ${Math.round(f * 100)}%`));

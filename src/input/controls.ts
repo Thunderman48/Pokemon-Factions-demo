@@ -216,21 +216,30 @@ export class Controls {
   private clickSelect(sx: number, sy: number, additive: boolean) {
     const v = this.getView();
     if (!v) return;
+    const w = this.ctx.world;
     const sq = v.pickSquad(sx, sy);
-    const sel = this.ctx.world.selected;
+    const sel = w.selected;
     if (sq && sq.team === PLAYER) {
+      w.selectedBuilding = null;
       if (additive) { if (sel.has(sq)) sel.delete(sq); else sel.add(sq); }
       else { sel.clear(); sel.add(sq); }
-    } else if (!additive) sel.clear();
+      return;
+    }
+    if (additive) return;
+    // units win over buildings; a building is selected on its own (StarCraft)
+    const b = sq ? null : v.pickBuilding(sx, sy);
+    sel.clear();
+    w.selectedBuilding = b;
   }
 
   private boxSelect(x0: number, y0: number, x1: number, y1: number, additive: boolean) {
     const v = this.getView();
     if (!v) return;
     const found = v.squadsInRect(x0, y0, x1, y1, PLAYER);
-    const sel = this.ctx.world.selected;
-    if (!additive) sel.clear();
-    for (const s of found) sel.add(s);
+    const w = this.ctx.world;
+    if (!additive || found.length) w.selectedBuilding = null;
+    if (!additive) w.selected.clear();
+    for (const s of found) w.selected.add(s);
   }
 
   /** Right click (PC), tap (touch) or a command card order. 'move' ignores enemies under the cursor;
@@ -256,18 +265,22 @@ export class Controls {
     const v = this.getView();
     if (!v) return;
     if (this.targeting) { this.command(sx, sy, this.targeting); this.setTargeting(null); return; }
+    const w = this.ctx.world;
     const sq = v.pickSquad(sx, sy);
     if (sq && sq.team === PLAYER) {
-      this.ctx.world.selected.clear();
-      this.ctx.world.selected.add(sq);
+      w.selectedBuilding = null;
+      w.selected.clear();
+      w.selected.add(sq);
       return;
     }
-    this.command(sx, sy);
+    // with squads selected a tap is an order; otherwise it selects the building under it (or clears)
+    if (w.selected.size) { this.command(sx, sy); return; }
+    w.selectedBuilding = sq ? null : v.pickBuilding(sx, sy);
   }
 
   private tapSelectOnly(sx: number, sy: number) {
     const sq = this.getView()?.pickSquad(sx, sy);
-    if (sq && sq.team === PLAYER) { this.ctx.world.selected.clear(); this.ctx.world.selected.add(sq); }
+    if (sq && sq.team === PLAYER) { this.ctx.world.selectedBuilding = null; this.ctx.world.selected.clear(); this.ctx.world.selected.add(sq); }
   }
 
   private showBox(x0: number, y0: number, x1: number, y1: number) {

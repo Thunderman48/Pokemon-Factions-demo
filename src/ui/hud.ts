@@ -282,6 +282,7 @@ export class Hud {
       b.className = 'slot';
       b.disabled = !c;
       b.removeAttribute('title');
+      delete b.dataset.cmd;
       if (!c) { b.classList.add('empty'); return; }
       const poke = c.icon.startsWith('poke:') ? this.ctx.sprites[c.icon.slice(5)]?.portrait : null;
       b.appendChild(img(poke ?? icon(c.icon), poke ? 'slot-icon portrait-icon' : 'slot-icon'));

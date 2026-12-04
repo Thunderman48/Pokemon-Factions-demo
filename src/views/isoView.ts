@@ -15,6 +15,7 @@ import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
+import type { Building } from '../sim/map';
 import { frameAnchor, frameAt } from '../sprites/pmd';
 import { GradeFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
@@ -74,6 +75,11 @@ export class IsoView implements View {
   private units = new Map<number, UnitSprites>();
   /** HP bars, in screen space above the fog. */
   private bars = new Graphics();
+  /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
+  private footSel = new Graphics();
+  /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
+  private pickList: { obj: Sprite | Mesh; key: number; id: number; data?: Uint8Array | Uint8ClampedArray; tw?: number; th?: number }[] = [];
+  private portraits = new Map<number, string>();
   private markers: Sprite[] = [];
   private staticTextures: Texture[] = [];
   private staticSprites: Container[] = [];
@@ -103,7 +109,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
     this.root.addChild(this.worldLayer);
     this.fogRoot.addChild(this.fogWorld);
     // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
@@ -239,12 +245,15 @@ export class IsoView implements View {
       if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
     }
     const occ: { obj: Sprite; key: number; id: number }[] = [];
+    this.pickList = [];
+    this.portraits.clear();
     for (const b of r.buildings) {
       const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data, smooth))));
       s.position.set(b.x, b.y);
       s.scale.set(b.scale);
       s.zIndex = b.key;
       occ.push({ obj: s, key: b.key, id: b.id });
+      this.pickList.push({ obj: s, key: b.key, id: b.id, data: b.data, tw: b.w, th: b.h });
     }
     this.xray.setBuildings(occ);
     this.pendingFogBuildings = occ;
@@ -260,6 +269,8 @@ export class IsoView implements View {
     for (const m of g.water) { this.waterLayer.addChild(m); this.staticSprites.push(m); }
     for (const o of g.objects) { o.mesh.zIndex = o.key; this.objects.addChild(o.mesh); this.staticSprites.push(o.mesh); }
     this.xray.setBuildings(g.buildings.map((b) => ({ obj: b.mesh, key: b.key })));
+    this.pickList = g.buildings.map((b) => ({ obj: b.mesh, key: b.key, id: b.id }));
+    this.portraits.clear();
     this.pendingFogBuildings = g.buildings.map((b) => ({ obj: b.mesh, id: b.id }));
     this.ctx.minimap = g.minimap;
     this.setGpuGrade();
@@ -387,7 +398,21 @@ export class IsoView implements View {
     this.syncUnits();
     this.syncMarkers();
     this.syncFog();
+    this.syncFootSel();
     this.syncBars(ox, oy);
+  }
+
+  private syncFootSel() {
+    const g = this.footSel;
+    g.clear();
+    const b = this.ctx.world.selectedBuilding;
+    if (!b) return;
+    const e = 0.12;
+    const pts = [[b.x - e, b.y - e], [b.x + b.w + e, b.y - e], [b.x + b.w + e, b.y + b.h + e], [b.x - e, b.y + b.h + e]]
+      .flatMap(([x, y]) => this.proj.p(x, y, b.level));
+    const color = TEAM_COLORS[b.team] ?? TEAM_COLORS[0];
+    const pulse = 0.75 + 0.25 * Math.sin(this.time * 4);
+    g.poly(pts).fill({ color, alpha: 0.22 * pulse }).stroke({ color: 0xffffff, width: 5 / this.zoom, alpha: 0.5 * pulse }).stroke({ color, width: 3 / this.zoom, alpha: pulse });
   }
 
   /** Draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when panning), then scale up. */
@@ -713,6 +738,69 @@ export class IsoView implements View {
     return pickSquad(this.ctx, this.memberScreen, sx, sy);
   }
 
+  /** The front-most building drawn under a screen point: bounds, then the baked sprite's alpha (GPU meshes:
+   *  bounds only). Buildings on never-explored tiles can't be picked. */
+  pickBuilding(sx: number, sy: number): Building | null {
+    const map = this.ctx.world.map, fog = this.ctx.fog;
+    const byId = new Map(map.buildings.map((b) => [b.id, b]));
+    const [wx, wy] = this.toWorldPx(sx, sy);
+    let best: Building | null = null, bestKey = -Infinity;
+    for (const p of this.pickList) {
+      if (p.key <= bestKey) continue;
+      const b = byId.get(p.id);
+      if (!b) continue;
+      if (p.data && p.obj instanceof Sprite) {
+        const s = p.obj;
+        const lx = Math.floor((wx - s.x) / s.scale.x), ly = Math.floor((wy - s.y) / s.scale.y);
+        if (lx < 0 || ly < 0 || lx >= p.tw! || ly >= p.th!) continue;
+        if (p.data[(ly * p.tw! + lx) * 4 + 3] < 48) continue;
+      } else {
+        // GPU meshes: the footprint diamond raised to the top of the mesh (a prism silhouette)
+        const r = p.obj.getLocalBounds();
+        const ox = p.obj.x, oy = p.obj.y;
+        if (wx < r.minX + ox || wx > r.maxX + ox || wy < r.minY + oy || wy > r.maxY + oy) continue;
+        const c = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => this.proj.p(x, y, b.level));
+        const top = Math.min(...c.map((q) => q[1]));
+        const lift = Math.max(0, top - (r.minY + oy));
+        const xs = c.map((q) => q[0]);
+        const L = c[xs.indexOf(Math.min(...xs))], R = c[xs.indexOf(Math.max(...xs))];
+        const B = c.reduce((a, q) => (q[1] > a[1] ? q : a)), T = c.reduce((a, q) => (q[1] < a[1] ? q : a));
+        const poly = [L, B, R, [R[0], R[1] - lift], [T[0], T[1] - lift], [L[0], L[1] - lift]];
+        if (!inPoly(poly, wx, wy)) continue;
+      }
+      if (fog.enabled) {
+        let seen = false;
+        for (let j = b.y; j < b.y + b.h && !seen; j++) for (let i = b.x; i < b.x + b.w; i++) if (fog.state[j * map.n + i] !== UNEXPLORED) { seen = true; break; }
+        if (!seen) continue;
+      }
+      best = b;
+      bestKey = p.key;
+    }
+    return best;
+  }
+
+  /** A picture of one building in the current art style, for the HUD portrait (made once per rebuild). */
+  buildingPortrait(id: number): string | null {
+    const have = this.portraits.get(id);
+    if (have) return have;
+    const p = this.pickList.find((q) => q.id === id);
+    if (!p) return null;
+    const obj = p.obj;
+    const copy = obj instanceof Sprite ? Object.assign(new Sprite(obj.texture), { position: obj.position, scale: obj.scale }) : (new Mesh({ geometry: obj.geometry, shader: obj.shader } as never) as unknown as Mesh);
+    const holder = new Container();
+    holder.addChild(copy);
+    const r = holder.getLocalBounds();
+    const x0 = Math.floor(r.minX), y0 = Math.floor(r.minY), w = Math.ceil(r.maxX) - x0, h = Math.ceil(r.maxY) - y0;
+    if (w <= 0 || h <= 0) { holder.destroy(); return null; }
+    const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+    this.app.renderer.render({ container: holder, target: rt, clear: true, clearColor: [0, 0, 0, 0], transform: new Matrix().translate(-x0, -y0) });
+    const url = (this.app.renderer.extract.canvas(rt) as HTMLCanvasElement).toDataURL();
+    holder.destroy();
+    rt.destroy(true);
+    this.portraits.set(id, url);
+    return url;
+  }
+
   squadsInRect(x0: number, y0: number, x1: number, y1: number, team: number): Squad[] {
     return squadsInRect(this.ctx, this.memberScreen, x0, y0, x1, y1, team);
   }
@@ -724,4 +812,14 @@ export class IsoView implements View {
       return { x, y };
     });
   }
+}
+
+/** Point in polygon (even-odd rule). */
+function inPoly(poly: number[][], x: number, y: number) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
