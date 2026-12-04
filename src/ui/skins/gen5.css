@@ -1,1 +1,60 @@
-/* gen5 skin: TODO */
+/* Gen 5 (Black / White): dark graph-paper backdrop, black header bars with teal text, light grey
+   panels with diagonal-cut corners, dark label rows with • bullets, glossy bottom-screen buttons and the
+   long arrow-shaped HP plate. Colours sampled from the BW summary and battle screens. */
+body[data-ui="gen5"] {
+  --font: 'Jersey 15', ui-monospace, monospace;
+  font-size-adjust: 0.5;
+  --text: #404048;
+  --text-shadow: #c8c8d0;
+  --label: #686878;
+  --active: #2868e0;
+  --cursor: #2868e0;
+  --opt-hover: #d8d8e0;
+  --box-bg: #f0f0f0 repeating-linear-gradient(0deg, transparent 0 15px, #e0e0e0 15px 16px);
+  --box-frame: #909098;
+  --box-radius: 0;
+  --box-border: 1px;
+  --box-shadow: inset 0 0 0 1px #ffffff;
+  --console-bg: repeating-linear-gradient(0deg, transparent 0 15px, #404050 15px 16px),
+    repeating-linear-gradient(90deg, transparent 0 15px, #404050 15px 16px), #505060;
+  --console-edge: #181818;
+  --console-hi: #28c0a8;
+  --slot-bg: linear-gradient(#ffffff 0 45%, #dcdce4 55% 100%);
+  --slot-border: #303038;
+  --slot-radius: 9px;
+  --slot-active-bg: linear-gradient(#e8fff8 0 45%, #a8e8d8 55% 100%);
+  --slot-active-ring: #28c0a8;
+  --slot-locked-bg: #707078;
+  --slot-locked-border: #404048;
+  --key: #303038;
+  --hp-bg: #282828;
+  --hp-radius: 2px;
+  --hp-label: #58d058;
+  --hp-track: #404040;
+  --hp-green: #30c050; --hp-green-dk: #188030;
+  --hp-yellow: #f8c800; --hp-yellow-dk: #b88800;
+  --hp-red: #f04020; --hp-red-dk: #a82010;
+  --party-bg: #f8f8f8;
+  --party-border: #505060;
+  --portrait-bg: linear-gradient(#f8f8f8, #c8d0d8);
+  --lock-bg: #e0e0e0;
+  --lock-border: #909098;
+  --empty: #808088;
+  --select-border: #28c0a8;
+  --select-fill: rgba(40, 192, 168, 0.14);
+}
+/* diagonal-cut panels */
+body[data-ui="gen5"] .box { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+body[data-ui="gen5"] .console { border-top-width: 6px; box-shadow: inset 0 1px 0 #28c0a8; }
+/* black header bar with teal text, like 'POKéMON INFO «STATUS»' */
+body[data-ui="gen5"] .menu-toggle { background: #181818; color: #28c0a8; margin: -6px -9px 4px; padding: 3px 9px 3px 22px; width: calc(100% + 18px); text-align: left; }
+body[data-ui="gen5"] .menu-toggle::before { left: 9px; top: 5px; }
+body[data-ui="gen5"] .panel.collapsed .menu-toggle { margin-bottom: -6px; padding-bottom: 3px; }
+/* dark label rows with a bullet, like the summary's '• Dex No.' rows */
+body[data-ui="gen5"] .label { background: #404050; color: #f8f8f8; text-shadow: 1px 1px 0 #181818; padding: 2px 6px; border-radius: 0 6px 6px 0; }
+body[data-ui="gen5"] .label::before { content: '• '; }
+body[data-ui="gen5"] .sel-name { color: #2868e0; }
+/* the arrow-shaped HP plate */
+body[data-ui="gen5"] .hpbar { clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%); padding-right: 11px; }
+body[data-ui="gen5"] .party-cell { border-radius: 8px; }
+body[data-ui="gen5"] .portrait-box { background: var(--portrait-bg); }
