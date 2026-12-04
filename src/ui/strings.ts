@@ -1,12 +1,11 @@
 // All display text for the test page (English only for now; the real game will use per-language files).
 export const TEXT = {
   art: 'ART',
-  packs: { classic: 'Classic', pixel: 'Pixel', retro: 'Retro', pixel3d: '3D Pixel', toon: 'Toon', painted: 'Painted' } as Record<string, string>,
+  packs: { classic: 'Classic', pixel: 'Pixel', retro: 'Retro', toon: 'Toon', painted: 'Painted' } as Record<string, string>,
   packLong: {
     classic: 'Classic: Emerald / FireRed overworld pixel look',
     pixel: 'Pixel: dense, outlined, mossy pixel art',
     retro: 'Retro: the Painted look, pixelized',
-    pixel3d: '3D Pixel: a real pixel-art shader (cel light, 1 px outlines and highlights, palette with dithering)',
     toon: 'Toon: flat cartoon colours with ink outlines, drawn live on the GPU',
     painted: 'Painted: smooth hand-painted style drawn live on the GPU',
   } as Record<string, string>,

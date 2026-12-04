@@ -21,30 +21,9 @@ export interface GpuStyleSettings {
  */
 export const RETRO: { base: GpuStyle; supersample: number } = { base: 'painted', supersample: 2 };
 
-/**
- * 3D Pixel: a pixel-art shader like the t3ssel8r / Godot / Unity "3D pixel art" pipelines. The scene
- * is drawn at the art resolution with no anti-aliasing and hard light bands, then a final pass adds
- * 1 px outlines (depth edges) and highlights (convex normal edges) and snaps every pixel to a palette
- * built from the base style's own colours, with a world-locked ordered dither. Numbers are first-pass.
- */
-export const PIXEL3D = {
-  base: 'painted' as GpuStyle,
-  /** Outline: summed depth step to the 4 neighbours (tiles of camera depth), smoothstep edges. */
-  outline: { from: 0.35, to: 0.5, strength: 0.55 },
-  /** Highlight on convex edges: normal crease amount (1 - n·n'), smoothstep edges. */
-  highlight: { from: 0.12, to: 0.3, strength: 0.28, maxDepthStep: 0.3 },
-  /** Ordered dither (4×4 Bayer) only where two light bands meet: half-width of that strip, in bands. */
-  bandDither: 0.14,
-  /** Colour grade applied before the palette snap (no screen-position effects: vignette, haze). */
-  grade: {
-    summer: { saturation: 1.08, contrast: 1.05, brightness: 1.03, warmth: 0.14, vignette: 0, haze: 0 },
-    autumn: { saturation: 1.08, contrast: 1.05, brightness: 1.03, warmth: 0.3, vignette: 0, haze: 0 },
-  } as Record<Season, Grade>,
-};
-
 /** Which GPU style draws a pack. */
 export function gpuStyleOf(pack: string): GpuStyle {
-  return pack === 'toon' ? 'toon' : pack === 'retro' ? RETRO.base : pack === 'pixel3d' ? PIXEL3D.base : 'painted';
+  return pack === 'toon' ? 'toon' : pack === 'retro' ? RETRO.base : 'painted';
 }
 
 export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
