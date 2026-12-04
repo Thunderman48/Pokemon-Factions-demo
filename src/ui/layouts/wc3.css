@@ -1,0 +1,53 @@
+/* Warcraft III layout (reference: the Reign of Chaos in-game HUD, README → "Layouts and menus"):
+   a top bar with the menu buttons on the left, the clock in the centre and resources + upkeep on the right;
+   hero icons down the left edge; the bottom console has raised ends (minimap left, command card right)
+   with the portrait, unit stats and the inventory spot (held item + passive) in the lower centre. */
+body[data-layout="wc3"] {
+  --hump: 22px;
+}
+body[data-layout="wc3"] .topbar {
+  display: block; position: absolute; left: 0; right: 0; top: 0; height: 42px;
+  background: var(--console-bg); border-bottom: 3px solid var(--console-edge); box-shadow: inset 0 -2px 0 var(--console-hi);
+}
+body[data-layout="wc3"] .top-left { top: 4px; }
+body[data-layout="wc3"] .menu-btn { padding: 4px 12px; }
+body[data-layout="wc3"] .debug-btn { padding: 2px 4px; }
+body[data-layout="wc3"] .debug-icon { width: 22px; height: 22px; }
+body[data-layout="wc3"] .top-center { display: flex; position: absolute; left: 50%; top: 4px; transform: translateX(-50%); padding: 3px 12px; }
+body[data-layout="wc3"] .top-right { top: 4px; }
+body[data-layout="wc3"] .resources { padding: 3px 12px; font-size: 15px; }
+body[data-layout="wc3"] .help-btn { padding: 4px 10px; }
+body[data-layout="wc3"] .help { top: 52px; }
+body[data-layout="wc3"] .heroes { display: flex; top: 54px; }
+
+/* console with raised ends: drawn by two clipped layers so the edge line follows the shape */
+body[data-layout="wc3"] .console {
+  background: none !important; border: 0 !important; box-shadow: none !important; z-index: 0;
+  --clip: polygon(0 0, 192px 0, calc(192px + var(--hump)) var(--hump), calc(100% - 262px - var(--hump)) var(--hump), calc(100% - 262px) 0, 100% 0, 100% 100%, 0 100%);
+}
+body[data-layout="wc3"] .console::before, body[data-layout="wc3"] .console::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: -1; clip-path: var(--clip);
+}
+body[data-layout="wc3"] .console::before { top: 0; background: var(--console-edge); }
+body[data-layout="wc3"] .console::after { top: 3px; background: var(--console-bg); box-shadow: inset 0 2px 0 var(--console-hi); }
+body[data-layout="wc3"] .minimap-box { order: 0; }
+body[data-layout="wc3"] .portrait-box { order: 1; margin-top: var(--hump); width: 140px; }
+body[data-layout="wc3"] .portrait { width: 128px; height: 128px; }
+body[data-layout="wc3"] .portrait.pixel { width: 84px; height: 84px; }
+body[data-layout="wc3"] .selection { order: 2; margin-top: var(--hump); }
+body[data-layout="wc3"] .items-box { display: flex; order: 3; margin-top: var(--hump); }
+body[data-layout="wc3"] .console:not([data-sel="squads"]) .items-box > * { visibility: hidden; }
+body[data-layout="wc3"] .card { order: 4; }
+body[data-layout="wc3"] .sel-slots { display: none; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  body[data-layout="wc3"] { --hump: 0px; }
+  body[data-layout="wc3"] .topbar { height: 34px; }
+  body[data-layout="wc3"] .top-left, body[data-layout="wc3"] .top-right { top: 3px; }
+  body[data-layout="wc3"] .top-center { top: 3px; font-size: 12px; gap: 6px; padding: 2px 6px; }
+  body[data-layout="wc3"] .top-center .res-icon { display: none; }
+  body[data-layout="wc3"] .heroes { top: 42px; }
+}
+@media (max-width: 520px) {
+  body[data-layout="wc3"] .top-center { display: none; }
+}

@@ -12,6 +12,7 @@ import { Screens } from './ui/screens';
 import { Settings } from './ui/settings';
 import { TEXT } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
+import { applyLayout, initialLayout, layoutPicker } from './ui/layouts';
 import { IsoView } from './views/isoView';
 import type { ViewCtx } from './views/View';
 import type { PackId } from './packs/types';
@@ -26,10 +27,22 @@ function step(text: string) {
   if (el) el.textContent = `${text}…`;
 }
 
+/** LAYOUT row with the schematic picker (lobby and Settings → Display). */
+function layoutRow() {
+  const r = document.createElement('div');
+  r.className = 'row layout-row';
+  const l = document.createElement('span');
+  l.className = 'label';
+  l.textContent = TEXT.layout;
+  r.append(l, layoutPicker(TEXT.layouts, TEXT.layoutsLong));
+  return r;
+}
+
 async function main() {
   const host = document.getElementById('game')!;
   const hudRoot = document.getElementById('hud')!;
   applyUiStyle(initialUiStyle()); // before anything is drawn, so the loading box already has the style
+  applyLayout(initialLayout());
   const params = new URLSearchParams(location.search);
   const skipMenus = params.has('play'); // ?play: straight into the game (quick checks and tests)
 
@@ -42,6 +55,7 @@ async function main() {
     setPack: (p) => setPackHook(p),
     openSettings: () => settings?.open('display'),
     startGame: () => startGame(),
+    lobbyRows: (page) => page.appendChild(layoutRow()),
   });
   document.body.appendChild(screens.el);
   screens.show('title');
@@ -139,6 +153,7 @@ async function main() {
     changed: () => hud.refresh(),
   });
   document.body.appendChild(settings.el);
+  settings.displayPage.prepend(layoutRow());
   const hud = new Hud(hudRoot, ctx, settings, controls, () => view);
 
   step('Painting the map');
@@ -153,6 +168,7 @@ async function main() {
     screens.show('game');
     view.setZoom(CONFIG.camera.startZoom);
     view.setCenter(start.x, start.y);
+    hud.resetClock();
     hud.refresh();
   };
   screens.setReady();

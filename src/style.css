@@ -110,12 +110,47 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .help { position: absolute; right: 8px; top: 52px; font-size: 13px; line-height: 1.5; max-width: min(440px, calc(100vw - 16px)); }
 
 .status { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 18px; }
-.target-hint { position: absolute; left: 50%; bottom: calc(var(--console-h) + 10px); transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
+.target-hint { position: absolute; left: 50%; bottom: calc(var(--inset, 190px) + 10px); transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
 body.targeting #game { cursor: crosshair; }
 #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 20px; }
 
-/* bottom console (StarCraft / Warcraft III): minimap, selection, command card on a strip */
-:root { --console-h: 190px; --slot: 54px; }
+/* ---------- HUD parts. Default placement = the StarCraft layout (sc1); src/ui/layouts/*.css move them. ---------- */
+:root { --console-h: 190px; --slot: 52px; --card-cols: 4; }
+.topbar, .top-center, .heroes, .party-strip, .idle-btn, .items-box { display: none; }
+.top-center { align-items: center; gap: 12px; font-size: 15px; padding: 4px 12px; font-weight: 600; }
+.tier-badge { color: var(--active); letter-spacing: 1px; }
+.clock { display: flex; align-items: center; gap: 5px; }
+.res.extra { border-left: 2px solid var(--box-inner); padding-left: 10px; margin-left: -4px; }
+
+/* hero icons (Warcraft III): one button per hero, locked until its tier */
+.heroes { position: absolute; left: 8px; top: 56px; flex-direction: column; gap: 6px; }
+.hero-btn { position: relative; width: 78px; padding: 4px 2px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.hero-icon { width: 36px; height: 36px; image-rendering: pixelated; }
+.hero-name { font-size: 10px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.over-lock { display: none; position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; image-rendering: pixelated; pointer-events: none; }
+.locked > .over-lock { display: block; }
+.hero-btn.locked .hero-icon, .hero-btn.locked .hero-name { opacity: 0.4; }
+
+/* party strip (own layout): the 10 party slots */
+.party-strip { gap: 3px; padding: 4px 6px; align-items: center; }
+.party-slot { position: relative; width: 44px; height: 44px; padding: 1px; background: var(--party-bg); border: 2px solid var(--party-border); border-radius: 50% 50% 6px 6px; display: flex; align-items: center; justify-content: center; }
+.party-slot.worker { border-radius: 6px; }
+.party-slot.sub, .party-slot.legend { border-color: var(--hp-label); }
+.party-slot:hover:not(.locked) { border-color: var(--active); }
+.party-slot-icon { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
+.party-slot-icon.pixel { width: 28px; height: 28px; }
+.party-slot.locked .party-slot-icon { opacity: 0.35; }
+.party-slot.locked { cursor: default; background: var(--slot-locked-bg); border-color: var(--slot-locked-border); }
+.party-slot:not(.alive):not(.locked) .party-slot-icon { filter: grayscale(0.8); opacity: 0.7; }
+.party-slot-count { position: absolute; right: 1px; bottom: -1px; font-size: 12px; font-weight: 700; color: var(--text); text-shadow: 1px 1px 0 var(--text-shadow), -1px -1px 0 var(--text-shadow); }
+
+/* idle-worker button (StarCraft II) */
+.idle-btn { position: absolute; padding: 2px 4px; align-items: center; gap: 2px; }
+.idle-btn.none { opacity: 0.45; }
+.idle-icon { width: 34px; height: 34px; image-rendering: pixelated; }
+.idle-count { font-size: 15px; font-weight: 700; min-width: 1.2ch; }
+
+/* bottom console (StarCraft): minimap, selection, portrait, command card on a strip */
 .console {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--console-h);
   display: flex; align-items: stretch; gap: 8px; padding: 8px;
@@ -126,18 +161,36 @@ body.targeting #game { cursor: crosshair; }
 
 .selection { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; display: flex; align-items: center; }
 .sel-empty { color: var(--empty); width: 100%; text-align: center; }
-.sel-one { display: flex; gap: 14px; align-items: center; }
-.portrait-box { flex: none; width: 174px; padding: 4px; display: flex; align-items: center; justify-content: center; background: var(--portrait-bg); }
-.portrait { width: 160px; height: 160px; image-rendering: pixelated; }
-.sel-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.sel-name { font-size: 22px; font-weight: 600; }
+.portrait-box { flex: none; width: 174px; padding: 4px; display: flex; align-items: center; justify-content: center; background: var(--portrait-bg); overflow: hidden; }
+.portrait { width: 160px; height: 160px; image-rendering: pixelated; object-fit: contain; }
+.portrait.pixel { width: 96px; height: 96px; }
+.sel-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; }
+.sel-name { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sel-tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }
+.sel-tag.enemy { background: var(--hp-red); color: #fff; text-shadow: none; }
 .selection .hpbar { width: 260px; height: 14px; }
 .selection .hp-track { height: 8px; }
 .sel-sub, .sel-order { font-size: 13px; color: var(--label); }
-.sel-slots { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; color: var(--label); }
-.slots-label { margin: 0 2px 0 6px; }
-.slots-label:first-child { margin-left: 0; }
-.mini-lock { width: 22px; height: 22px; image-rendering: pixelated; border: 2px solid var(--lock-border); border-radius: 4px; background: var(--lock-bg); padding: 1px; opacity: 0.8; }
+.sel-desc { font-size: 13px; line-height: 1.3; max-width: 520px; }
+.sel-slots { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; flex-wrap: wrap; }
+.slot-pill { display: inline-flex; gap: 5px; align-items: baseline; border: 2px solid var(--lock-border); border-radius: 4px; padding: 0 6px; background: var(--lock-bg); }
+.slots-label { font-size: 11px; color: var(--label); font-weight: 600; }
+.pips { display: flex; align-items: center; gap: 3px; }
+.pip { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--box-frame); background: var(--lock-bg); }
+.pip.on { background: var(--hp-green); }
+.pip-text { font-size: 12px; color: var(--label); margin-left: 4px; }
+.hpbar.stamina .hp-fill { background: #58a8f8; box-shadow: inset 0 -2px 0 #3070c0; }
+.hpbar.stamina .hp-label { color: #a8d8ff; }
+.build-bar { width: 260px; max-width: 100%; font-size: 12px; padding: 1px 6px; border: 2px solid var(--box-frame); border-radius: 4px;
+  background: repeating-linear-gradient(-45deg, var(--hp-yellow) 0 8px, var(--box-bg) 8px 16px); font-weight: 600; }
+.build-bar span { background: var(--box-bg); padding: 0 4px; }
+
+/* held item and passive: Warcraft III's inventory spot (shown by that layout) */
+.items-box { flex: none; flex-direction: column; gap: 6px; padding: 6px; width: 120px; justify-content: center; }
+.inv-cell { border: 2px solid var(--slot-border); border-radius: var(--slot-radius); background: var(--slot-bg); padding: 3px 6px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
+.inv-cell.empty { background: var(--slot-locked-bg); border-style: dashed; }
+.inv-label { font-size: 10px; color: var(--label); font-weight: 600; letter-spacing: 0.5px; }
+.inv-name { font-size: 13px; font-weight: 600; }
 
 /* battle HP bar: an 'HP' tag and a dark track */
 .hpbar { display: flex; align-items: center; width: 200px; max-width: 100%; height: 12px; background: var(--hp-bg); border-radius: var(--hp-radius); padding: 2px 3px 2px 2px; }
@@ -158,25 +211,43 @@ body.targeting #game { cursor: crosshair; }
 .party-cell .hp-track { height: 4px; }
 .party-more { align-self: center; font-size: 13px; color: var(--label); padding-left: 4px; }
 
-/* 3×3 command card */
-.card { flex: none; display: grid; grid-template-columns: repeat(3, var(--slot)); grid-auto-rows: var(--slot); gap: 4px; padding: 6px; align-content: center; }
+/* 4 × 3 command card (Warcraft III's grid) */
+.card { flex: none; display: grid; grid-template-columns: repeat(var(--card-cols), var(--slot)); grid-auto-rows: var(--slot); gap: 4px; padding: 6px; align-content: center; }
 .slot { position: relative; padding: 0; background: var(--slot-bg); border: 2px solid var(--slot-border); border-radius: var(--slot-radius); display: flex; align-items: center; justify-content: center; }
 .slot:hover:not(:disabled) { border-color: var(--active); }
 .slot.active { background: var(--slot-active-bg); border-color: var(--active); box-shadow: inset 0 0 0 2px var(--slot-active-ring); }
-.slot:disabled { cursor: default; }
-.slot:disabled .slot-icon { opacity: 0.35; }
-.slot.unwired .slot-icon { opacity: 0.35; }
+.slot.empty { background: none; border-color: var(--slot-locked-border); border-style: dashed; opacity: 0.45; cursor: default; }
+.slot.unwired .slot-icon { opacity: 0.55; }
 .slot.locked { background: var(--slot-locked-bg); border-color: var(--slot-locked-border); }
-.slot.locked .slot-icon { opacity: 0.55; }
+.slot.locked .slot-icon { opacity: 0.4; }
+.slot.has-sub::after { content: ''; position: absolute; right: 3px; top: 3px; border: 4px solid transparent; border-left-color: var(--key); border-top-color: var(--key); transform: rotate(135deg); }
+.slot.nope { animation: nope 0.25s; }
+@keyframes nope { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 .slot-icon { width: 36px; height: 36px; image-rendering: pixelated; }
+.slot-icon.portrait-icon { width: 40px; height: 40px; border-radius: 3px; }
 .slot-key { position: absolute; left: 3px; top: 0; font-size: 11px; font-weight: 700; color: var(--key); }
+.slot-name { display: none; }
+.slot .over-lock { right: 1px; bottom: 1px; width: 16px; height: 16px; }
 
-.deselect { position: absolute; right: 8px; bottom: calc(var(--console-h) + 8px); display: none; font-size: 16px; font-weight: 600; padding: 10px 14px; }
+/* Warcraft III tooltip, above the command card */
+.tooltip { position: absolute; right: 8px; bottom: calc(var(--inset, 190px) + 8px); width: min(320px, calc(100vw - 16px)); font-size: 13px; line-height: 1.35; pointer-events: none; z-index: 5; }
+.tip-head { display: flex; gap: 6px; align-items: baseline; }
+.tip-name { font-weight: 600; font-size: 15px; }
+.tip-key { color: var(--active); font-weight: 600; }
+.tip-cost { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0; font-size: 12px; }
+.tip-cost-label { color: var(--label); font-weight: 600; }
+.tip-res { display: inline-flex; align-items: center; gap: 3px; }
+.tip-res-icon { width: 16px; height: 16px; image-rendering: pixelated; }
+.tip-text { margin-top: 2px; }
+.tip-lock { margin-top: 4px; color: var(--hp-red-dk); font-weight: 600; }
+.tip-soon { margin-top: 4px; color: var(--label); font-style: italic; }
+
+.deselect { position: absolute; right: 8px; bottom: calc(var(--inset, 190px) + 8px); display: none; font-size: 16px; font-weight: 600; padding: 10px 14px; }
 
 .select-box { position: fixed; display: none; border: 1px solid var(--select-border); background: var(--select-fill); pointer-events: none; z-index: 10; }
 
 @media (max-width: 700px), (max-height: 500px) {
-  :root { --console-h: 112px; --slot: 40px; }
+  :root { --console-h: 124px; --slot: 34px; }
   .console { gap: 4px; padding: 4px; }
   .settings { font-size: 13px; padding: 8px 10px; }
   .menu-btn { padding: 4px 8px; font-size: 12px; }
@@ -184,22 +255,56 @@ body.targeting #game { cursor: crosshair; }
   .row { margin: 0; }
   .label { min-width: 0; font-size: 10px; width: 100%; margin-top: 2px; }
   .opt { padding: 5px 5px 5px 12px; }
-  .minimap { width: 92px; height: 92px; }
+  .minimap { width: 100px; height: 100px; }
   .resources { gap: 8px; font-size: 13px; padding: 2px 8px; }
+  .res.extra { display: none; }
   .res-icon { width: 18px; height: 18px; }
   .help { top: 46px; }
   .selection { font-size: 12px; padding: 4px 6px; }
-  .portrait-box, .sel-slots, .sel-order { display: none; }
+  .portrait-box, .sel-slots, .sel-order, .sel-desc, .items-box, .pip-text { display: none !important; }
   .selection .hpbar { width: 100%; max-width: 160px; height: 12px; }
   .sel-name { font-size: 15px; }
+  .sel-sub { font-size: 11px; }
+  .pip { width: 8px; height: 8px; }
+  .build-bar { font-size: 10px; }
   .party { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .party-cell:nth-child(n+9) { display: none; }
   .party-icon { width: 24px; height: 24px; }
   .card { padding: 3px; gap: 3px; }
-  .card .slot:nth-child(n+7) { display: none; }
   .slot-icon { width: 24px; height: 24px; }
+  .slot-icon.portrait-icon { width: 28px; height: 28px; }
   .slot-key { font-size: 9px; }
+  .slot .over-lock { width: 12px; height: 12px; }
+  .slot.has-sub::after { border-width: 3px; }
+  .tooltip { font-size: 12px; }
+  .hero-btn { width: 48px; }
+  .hero-name { display: none; }
+  .hero-icon { width: 26px; height: 26px; }
+  .party-slot { width: 34px; height: 34px; }
+  .party-slot-icon { width: 28px; height: 28px; }
+  .idle-icon { width: 26px; height: 26px; }
 }
 @media (max-width: 420px) {
   .top-right { flex-direction: column-reverse; align-items: flex-end; }
+}
+
+/* layout picker: schematic thumbnails (lobby and Settings → Display) */
+.layout-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.lay-btn { background: none; border: 2px solid transparent; border-radius: 5px; padding: 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 84px; }
+.lay-btn:hover { background: var(--opt-hover); }
+.lay-btn.active { border-color: var(--active); }
+.lay-thumb { position: relative; width: 72px; height: 45px; background: #8cb060; border: 2px solid var(--box-frame); border-radius: 2px; overflow: hidden; }
+.lt { position: absolute; }
+.lt-strip { background: #3a4868; }
+.lt-map { background: #284028; outline: 1px solid #f8f8f0; }
+.lt-card { background: repeating-linear-gradient(90deg, #f8f8f0 0 3px, #8890a0 3px 4px); outline: 1px solid #303040; }
+.lt-panel { background: #f8f8f0; outline: 1px solid #303040; }
+.lt-bar { background: #f8f8f0; outline: 1px solid #303040; }
+.lt-icon { background: #f8d038; outline: 1px solid #303040; }
+.lay-name { font-size: 11px; font-weight: 600; text-align: center; line-height: 1.1; }
+.lay-btn.active .lay-name { color: var(--active); }
+@media (max-width: 700px), (max-height: 500px) {
+  .lay-btn { width: 64px; }
+  .lay-thumb { width: 56px; height: 35px; }
+  .lay-name { font-size: 10px; }
 }

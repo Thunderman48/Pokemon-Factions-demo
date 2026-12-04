@@ -1,6 +1,6 @@
 // Squads, members, orders and movement. Renderer-free: views read this state every frame.
 import { CONFIG } from '../config';
-import type { GameMap } from './map';
+import type { Building, GameMap } from './map';
 import { findPath, nearestReachable, reachable } from './path';
 import { mulberry32 } from './rng';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
@@ -45,6 +45,8 @@ export class World {
   readonly squads: Squad[] = [];
   readonly members: Member[] = [];
   readonly selected = new Set<Squad>();
+  /** A selected building (StarCraft: one at a time, never together with squads). */
+  selectedBuilding: Building | null = null;
   private nextId = 1;
   private rnd = mulberry32(99);
   private enemyCount = 0;
