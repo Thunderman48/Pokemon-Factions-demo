@@ -6,6 +6,10 @@ const PAL: Record<string, string> = {
 };
 
 const ICONS: Record<string, string[]> = {
+  wrench: [
+    '........KKK.', '.......KGGK.', '......KGWK..', '..K...KGK.KK', '.KGK..KGGKGK', '..KGKKGGGGK.',
+    '...KGGGGKK..', '..KGGGGK....', '.KGGGKK.....', 'KGGGK.......', 'KGGK........', '.KK.........',
+  ],
   move: [
     '....KKKKKKK.', '....KLLLLLK.', '.....KKLLLK.', '....KKLLLLK.', '...KKLLLKLK.', '..KKLLLK.KK.',
     '.KKLLLK.....', 'KKLLLK......', 'KLLLK.......', 'KLLK........', 'KKKK........', '............',

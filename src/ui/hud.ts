@@ -1,59 +1,17 @@
 // The HUD, laid out like a real RTS (references in README):
 // - bottom console (StarCraft / Warcraft III): minimap left, selection panel centre, 3×3 command card right;
 // - resource bar top-right (Warcraft III top bar): Berries, Stones, Mega Stones from the wiki's economy;
-// - the art-test options in a collapsible window top-left (not game UI).
+// - MENU and a debug button top-left; they open the Settings window (src/ui/settings.ts).
 // Skin: Pokémon menu boxes (white box, dark rounded frame with a light inner border, ▶ cursor), the
 // Gen 4 battle HP bar, and a party-screen grid for several squads. Icons are pixel art drawn in code.
-import { CONFIG } from '../config';
-import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
-import type { PackId } from '../packs/types';
 import type { Controls } from '../input/controls';
 import type { Squad } from '../sim/world';
 import type { ViewCtx } from '../views/View';
 import { icon } from './icons';
 import { Minimap } from './minimap';
+import { el, hpBar, img, shield } from './dom';
+import type { Settings } from './settings';
 import { TEXT } from './strings';
-import { applyUiStyle, UI_STYLES, uiStyle, type UiStyle } from './uiStyles';
-
-export interface HudActions {
-  setPack(p: PackId): void;
-  setTier(t: number): void;
-  setConstruction(c: boolean): void;
-  setDamaged(d: boolean): void;
-  setScene(s: 'map' | 'gallery'): void;
-  setSeason(s: 'summer' | 'autumn'): void;
-  toggleFog(): void;
-  spawn(): void;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-function img(src: string, cls: string): HTMLImageElement {
-  const i = el('img', cls);
-  i.src = src;
-  i.alt = '';
-  i.draggable = false;
-  return i;
-}
-
-/** Gen 4 style HP bar: green, yellow below half, red below a fifth (same thresholds as the map bars). */
-function hpBar(hp: number, withLabel: boolean): HTMLDivElement {
-  const bar = el('div', 'hpbar');
-  if (withLabel) bar.appendChild(el('span', 'hp-label', TEXT.hp));
-  const track = el('div', 'hp-track');
-  const fill = el('div', 'hp-fill');
-  const U = CONFIG.unitUi;
-  fill.style.width = `${Math.round(Math.max(0, Math.min(1, hp)) * 100)}%`;
-  fill.classList.add(hp <= U.barRed ? 'red' : hp <= U.barYellow ? 'yellow' : 'green');
-  track.appendChild(fill);
-  bar.appendChild(track);
-  return bar;
-}
 
 interface CmdDef { id: string; key: string; wired: boolean }
 /** StarCraft's command card order: Move, Stop, Attack / Patrol, Hold; the rest are locked slots (unlocks later). */
@@ -64,15 +22,7 @@ const COMMANDS: (CmdDef | null)[] = [
 ];
 
 export class Hud {
-  private packBtns = new Map<string, HTMLButtonElement>();
-  private tierBtns = new Map<number, HTMLButtonElement>();
-  private buildBtns = new Map<string, HTMLButtonElement>();
-  private sceneBtns = new Map<string, HTMLButtonElement>();
-  private seasonBtns = new Map<string, HTMLButtonElement>();
-  private uiBtns = new Map<UiStyle, HTMLButtonElement>();
   private cmdBtns = new Map<string, HTMLButtonElement>();
-  private fogBtn: HTMLButtonElement;
-  private stats: HTMLDivElement;
   private selPanel: HTMLDivElement;
   private portraitBox: HTMLDivElement;
   private console: HTMLDivElement;
@@ -87,64 +37,19 @@ export class Hud {
   private selAcc = 0;
   readonly minimap: Minimap;
 
-  constructor(root: HTMLElement, private ctx: ViewCtx, actions: HudActions, private controls: Controls, getView: () => import('../views/View').View | null) {
-    // ---------- test options window (top-left, collapsible) ----------
-    const panel = el('div', 'box panel');
-    const toggle = el('button', 'menu-toggle', TEXT.testOptions);
-    toggle.addEventListener('click', () => panel.classList.toggle('collapsed'));
-    panel.appendChild(toggle);
-    const body = el('div', 'panel-body');
-    panel.appendChild(body);
-    if (window.matchMedia('(max-width: 700px), (max-height: 500px)').matches) panel.classList.add('collapsed');
-
-    const row = (label: string) => {
-      const r = el('div', 'row');
-      r.appendChild(el('span', 'label', label));
-      body.appendChild(r);
-      return r;
-    };
-    const opt = (r: HTMLElement, text: string, on: () => void, title?: string) => {
-      const b = el('button', 'opt', text);
-      if (title) b.title = title;
-      b.addEventListener('click', on);
-      r.appendChild(b);
-      return b;
-    };
-
-    // 2.0: the UI style under test (look only; the layout is the same in every style)
-    const rui = row(TEXT.ui);
-    for (const u of UI_STYLES) this.uiBtns.set(u, opt(rui, TEXT.uiStyles[u], () => { applyUiStyle(u); this.refresh(); }, TEXT.uiStylesLong[u]));
-    const ra = row(TEXT.art);
-    for (const p of PACK_IDS) {
-      const b = opt(ra, TEXT.packs[p], () => actions.setPack(p), TEXT.packLong[p]);
-      if (!hasPack(p)) { b.disabled = true; b.title += ' (coming next)'; b.classList.add('soon'); }
-      this.packBtns.set(p, b);
-    }
-    const rsea = row(TEXT.season);
-    for (const s of ['summer', 'autumn'] as const) this.seasonBtns.set(s, opt(rsea, TEXT.seasons[s], () => actions.setSeason(s), 'Toon and Painted styles only'));
-    const rtier = row(TEXT.tier);
-    for (let t = 1; t <= 6; t++) this.tierBtns.set(t, opt(rtier, `${t}`, () => actions.setTier(t)));
-    const rbuild = row(TEXT.build);
-    this.buildBtns.set('f', opt(rbuild, TEXT.finished, () => { actions.setConstruction(false); actions.setDamaged(false); }));
-    this.buildBtns.set('d', opt(rbuild, TEXT.damaged, () => actions.setDamaged(true), TEXT.damagedLong));
-    this.buildBtns.set('c', opt(rbuild, TEXT.construction, () => actions.setConstruction(true)));
-    const rs = row(TEXT.scene);
-    this.sceneBtns.set('map', opt(rs, TEXT.sceneMap, () => actions.setScene('map')));
-    this.sceneBtns.set('gallery', opt(rs, TEXT.sceneGallery, () => actions.setScene('gallery')));
-    const rf = row(TEXT.fog);
-    this.fogBtn = opt(rf, '', () => actions.toggleFog());
-    const spawn = el('button', 'opt spawn', TEXT.spawn);
-    spawn.addEventListener('click', () => actions.spawn());
-    rf.appendChild(spawn);
-    const rv = row(TEXT.version);
-    rv.appendChild(el('span', 'opt', TEXT.versionNow));
-    const v1 = el('a', 'version-link', TEXT.open10);
-    v1.href = './1.0/';
-    v1.target = '_blank';
-    rv.appendChild(v1);
-    this.stats = el('div', 'stats');
-    body.appendChild(this.stats);
-    root.appendChild(panel);
+  constructor(root: HTMLElement, private ctx: ViewCtx, private settings: Settings, private controls: Controls, getView: () => import('../views/View').View | null) {
+    // ---------- MENU (Warcraft III's F10 menu) and the debug button, top-left ----------
+    const topLeft = el('div', 'top-left');
+    const menuBtn = el('button', 'box menu-btn', TEXT.menu);
+    menuBtn.title = TEXT.menuLong;
+    menuBtn.addEventListener('click', () => settings.open('display', { inGame: true }));
+    const debugBtn = el('button', 'box debug-btn');
+    debugBtn.title = TEXT.debugLong;
+    debugBtn.appendChild(img(icon('wrench'), 'debug-icon'));
+    debugBtn.addEventListener('click', () => settings.open('test', { testOnly: true, inGame: true }));
+    topLeft.append(menuBtn, debugBtn);
+    window.addEventListener('keydown', (e) => { if (e.key === 'F10') { e.preventDefault(); if (settings.isOpen) settings.close(); else menuBtn.click(); } });
+    root.appendChild(topLeft);
 
     // ---------- resource bar (top-right) and help ----------
     const res = el('div', 'box resources');
@@ -211,8 +116,7 @@ export class Hud {
     root.appendChild(this.deselect);
 
     // stop HUD clicks and touches from reaching the game
-    for (const e of [panel, topRight, this.help, this.console, this.deselect])
-      e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    shield(topLeft, topRight, this.help, this.console, this.deselect);
   }
 
   setStatus(text: string | null) {
@@ -221,22 +125,7 @@ export class Hud {
   }
 
   refresh() {
-    // seasons only apply to the GPU styles (Toon, Painted)
-    const story = GPU_PACKS.has(this.ctx.packId);
-    for (const [s, b] of this.seasonBtns) {
-      b.classList.toggle('active', story && s === this.ctx.season);
-      b.disabled = !story;
-      b.classList.toggle('soon', !story);
-    }
-    for (const [u, b] of this.uiBtns) b.classList.toggle('active', u === uiStyle());
-    for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
-    for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
-    this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction && !this.ctx.damaged);
-    this.buildBtns.get('d')!.classList.toggle('active', this.ctx.damaged);
-    this.buildBtns.get('c')!.classList.toggle('active', this.ctx.construction);
-    for (const [sc, b] of this.sceneBtns) b.classList.toggle('active', sc === this.ctx.scene);
-    this.fogBtn.textContent = this.ctx.fog.enabled ? TEXT.on : TEXT.off;
-    this.fogBtn.classList.toggle('active', this.ctx.fog.enabled);
+    this.settings.refresh();
   }
 
   update(dt: number) {
@@ -247,7 +136,7 @@ export class Hud {
       this.frames = 0;
       this.fpsAcc = 0;
       const w = this.ctx.world;
-      this.stats.textContent = `${TEXT.fps} ${this.fps}  ·  ${TEXT.squads} ${w.squads.length}  ·  ${TEXT.units} ${w.members.length}`;
+      this.settings.setStats(`${TEXT.fps} ${this.fps}  ·  ${TEXT.squads} ${w.squads.length}  ·  ${TEXT.units} ${w.members.length}`);
     }
     this.minimap.update(dt);
 

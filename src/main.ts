@@ -8,6 +8,7 @@ import { buildGallery, buildScene, type SceneDef } from './sim/scene';
 import { World } from './sim/world';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
+import { Settings } from './ui/settings';
 import { TEXT } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { IsoView } from './views/isoView';
@@ -102,7 +103,7 @@ async function main() {
     const c = st.center ?? st.def.start;
     void applyArt().then(() => view.setCenter(c.x, c.y));
   };
-  const hud = new Hud(hudRoot, ctx, {
+  const settings = new Settings(ctx, {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
     setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setDamaged: (d) => { const rebuild = ctx.construction; ctx.construction = false; ctx.damaged = d; if (rebuild && ctx.scene === 'map') void applyArt(); else hud.refresh(); },
@@ -111,7 +112,11 @@ async function main() {
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
-  }, controls, () => view);
+    quitToTitle: () => { location.href = location.pathname; },
+    changed: () => hud.refresh(),
+  });
+  document.body.appendChild(settings.el);
+  const hud = new Hud(hudRoot, ctx, settings, controls, () => view);
 
   step('Painting the map');
   await view.activate((f, label) => step(`${label} ${Math.round(f * 100)}%`));

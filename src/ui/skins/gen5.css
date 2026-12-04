@@ -47,9 +47,9 @@ body[data-ui="gen5"] {
 body[data-ui="gen5"] .box { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 body[data-ui="gen5"] .console { border-top-width: 6px; box-shadow: inset 0 1px 0 #28c0a8; }
 /* black header bar with teal text, like 'POKéMON INFO «STATUS»' */
-body[data-ui="gen5"] .menu-toggle { background: #181818; color: #28c0a8; margin: -6px -9px 4px; padding: 3px 9px 3px 22px; width: calc(100% + 18px); text-align: left; }
-body[data-ui="gen5"] .menu-toggle::before { left: 9px; top: 5px; }
-body[data-ui="gen5"] .panel.collapsed .menu-toggle { margin-bottom: -6px; padding-bottom: 3px; }
+body[data-ui="gen5"] .win-title { background: #181818; color: #28c0a8; margin: -10px -14px 8px; padding: 4px 14px; }
+body[data-ui="gen5"] .tab.active { background: #404050; color: #f8f8f8; text-shadow: 1px 1px 0 #181818; }
+body[data-ui="gen5"] .tabs { border-bottom-color: #404050; }
 /* dark label rows with a bullet, like the summary's '• Dex No.' rows */
 body[data-ui="gen5"] .label { background: #404050; color: #f8f8f8; text-shadow: 1px 1px 0 #181818; padding: 2px 6px; border-radius: 0 6px 6px 0; }
 body[data-ui="gen5"] .label::before { content: '• '; }

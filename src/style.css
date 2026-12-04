@@ -69,13 +69,26 @@ html, body {
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 
-.panel { position: absolute; left: 8px; top: 8px; font-size: 14px; max-width: calc(100vw - 16px); }
-.panel.collapsed .panel-body { display: none; }
-.menu-toggle { display: block; background: none; border: none; padding: 0 2px 2px 14px; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; color: var(--label); position: relative; }
-.menu-toggle::before { content: '▼'; position: absolute; left: 0; font-size: 9px; top: 2px; }
-.panel.collapsed .menu-toggle { padding-bottom: 0; }
-.panel.collapsed .menu-toggle::before { content: '▶'; }
-.row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; margin: 2px 0; }
+.top-left { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; align-items: flex-start; }
+.menu-btn { padding: 6px 12px; font-weight: 600; font-size: 14px; letter-spacing: 0.5px; }
+.debug-btn { padding: 4px 6px; line-height: 0; }
+.debug-icon { width: 24px; height: 24px; image-rendering: pixelated; }
+.btn { padding: 6px 14px; font-weight: 600; letter-spacing: 0.5px; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Settings window (WC3 Options tabs, Pokémon OPTIONS rows) */
+.modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 16, 0.45); pointer-events: auto; }
+.settings { font-size: 14px; width: min(620px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 10px 14px 12px; }
+.win-title { font-weight: 600; font-size: 15px; letter-spacing: 1px; color: var(--label); margin-bottom: 6px; }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 2px solid var(--box-inner); }
+.tab { background: none; border: none; padding: 4px 10px 3px; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; color: var(--label); border-radius: 4px 4px 0 0; }
+.tab.active { background: var(--box-inner); color: var(--text); }
+.tab-page { min-height: 150px; }
+.win-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.about-line { font-size: 13px; margin: 6px 0; }
+.opt.plain { cursor: default; }
+.opt.plain:hover { background: none; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; margin: 3px 0; }
 .label { font-weight: 600; font-size: 12px; min-width: 76px; letter-spacing: 0.5px; color: var(--label); }
 .opt { background: none; border: none; padding: 3px 6px 3px 14px; position: relative; border-radius: 3px; white-space: nowrap; }
 .opt:hover { background: var(--opt-hover); }
@@ -85,7 +98,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .spawn { margin-left: 8px; border: 2px solid var(--box-frame); background: var(--box-bg); padding: 2px 8px; }
 .spawn:active { background: var(--box-inner); }
 .version-link { color: var(--active); text-decoration: underline; font-size: 13px; padding: 3px 6px; }
-.stats { font-size: 12px; color: var(--label); margin-top: 4px; white-space: nowrap; }
+.stats { font-size: 12px; color: var(--label); margin-top: 8px; white-space: nowrap; }
 
 /* resource bar, top-right (Warcraft III's top bar) */
 .top-right { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; align-items: flex-start; }
@@ -165,7 +178,9 @@ body.targeting #game { cursor: crosshair; }
 @media (max-width: 700px), (max-height: 500px) {
   :root { --console-h: 112px; --slot: 40px; }
   .console { gap: 4px; padding: 4px; }
-  .panel { font-size: 13px; padding: 3px 6px; max-width: calc(100vw - 60px); }
+  .settings { font-size: 13px; padding: 8px 10px; }
+  .menu-btn { padding: 4px 8px; font-size: 12px; }
+  .debug-icon { width: 18px; height: 18px; }
   .row { margin: 0; }
   .label { min-width: 0; font-size: 10px; width: 100%; margin-top: 2px; }
   .opt { padding: 5px 5px 5px 12px; }
