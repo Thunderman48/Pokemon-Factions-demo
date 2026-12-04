@@ -1,1 +1,58 @@
-/* ruins skin: TODO */
+/* Ruins (my own style for this game): pale carved stone slabs with chamfered corners, dark teal
+   frames and gold Arceus trim, echoing the Temple of Sinnoh and Snowpoint Temple shrines and the
+   altars on the map. Labels in engraved capitals. */
+body[data-ui="ruins"] {
+  --font: 'Pixelify Sans', ui-monospace, monospace;
+  --text: #2c3434;
+  --text-shadow: #f8f4e8;
+  --label: #2c6a68;
+  --active: #b0401c;
+  --cursor: #c89820;
+  --opt-hover: #ddd4bc;
+  /* stone: light and dark speckle over a pale slab */
+  --box-bg: radial-gradient(rgba(70, 60, 40, 0.10) 1px, transparent 1.5px) 0 0 / 7px 7px,
+    radial-gradient(rgba(255, 255, 255, 0.45) 1px, transparent 1.5px) 3px 4px / 11px 11px, linear-gradient(#efe8d6, #ddd3bb);
+  --box-frame: #1c3c40;
+  --box-radius: 0;
+  --box-border: 2px;
+  --box-shadow: inset 0 0 0 1px #d8b048, inset 0 0 0 2px #f8f0dc, 0 3px 0 rgba(0, 0, 0, 0.4);
+  --console-bg: linear-gradient(#2e5c5e, #1c3c40);
+  --console-edge: #d8b048;
+  --console-hi: #4a8484;
+  --slot-bg: linear-gradient(#f2ecdc, #d4c8ac);
+  --slot-border: #1c3c40;
+  --slot-radius: 0;
+  --slot-active-bg: linear-gradient(#fff4cc, #ecd488);
+  --slot-active-ring: #d8b048;
+  --slot-locked-bg: #b4ac98;
+  --slot-locked-border: #6c7068;
+  --key: #1c3c40;
+  --hp-bg: #1c3c40;
+  --hp-radius: 2px;
+  --hp-label: #e8c050;
+  --hp-track: #38585c;
+  --hp-green: #58d890; --hp-green-dk: #309860;
+  --hp-yellow: #f8e070; --hp-yellow-dk: #c8a020;
+  --hp-red: #f87050; --hp-red-dk: #b83820;
+  --party-bg: #ece4d0;
+  --party-border: #6c8884;
+  --portrait-bg: linear-gradient(#e0f0ec, #a0c8c0);
+  --lock-bg: #e4dcc8;
+  --lock-border: #8c9488;
+  --empty: #7c847c;
+  --select-border: #e8c050;
+  --select-fill: rgba(232, 192, 80, 0.14);
+}
+/* chamfered stone corners */
+body[data-ui="ruins"] .box, body[data-ui="ruins"] .slot, body[data-ui="ruins"] .party-cell {
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+}
+/* a heavier teal lintel on top with a gold band, like the altars' gold rings */
+body[data-ui="ruins"] .box { border-top-width: 4px; box-shadow: inset 0 1px 0 #d8b048, inset 0 2px 0 #a07c28, inset 0 0 0 1px #d8b048, inset 0 0 0 2px #f8f0dc; }
+/* gold trim line, then a carved groove */
+body[data-ui="ruins"] .console { border-top-width: 3px; box-shadow: 0 -2px 0 #1c3c40, inset 0 2px 0 #4a8484, inset 0 3px 0 #10282a; }
+body[data-ui="ruins"] .label, body[data-ui="ruins"] .menu-toggle, body[data-ui="ruins"] .slots-label {
+  font-family: 'Silkscreen', ui-monospace, monospace; font-weight: 400; font-size: 11px; letter-spacing: 0.5px;
+}
+body[data-ui="ruins"] .sel-name { color: #1c3c40; }
+body[data-ui="ruins"] .slot.active { box-shadow: inset 0 0 0 2px var(--slot-active-ring); }
