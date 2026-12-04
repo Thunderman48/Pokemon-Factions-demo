@@ -1,1 +1,50 @@
-/* pmd skin: TODO */
+/* Mystery Dungeon (Explorers of Sky): charcoal windows with the glowing blue/white rounded frame,
+   white text with a black shadow, cyan names, yellow highlights. Frame rows sampled from the game's
+   window (outside → in): #5870c4, #b5cdff, #dffeff ×2, #e7f7fe, #2d4076, #2c2bac, #1b1a9a, fill #242424. */
+body[data-ui="pmd"] {
+  --font: 'DotGothic16', ui-monospace, monospace;
+  font-size-adjust: 0.48;
+  --text: #f8f8f8;
+  --text-shadow: #000000;
+  --label: #70d8f0;
+  --active: #f8d848;
+  --cursor: #f8f8f8;
+  --opt-hover: rgba(120, 150, 255, 0.22);
+  --box-bg: #242424;
+  --box-frame: #dffeff;
+  --box-radius: 9px;
+  --box-border: 2px;
+  --box-shadow: 0 0 0 1px #b5cdff, 0 0 0 2px #5870c4, inset 0 0 0 1px #e7f7fe, inset 0 0 0 2px #2d4076,
+    inset 0 0 0 3px #2c2bac, inset 0 0 0 4px #1b1a9a, 0 3px 0 2px rgba(0, 0, 0, 0.45);
+  --console-bg: #000000;
+  --console-edge: #5870c4;
+  --console-hi: #1b1a9a;
+  --slot-bg: linear-gradient(#36428a, #20285e);
+  --slot-border: #8ca8f0;
+  --slot-radius: 6px;
+  --slot-active-bg: linear-gradient(#5a6ad8, #3442b0);
+  --slot-active-ring: #f8d848;
+  --slot-locked-bg: #1a1a1e;
+  --slot-locked-border: #3c4460;
+  --key: #f8d848;
+  --hp-bg: #000000;
+  --hp-radius: 3px;
+  --hp-label: #f8f8f8;
+  --hp-track: #2a3050;
+  --hp-green: #48e070; --hp-green-dk: #20a048;
+  --hp-yellow: #f8e048; --hp-yellow-dk: #c8a010;
+  --hp-red: #f86048; --hp-red-dk: #b82818;
+  --party-bg: #1c1c24;
+  --party-border: #5870c4;
+  --portrait-bg: linear-gradient(#c8e0f8, #8098d8);
+  --lock-bg: #1c1c24;
+  --lock-border: #5870c4;
+  --empty: #8890a8;
+  --select-border: #b5cdff;
+  --select-fill: rgba(180, 205, 255, 0.14);
+}
+body[data-ui="pmd"] .console { border-top-width: 2px; box-shadow: 0 -1px 0 #b5cdff, inset 0 1px 0 #2c2bac; }
+/* the dungeon team list puts names in cyan, like the speaker name in the message box */
+body[data-ui="pmd"] .sel-name { color: #70d8f0; }
+body[data-ui="pmd"] .portrait-box { border-radius: 6px; }
+body[data-ui="pmd"] .slot-icon, body[data-ui="pmd"] .res-icon { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.35)); }
