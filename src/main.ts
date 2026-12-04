@@ -9,6 +9,7 @@ import { World } from './sim/world';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { TEXT } from './ui/strings';
+import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { IsoView } from './views/isoView';
 import type { ViewCtx } from './views/View';
 
@@ -26,6 +27,7 @@ async function main() {
   const host = document.getElementById('game')!;
   const hudRoot = document.getElementById('hud')!;
   const loading = document.getElementById('loading')!;
+  applyUiStyle(initialUiStyle()); // before anything is drawn, so the loading box already has the style
 
   TextureSource.defaultOptions.scaleMode = 'nearest';
   step('Loading sprites');

@@ -13,6 +13,7 @@ import type { ViewCtx } from '../views/View';
 import { icon } from './icons';
 import { Minimap } from './minimap';
 import { TEXT } from './strings';
+import { applyUiStyle, UI_STYLES, uiStyle, type UiStyle } from './uiStyles';
 
 export interface HudActions {
   setPack(p: PackId): void;
@@ -68,6 +69,7 @@ export class Hud {
   private buildBtns = new Map<string, HTMLButtonElement>();
   private sceneBtns = new Map<string, HTMLButtonElement>();
   private seasonBtns = new Map<string, HTMLButtonElement>();
+  private uiBtns = new Map<UiStyle, HTMLButtonElement>();
   private cmdBtns = new Map<string, HTMLButtonElement>();
   private fogBtn: HTMLButtonElement;
   private stats: HTMLDivElement;
@@ -109,6 +111,9 @@ export class Hud {
       return b;
     };
 
+    // 2.0: the UI style under test (look only; the layout is the same in every style)
+    const rui = row(TEXT.ui);
+    for (const u of UI_STYLES) this.uiBtns.set(u, opt(rui, TEXT.uiStyles[u], () => { applyUiStyle(u); this.refresh(); }, TEXT.uiStylesLong[u]));
     const ra = row(TEXT.art);
     for (const p of PACK_IDS) {
       const b = opt(ra, TEXT.packs[p], () => actions.setPack(p), TEXT.packLong[p]);
@@ -131,6 +136,12 @@ export class Hud {
     const spawn = el('button', 'opt spawn', TEXT.spawn);
     spawn.addEventListener('click', () => actions.spawn());
     rf.appendChild(spawn);
+    const rv = row(TEXT.version);
+    rv.appendChild(el('span', 'opt', TEXT.versionNow));
+    const v1 = el('a', 'version-link', TEXT.open10);
+    v1.href = './1.0/';
+    v1.target = '_blank';
+    rv.appendChild(v1);
     this.stats = el('div', 'stats');
     body.appendChild(this.stats);
     root.appendChild(panel);
@@ -144,7 +155,7 @@ export class Hud {
       r.append(img(icon(ic), 'res-icon'), el('span', 'res-val', '0'));
       res.appendChild(r);
     }
-    const helpBtn = el('button', 'help-btn', TEXT.help);
+    const helpBtn = el('button', 'box help-btn', TEXT.help);
     this.help = el('div', 'box help');
     this.help.style.display = 'none';
     helpBtn.addEventListener('click', () => { this.help.style.display = this.help.style.display === 'none' ? 'block' : 'none'; });
@@ -217,6 +228,7 @@ export class Hud {
       b.disabled = !story;
       b.classList.toggle('soon', !story);
     }
+    for (const [u, b] of this.uiBtns) b.classList.toggle('active', u === uiStyle());
     for (const [p, b] of this.packBtns) b.classList.toggle('active', p === this.ctx.packId);
     for (const [t, b] of this.tierBtns) b.classList.toggle('active', t === this.ctx.tier);
     this.buildBtns.get('f')!.classList.toggle('active', !this.ctx.construction && !this.ctx.damaged);

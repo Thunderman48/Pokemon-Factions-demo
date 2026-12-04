@@ -1,16 +1,57 @@
-/* HUD skin: Gen 3 Pokémon menu boxes (white box, dark rounded frame with a light inner border, ▶ cursor). */
+/* HUD layout and the default skin (Gen 4: white box, slate frame, ▶ cursor, Gen 4 battle HP bar).
+   Every colour, frame and font is a variable; the other UI styles (src/ui/skins/*.css, picked in
+   TEST OPTIONS → UI) override the variables and add a few rules of their own. Layout stays the same. */
 :root {
+  --font: 'Pixelify Sans', ui-monospace, monospace;
+  --text: #383840;
+  --text-shadow: #d0d0c8;
+  --label: #606878;
+  --active: #e85840;
+  --cursor: var(--text);
+  --opt-hover: #e8ecf4;
+  /* windows */
   --box-bg: #f8f8f0;
   --box-frame: #4a5878;
   --box-inner: #a8c0e8;
-  --text: #383840;
-  --text-shadow: #d0d0c8;
-  --active: #e85840;
+  --box-radius: 7px;
+  --box-border: 3px;
+  --box-shadow: inset 0 0 0 2px var(--box-inner), 0 2px 0 rgba(0,0,0,0.35);
+  /* bottom console strip */
+  --console-bg: linear-gradient(#3a4868, #283450);
+  --console-edge: #1c2438;
+  --console-hi: #5a6c94;
+  /* command card slots */
+  --slot-bg: linear-gradient(#ffffff, #e0e8f0);
+  --slot-border: var(--box-frame);
+  --slot-radius: 5px;
+  --slot-active-bg: #fff0c8;
+  --slot-active-ring: #f8c040;
+  --slot-locked-bg: #d8dce4;
+  --slot-locked-border: #a0a8b8;
+  --key: var(--text);
+  /* HP bar */
+  --hp-bg: #404850;
+  --hp-radius: 6px;
+  --hp-label: #f8d038;
+  --hp-track: #506070;
+  --hp-green: #58d080; --hp-green-dk: #38a858;
+  --hp-yellow: #f8e038; --hp-yellow-dk: #c8a808;
+  --hp-red: #f85838; --hp-red-dk: #c03018;
+  /* party grid, portrait, small locks */
+  --party-bg: #e8f0f8;
+  --party-border: #98a8c8;
+  --portrait-bg: linear-gradient(#d8e8f8, #b8d0f0);
+  --lock-bg: #e8ecf0;
+  --lock-border: #b8c0d0;
+  --empty: #8890a0;
+  /* box select */
+  --select-border: #78f858;
+  --select-fill: rgba(120, 248, 88, 0.12);
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; height: 100%; overflow: hidden; background: #10141c;
-  font-family: 'Pixelify Sans', ui-monospace, monospace; color: var(--text);
+  font-family: var(--font); color: var(--text);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   touch-action: none; overscroll-behavior: none;
 }
@@ -20,9 +61,9 @@ html, body {
 
 .box {
   background: var(--box-bg);
-  border: 3px solid var(--box-frame);
-  border-radius: 7px;
-  box-shadow: inset 0 0 0 2px var(--box-inner), 0 2px 0 rgba(0,0,0,0.35);
+  border: var(--box-border) solid var(--box-frame);
+  border-radius: var(--box-radius);
+  box-shadow: var(--box-shadow);
   padding: 6px 9px;
   text-shadow: 1px 1px 0 var(--text-shadow);
 }
@@ -30,20 +71,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .panel { position: absolute; left: 8px; top: 8px; font-size: 14px; max-width: calc(100vw - 16px); }
 .panel.collapsed .panel-body { display: none; }
-.menu-toggle { display: block; background: none; border: none; padding: 0 2px 2px 14px; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; color: #606878; position: relative; }
+.menu-toggle { display: block; background: none; border: none; padding: 0 2px 2px 14px; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; color: var(--label); position: relative; }
 .menu-toggle::before { content: '▼'; position: absolute; left: 0; font-size: 9px; top: 2px; }
 .panel.collapsed .menu-toggle { padding-bottom: 0; }
 .panel.collapsed .menu-toggle::before { content: '▶'; }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; margin: 2px 0; }
-.label { font-weight: 600; font-size: 12px; min-width: 76px; letter-spacing: 0.5px; color: #606878; }
+.label { font-weight: 600; font-size: 12px; min-width: 76px; letter-spacing: 0.5px; color: var(--label); }
 .opt { background: none; border: none; padding: 3px 6px 3px 14px; position: relative; border-radius: 3px; white-space: nowrap; }
-.opt:hover { background: #e8ecf4; }
+.opt:hover { background: var(--opt-hover); }
 .opt.active { color: var(--active); }
 .opt.soon { opacity: 0.4; cursor: default; }
-.opt.active::before { content: '▶'; position: absolute; left: 2px; font-size: 10px; top: 50%; transform: translateY(-50%); color: var(--text); }
-.spawn { margin-left: 8px; border: 2px solid var(--box-frame); background: #fff; padding: 2px 8px; }
+.opt.active::before { content: '▶'; position: absolute; left: 2px; font-size: 10px; top: 50%; transform: translateY(-50%); color: var(--cursor); }
+.spawn { margin-left: 8px; border: 2px solid var(--box-frame); background: var(--box-bg); padding: 2px 8px; }
 .spawn:active { background: var(--box-inner); }
-.stats { font-size: 12px; color: #606878; margin-top: 4px; white-space: nowrap; }
+.version-link { color: var(--active); text-decoration: underline; font-size: 13px; padding: 3px 6px; }
+.stats { font-size: 12px; color: var(--label); margin-top: 4px; white-space: nowrap; }
 
 /* resource bar, top-right (Warcraft III's top bar) */
 .top-right { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; align-items: flex-start; }
@@ -51,7 +93,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .res { display: flex; align-items: center; gap: 5px; }
 .res-icon { width: 24px; height: 24px; image-rendering: pixelated; }
 .res-val { min-width: 2ch; font-weight: 600; }
-.help-btn { padding: 6px 10px; background: var(--box-bg); border: 3px solid var(--box-frame); border-radius: 7px; font-weight: 600; box-shadow: inset 0 0 0 2px var(--box-inner); }
+.help-btn { padding: 6px 10px; font-weight: 600; }
 .help { position: absolute; right: 8px; top: 52px; font-size: 13px; line-height: 1.5; max-width: min(440px, calc(100vw - 16px)); }
 
 .status { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 18px; }
@@ -59,66 +101,66 @@ button { font: inherit; color: inherit; cursor: pointer; }
 body.targeting #game { cursor: crosshair; }
 #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 20px; }
 
-/* bottom console (StarCraft / Warcraft III): minimap, selection, command card on a dark strip */
+/* bottom console (StarCraft / Warcraft III): minimap, selection, command card on a strip */
 :root { --console-h: 190px; --slot: 54px; }
 .console {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--console-h);
   display: flex; align-items: stretch; gap: 8px; padding: 8px;
-  background: linear-gradient(#3a4868, #283450); border-top: 3px solid #1c2438; box-shadow: inset 0 2px 0 #5a6c94;
+  background: var(--console-bg); border-top: 3px solid var(--console-edge); box-shadow: inset 0 2px 0 var(--console-hi);
 }
 .minimap-box { padding: 4px; line-height: 0; flex: none; display: flex; align-items: center; }
 .minimap { width: 160px; height: 160px; image-rendering: pixelated; display: block; touch-action: none; }
 
 .selection { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; display: flex; align-items: center; }
-.sel-empty { color: #8890a0; width: 100%; text-align: center; }
+.sel-empty { color: var(--empty); width: 100%; text-align: center; }
 .sel-one { display: flex; gap: 14px; align-items: center; }
-.portrait-box { flex: none; width: 174px; padding: 4px; display: flex; align-items: center; justify-content: center; background: linear-gradient(#d8e8f8, #b8d0f0); }
+.portrait-box { flex: none; width: 174px; padding: 4px; display: flex; align-items: center; justify-content: center; background: var(--portrait-bg); }
 .portrait { width: 160px; height: 160px; image-rendering: pixelated; }
 .sel-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sel-name { font-size: 22px; font-weight: 600; }
 .selection .hpbar { width: 260px; height: 14px; }
 .selection .hp-track { height: 8px; }
-.sel-sub, .sel-order { font-size: 13px; color: #606878; }
-.sel-slots { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; color: #606878; }
+.sel-sub, .sel-order { font-size: 13px; color: var(--label); }
+.sel-slots { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; color: var(--label); }
 .slots-label { margin: 0 2px 0 6px; }
 .slots-label:first-child { margin-left: 0; }
-.mini-lock { width: 22px; height: 22px; image-rendering: pixelated; border: 2px solid #b8c0d0; border-radius: 4px; background: #e8ecf0; padding: 1px; opacity: 0.8; }
+.mini-lock { width: 22px; height: 22px; image-rendering: pixelated; border: 2px solid var(--lock-border); border-radius: 4px; background: var(--lock-bg); padding: 1px; opacity: 0.8; }
 
-/* Gen 4 battle HP bar: a yellow 'HP' tag and a dark track */
-.hpbar { display: flex; align-items: center; width: 200px; max-width: 100%; height: 12px; background: #404850; border-radius: 6px; padding: 2px 3px 2px 2px; }
-.hp-label { font-size: 9px; font-weight: 700; color: #f8d038; padding: 0 4px; line-height: 8px; text-shadow: none; }
-.hp-track { flex: 1; height: 6px; background: #506070; border-radius: 3px; overflow: hidden; }
-.hp-fill { height: 100%; border-radius: 3px; }
-.hp-fill.green { background: #58d080; box-shadow: inset 0 -2px 0 #38a858; }
-.hp-fill.yellow { background: #f8e038; box-shadow: inset 0 -2px 0 #c8a808; }
-.hp-fill.red { background: #f85838; box-shadow: inset 0 -2px 0 #c03018; }
+/* battle HP bar: an 'HP' tag and a dark track */
+.hpbar { display: flex; align-items: center; width: 200px; max-width: 100%; height: 12px; background: var(--hp-bg); border-radius: var(--hp-radius); padding: 2px 3px 2px 2px; }
+.hp-label { font-size: 9px; font-weight: 700; color: var(--hp-label); padding: 0 4px; line-height: 8px; text-shadow: none; }
+.hp-track { flex: 1; height: 6px; background: var(--hp-track); border-radius: calc(var(--hp-radius) / 2); overflow: hidden; }
+.hp-fill { height: 100%; border-radius: calc(var(--hp-radius) / 2); }
+.hp-fill.green { background: var(--hp-green); box-shadow: inset 0 -2px 0 var(--hp-green-dk); }
+.hp-fill.yellow { background: var(--hp-yellow); box-shadow: inset 0 -2px 0 var(--hp-yellow-dk); }
+.hp-fill.red { background: var(--hp-red); box-shadow: inset 0 -2px 0 var(--hp-red-dk); }
 
 /* several squads: a party-screen grid */
 .party { display: grid; grid-template-columns: repeat(6, minmax(0, 72px)); gap: 4px; width: 100%; }
-.party-cell { position: relative; background: #e8f0f8; border: 2px solid #98a8c8; border-radius: 5px; padding: 2px 3px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.party-cell { position: relative; background: var(--party-bg); border: 2px solid var(--party-border); border-radius: 5px; padding: 2px 3px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .party-cell:hover { border-color: var(--active); }
 .party-icon { width: 40px; height: 40px; image-rendering: pixelated; }
 .party-count { position: absolute; right: 4px; top: 1px; font-size: 11px; font-weight: 600; }
 .party-cell .hpbar { width: 100%; height: 8px; padding: 1px 2px; }
 .party-cell .hp-track { height: 4px; }
-.party-more { align-self: center; font-size: 13px; color: #606878; padding-left: 4px; }
+.party-more { align-self: center; font-size: 13px; color: var(--label); padding-left: 4px; }
 
 /* 3×3 command card */
 .card { flex: none; display: grid; grid-template-columns: repeat(3, var(--slot)); grid-auto-rows: var(--slot); gap: 4px; padding: 6px; align-content: center; }
-.slot { position: relative; padding: 0; background: linear-gradient(#ffffff, #e0e8f0); border: 2px solid var(--box-frame); border-radius: 5px; display: flex; align-items: center; justify-content: center; }
+.slot { position: relative; padding: 0; background: var(--slot-bg); border: 2px solid var(--slot-border); border-radius: var(--slot-radius); display: flex; align-items: center; justify-content: center; }
 .slot:hover:not(:disabled) { border-color: var(--active); }
-.slot.active { background: #fff0c8; border-color: var(--active); box-shadow: inset 0 0 0 2px #f8c040; }
+.slot.active { background: var(--slot-active-bg); border-color: var(--active); box-shadow: inset 0 0 0 2px var(--slot-active-ring); }
 .slot:disabled { cursor: default; }
 .slot:disabled .slot-icon { opacity: 0.35; }
 .slot.unwired .slot-icon { opacity: 0.35; }
-.slot.locked { background: #d8dce4; border-color: #a0a8b8; }
+.slot.locked { background: var(--slot-locked-bg); border-color: var(--slot-locked-border); }
 .slot.locked .slot-icon { opacity: 0.55; }
 .slot-icon { width: 36px; height: 36px; image-rendering: pixelated; }
-.slot-key { position: absolute; left: 3px; top: 0; font-size: 11px; font-weight: 700; color: var(--text); }
+.slot-key { position: absolute; left: 3px; top: 0; font-size: 11px; font-weight: 700; color: var(--key); }
 
 .deselect { position: absolute; right: 8px; bottom: calc(var(--console-h) + 8px); display: none; font-size: 16px; font-weight: 600; padding: 10px 14px; }
 
-.select-box { position: fixed; display: none; border: 1px solid #78f858; background: rgba(120, 248, 88, 0.12); pointer-events: none; z-index: 10; }
+.select-box { position: fixed; display: none; border: 1px solid var(--select-border); background: var(--select-fill); pointer-events: none; z-index: 10; }
 
 @media (max-width: 700px), (max-height: 500px) {
   :root { --console-h: 112px; --slot: 40px; }
