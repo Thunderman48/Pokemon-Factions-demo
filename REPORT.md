@@ -4,7 +4,7 @@
 
 ## Art polish pass toward a real RTS look (2026-12-04)
 
-A review of all five styles against StarCraft and Warcraft III, then ten changes (plus two follow-ups, 11 and 12), **one commit each**, so any of them can be undone with `git revert <commit>`:
+A review of all five styles against StarCraft and Warcraft III, then ten changes (plus follow-ups 11–14), **one commit each**, so any of them can be undone with `git revert <commit>`:
 
 | # | Change | Commit | What it does |
 | --- | --- | --- | --- |
@@ -20,6 +20,8 @@ A review of all five styles against StarCraft and Warcraft III, then ten changes
 | 10 | RTS bottom HUD | `16174f0` | Bottom console (minimap, selection, portrait, 3×3 command card), resource bar, PMD portraits, test options in their own window. See README, "The HUD". |
 | 11 | Snorlax animation fix | `5535930` | Every frame stands on the ground marker from its PMD Shadow sheet, so Pokémon stay on their rings. Attacks keep 30% of their forward lunge, so Snorlax's body slam no longer slides through the target and gets cut off. |
 | 12 | Outlines for hidden units | `0776bea` | Units behind a building show as a team-coloured outline (green when selected) over that building, like StarCraft II / Warcraft III, in every style. |
+| 13 | Wider legendary altars | `e60c8f7` | Both altars are 8 × 8 instead of 6 × 6, filled with more pieces at the same size (not scaled up). Arceus's altar moves north of the Pokémon Center on the main map; Regigigas's stays by the river. |
+| 14 | Fog per building | `566bdd7` | Like Warcraft III, a building takes the fog of its own footprint, so a tall building at the edge of vision is no longer cut off by black fog above it. |
 
 ### Performance (software GPU in a headless browser, 1280 × 800; real GPUs are much faster)
 
@@ -83,8 +85,8 @@ Build time and FPS are measured in headless Chrome with a software GPU on the bu
 | Storehouse | Barn with a gambrel roof and big double doors, a round grain silo, crates, sacks and berry baskets |
 | Training Ground | Fenced dirt arena with straw dummies, targets, a staff rack, an open thatch lean-to and a log gate |
 | Pokémon Lab | Tall stone observatory tower with a metal dome and telescope, and a glass greenhouse |
-| Altar (Regigigas), 6 × 6 | **Snowpoint Temple** (*Legends: Arceus*): a teal stone-block temple in three stepped storeys, grooved pillars, a big dark doorway with steps going down, a dotted (braille-like) lintel, wall torches, icicles, and an avenue of six Regi guardian statues (rock, ice, steel) |
-| Altar (Arceus), 6 × 6 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, white marble columns (square plinth, moulded base, slightly tapering shaft in drums with grooved joints, a blue band between gold rings; one whole with a capital, the rest broken off on a slant with jagged shards and a fallen chunk at the foot), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
+| Altar (Regigigas), 8 × 8 | **Snowpoint Temple** (*Legends: Arceus*): a wide teal stone-block temple in three stepped storeys, ten grooved pillars, a big dark doorway with steps going down, a dotted (braille-like) lintel, wall torches on the door pillars, five slit windows, icicles, and an avenue of eight Regi guardian statues (rock, ice, steel) |
+| Altar (Arceus), 8 × 8 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, twelve white marble columns (square plinth, moulded base, slightly tapering shaft in drums with grooved joints, a blue band between gold rings; one whole with a capital, the rest broken off on a slant with jagged shards and a fallen chunk at the foot), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
 | Mega Stone Mine | Medieval timber, now a shaft going down into the ground: a dark hole with stone inner walls, frames sinking into it, rails running down, a headframe with a winch wheel, an ore bin, a cart and crystals (the big rock mound is gone) |
 | Watchtower | Tall lookout on four braced stilts, with a ladder, a cone shingle roof, a pennant and an iron lantern |
 | Safe House | Shelter dug into a grass mound, with a round door and window, a stone wall and an air vent |
@@ -98,7 +100,7 @@ Every building also has an under-construction stage (half-built with scaffolding
 **Pokémon marks:** where they fit: Poké Ball flags (camp, longhouse, keep), the Pokémon Center's big door sign and "P" sign, the longhouse and Training Ground gate plaques, the town-hall and keep banners, the keep door crest and the tier 4 gate.
 
 **Open / guesses:**
-- The altars are 6 × 6 tiles now (your pick); other footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and map positions are my placement. The wiki doesn't give building sizes; worth adding there.
+- The altars are 8 × 8 tiles now (your pick); other footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and map positions are my placement. The wiki doesn't give building sizes; worth adding there.
 - Which building gets which shape (longhouse, keep, round Poké Ball hall, barn and silo, observatory, kiln…) is my guess from each building's role.
 - Altars come in two variants because the wiki names two hero altars.
 - Tiles are 16 px now (your pick); the tile size buttons are gone. Pokémon sprites keep their PMD size, so they look bigger next to the buildings than at 24 px.
