@@ -4,6 +4,15 @@ A test page for PokeWar's look: an **isometric view with height** (chosen on 202
 
 The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The screen has an RTS console at the bottom (minimap, selection, portrait, command card), a resource bar top-right, and the art-test options in a **TEST OPTIONS** window top-left.
 
+## Versions
+
+| Version | Where | State |
+| --- | --- | --- |
+| **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
+| **2.0** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Trying out several UI styles to pick one. |
+
+`docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
+
 ## What's on the page
 
 | TEST OPTIONS row | Options |
