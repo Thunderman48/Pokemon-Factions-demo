@@ -204,6 +204,24 @@ export const CONFIG = {
         stones: 0.02, // open grass or dirt
       },
     },
+    /** Miniature art style: clay modelling, the tilt-shift pass and the figure bases. */
+    miniature: {
+      /** Rounded edges on boxes and cylinder rims (tiles), capped at `bevelMaxFrac` of the part's smallest side. */
+      bevel: 0.07,
+      bevelMaxFrac: 0.3,
+      /** Parts thinner than this (tiles) stay sharp (frames, planks, signs). */
+      bevelMinSize: 0.05,
+      /** Tilt-shift: the middle `band` of the screen height is sharp; the blur grows over `falloff`
+       *  (fractions of the screen height) up to `maxBlur` screen px (CSS px) at the top and bottom edges. */
+      tiltBand: 0.5,
+      tiltFalloff: 0.3,
+      maxBlur: 3,
+      /** Extra saturation where the picture is blurred (miniature faking boosts colour). */
+      tiltSaturation: 0.08,
+      /** Round figure bases under Pokémon (sprite px): disc half-width per PMD shadow size, thickness. */
+      baseSizes: [7, 9, 13],
+      baseThickness: 2,
+    },
   },
 
   /** Unit readability (src/views/rings.ts, src/views/hpBars.ts): look only. */

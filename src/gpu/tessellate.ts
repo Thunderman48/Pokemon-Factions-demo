@@ -329,6 +329,93 @@ export interface TessOptions {
   detail?: number;
   /** Cut round shapes at local z = 0 (buildings: no mound or dome pokes out under the ground). */
   clipGround?: boolean;
+  /** Miniature style: round box edges and cylinder rims like soft clay (bevel radius in tiles; 0 = sharp). */
+  round?: { bevel: number; maxFrac: number; minSize: number };
+}
+
+/**
+ * Rounded box (Miniature): each face is a grid whose lines sit at the bevel bands; every grid point is
+ * clamped to the inner box (shrunk by r) and pushed back out by r along its direction from there, so the
+ * faces stay flat and the edges and corners become rounded with smooth normals (the "rounded cube" of a
+ * subdivided cube). The bottom stays square (it stands on something). Still one convex part.
+ */
+function roundedBox(pr: Extract<Prim, { t: 'box' }>, b: Builder, opt: TessOptions, W: (p: V3) => V3, r: number) {
+  const [x0, y0, z0] = pr.min, [x1, y1, z1] = pr.max;
+  const lo: V3 = [x0 + r, y0 + r, z0], hi: V3 = [x1 - r, y1 - r, z1 - r];
+  const xs = [x0, x0 + r, x1 - r, x1], ys = [y0, y0 + r, y1 - r, y1], zs = [z0, z1 - r, z1];
+  const map = (p: V3): [V3, V3] => {
+    const inner: V3 = [Math.min(hi[0], Math.max(lo[0], p[0])), Math.min(hi[1], Math.max(lo[1], p[1])), Math.min(hi[2], Math.max(lo[2], p[2]))];
+    const d = sub(p, inner);
+    const l = Math.hypot(d[0], d[1], d[2]);
+    if (l < 1e-9) return [p, [0, 0, 1]];
+    const n: V3 = [d[0] / l, d[1] / l, d[2] / l];
+    return [[inner[0] + n[0] * r, inner[1] + n[1] * r, inner[2] + n[2] * r], n];
+  };
+  // the five faces (bottom dropped), each as a grid over two axes: [normal, axis lists, point builder]
+  const faces: [V3, number[], number[], (u: number, v: number) => V3][] = [
+    [[0, 0, 1], xs, ys, (u, v) => [u, v, z1]],
+    [[1, 0, 0], ys, zs, (u, v) => [x1, u, v]],
+    [[-1, 0, 0], ys, zs, (u, v) => [x0, u, v]],
+    [[0, 1, 0], xs, zs, (u, v) => [u, y1, v]],
+    [[0, -1, 0], xs, zs, (u, v) => [u, y0, v]],
+  ];
+  for (const [fn, us, vs, at] of faces) {
+    const mat = fn[2] > 0.5 && pr.top !== undefined ? pr.top : pr.mat;
+    for (let i = 0; i + 1 < us.length; i++)
+      for (let j = 0; j + 1 < vs.length; j++) {
+        if (us[i + 1] - us[i] < 1e-6 || vs[j + 1] - vs[j] < 1e-6) continue;
+        const q = [at(us[i], vs[j]), at(us[i + 1], vs[j]), at(us[i + 1], vs[j + 1]), at(us[i], vs[j + 1])].map(map);
+        const tri = (A: [V3, V3], B: [V3, V3], C: [V3, V3]) => {
+          let f = cross(sub(B[0], A[0]), sub(C[0], A[0]));
+          if (Math.hypot(...f) < 1e-10) return;
+          f = norm(f);
+          if (dot(f, fn) < 0) { const t = B; B = C; C = t; f = [-f[0], -f[1], -f[2]]; }
+          const P = [W(A[0]), W(B[0]), W(C[0])];
+          b.note(P);
+          if (dot(f, opt.toCam) <= 1e-4) return;
+          b.tri(P[0], P[1], P[2], A[1], B[1], C[1], mat, patternUV(P[0], fn), patternUV(P[1], fn), patternUV(P[2], fn), A[0][2], B[0][2], C[0][2]);
+        };
+        tri(q[0], q[1], q[2]);
+        tri(q[0], q[2], q[3]);
+      }
+  }
+}
+
+/** Cylinder with a rounded top rim (Miniature): side up to z1 - r, a quarter-round ring (two steps), then the cap. */
+function roundedCyl(pr: Extract<Prim, { t: 'cyl' }>, b: Builder, opt: TessOptions, W: (p: V3) => V3, det: number, r: number) {
+  const S = Math.max(8, Math.round(16 * det));
+  const R = pr.r;
+  // profile from the bottom: [radius, z, normal radial, normal z]
+  const prof: [number, number, number, number][] = [[R, pr.z0, 1, 0], [R, pr.z1 - r, 1, 0]];
+  for (const a of [Math.PI / 4, Math.PI / 2]) prof.push([R - r + Math.cos(a) * r, pr.z1 - r + Math.sin(a) * r, Math.cos(a), Math.sin(a)]);
+  const at = (k: number, j: number): [V3, V3] => {
+    const a = (j / S) * Math.PI * 2, [rr, z, nr, nz] = prof[k];
+    return [[pr.c[0] + Math.cos(a) * rr, pr.c[1] + Math.sin(a) * rr, z], norm([Math.cos(a) * nr, Math.sin(a) * nr, nz])];
+  };
+  const uvAt = (j: number, z: number): [number, number] => [(j / S) * Math.PI * 2 * R, z + opt.origin[2]];
+  for (let k = 0; k + 1 < prof.length; k++) {
+    const mat = k === prof.length - 2 && pr.top !== undefined ? pr.top : pr.mat;
+    for (let j = 0; j < S; j++) {
+      const [a, na] = at(k, j), [bb, nb] = at(k, j + 1), [c, nc] = at(k + 1, j + 1), [d, nd] = at(k + 1, j);
+      b.note([W(a), W(bb), W(c), W(d)]);
+      const mid = norm([na[0] + nb[0] + nc[0] + nd[0], na[1] + nb[1] + nc[1] + nd[1], na[2] + nb[2] + nc[2] + nd[2]]);
+      if (dot(mid, opt.toCam) <= -0.05) continue;
+      b.tri(W(a), W(d), W(c), na, nd, nc, mat, uvAt(j, a[2]), uvAt(j, d[2]), uvAt(j + 1, c[2]), a[2], d[2], c[2]);
+      b.tri(W(a), W(c), W(bb), na, nc, nb, mat, uvAt(j, a[2]), uvAt(j + 1, c[2]), uvAt(j + 1, bb[2]), a[2], c[2], bb[2]);
+    }
+  }
+  const top = pr.top !== undefined ? pr.top : pr.mat;
+  const pts = Array.from({ length: S }, (_, j): V3 => { const a = (j / S) * Math.PI * 2; return [pr.c[0] + Math.cos(a) * (R - r), pr.c[1] + Math.sin(a) * (R - r), pr.z1]; });
+  polyFan(b, pts.map(W), [0, 0, 1], top, pts.map((p) => patternUV(W(p), [0, 0, 1])), pts.map(() => pr.z1), opt);
+}
+
+/** Bevel radius for a box or cylinder in the Miniature style, or 0 to keep it sharp. */
+function bevelFor(opt: TessOptions, mat: number, ...sides: number[]): number {
+  const rd = opt.round;
+  if (!rd || rd.bevel <= 0 || DECAL.has(mat) || mat === M.Glass || mat === M.GlassLit || mat === M.DoorGlass) return 0;
+  const m = Math.min(...sides);
+  if (m < rd.minSize) return 0;
+  return Math.min(rd.bevel, m * rd.maxFrac);
 }
 
 /** Add a polygon (convex, coplanar) as a fan of triangles. */
@@ -367,6 +454,8 @@ function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det:
     switch (pr.t) {
       case 'box': {
         const [x0, y0, z0] = pr.min, [x1, y1, z1] = pr.max;
+        const rb = bevelFor(opt, pr.mat, x1 - x0, y1 - y0, z1 - z0);
+        if (rb > 0) { roundedBox(pr, b, opt, W, rb); break; }
         const faces: [V3, V3[]][] = [
           [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
           [[1, 0, 0], [[x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0]]],
@@ -423,6 +512,9 @@ function tessPrim(pr: Prim, b: Builder, opt: TessOptions, W: (p: V3) => V3, det:
         break;
       }
       case 'cyl': case 'cone': {
+        // Miniature: a cylinder gets a soft rounded rim; its side stops short and a ring rolls over to the cap
+        const rb = pr.t === 'cyl' ? bevelFor(opt, pr.mat, pr.r * 2, pr.z1 - pr.z0) : 0;
+        if (rb > 0) { roundedCyl(pr as Extract<Prim, { t: 'cyl' }>, b, opt, W, det, rb); break; }
         const r0 = pr.t === 'cyl' ? pr.r : pr.r0, r1 = pr.t === 'cyl' ? pr.r : pr.r1;
         const S = Math.max(8, Math.round(16 * det));
         const k = (r0 - r1) / (pr.z1 - pr.z0);

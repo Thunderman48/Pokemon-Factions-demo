@@ -1,4 +1,4 @@
-// Tunable settings for the two GPU-drawn styles (Painted, Toon): outlines and the colour grade.
+// Tunable settings for the GPU-drawn styles (Painted, Toon, Miniature): outlines and the colour grade.
 // Numbers only; the shaders and the scene builder read them from here.
 import type { GpuStyle, Season } from './palette';
 
@@ -23,7 +23,7 @@ export const RETRO: { base: GpuStyle; supersample: number } = { base: 'painted',
 
 /** Which GPU style draws a pack. */
 export function gpuStyleOf(pack: string): GpuStyle {
-  return pack === 'toon' ? 'toon' : pack === 'retro' ? RETRO.base : 'painted';
+  return pack === 'toon' ? 'toon' : pack === 'miniature' ? 'miniature' : pack === 'retro' ? RETRO.base : 'painted';
 }
 
 export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
@@ -43,6 +43,17 @@ export const GPU_STYLES: Record<GpuStyle, GpuStyleSettings> = {
     grade: {
       summer: { saturation: 1.04, contrast: 1.02, brightness: 1.0, warmth: 0.04, vignette: 0.0, haze: 0.0 },
       autumn: { saturation: 1.04, contrast: 1.02, brightness: 1.0, warmth: 0.12, vignette: 0.0, haze: 0.0 },
+    },
+  },
+  // clay diorama: saturated toy colours (miniature faking pushes saturation), warm light, a soft
+  // photographic vignette; the tilt-shift blur is a separate pass (CONFIG.art.miniature)
+  miniature: {
+    ink: null,
+    shadow: { soft: 0.3, length: 0.95 },
+    terrainInk: 0,
+    grade: {
+      summer: { saturation: 1.08, contrast: 1.06, brightness: 1.02, warmth: 0.1, vignette: 0.22, haze: 0.04 },
+      autumn: { saturation: 1.07, contrast: 1.06, brightness: 1.01, warmth: 0.24, vignette: 0.24, haze: 0.03 },
     },
   },
 };

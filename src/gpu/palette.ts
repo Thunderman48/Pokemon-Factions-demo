@@ -8,7 +8,7 @@ import { M } from '../render/materials';
 import { hex, type RGB } from '../render/util';
 
 export type Season = 'summer' | 'autumn';
-export type GpuStyle = 'painted' | 'toon';
+export type GpuStyle = 'painted' | 'toon' | 'miniature';
 
 /** GPU-only material ids (beyond the shared M enum). */
 export const BLADE = 120;
@@ -123,6 +123,82 @@ const TOON_AUTUMN: Partial<Record<number, Tones>> = {
   [M.Shallow]: ['#2f7c94', '#4a9eaa', '#74c4c4', '#d4f2ee'],
 };
 
+// ---------------------------------------------------------------- Miniature (clay toy diorama)
+// From the owner's toy-town reference: saturated yellow-green flock grass, pale grey-white roads,
+// orange-red roofs, cream plaster, light beige stone rims, bright cyan-blue resin water, and puffy
+// trees in green, gold and orange. Clay shadows stay warm and coloured (light scatters inside the
+// clay, more in the reds), so the dark tones lean warm instead of grey.
+const MINI_SUMMER: Partial<Record<number, Tones>> = {
+  [M.Grass]: ['#3a6e3c', '#5a9640', '#88bc4a', '#bcdc72'],
+  [M.Flowers]: ['#3a6e3c', '#5a9640', '#88bc4a', '#bcdc72'],
+  [M.TallGrass]: ['#386e36', '#56963c', '#86bc46', '#b8dc6a'],
+  [BLADE]: ['#386e36', '#56963c', '#86bc46', '#b8dc6a'],
+  [M.Sod]: ['#3a6e3c', '#5a9640', '#88bc4a', '#bcdc72'],
+  [M.Field]: ['#3e7a3a', '#5a9e40', '#8cc44c', '#c0e070'],
+  [M.Dirt]: ['#9a7a62', '#c4a07e', '#e8cca2', '#f8e8c8'],
+  [M.Sand]: ['#a8906e', '#d0b88e', '#f0deb2', '#fff4d8'],
+  [M.Paved]: ['#8e8a8a', '#b8b4ae', '#e2ded6', '#faf8f2'],
+  [M.Stairs]: ['#8e8a8a', '#b8b4ae', '#e2ded6', '#faf8f2'],
+  [M.Cliff]: ['#7e7068', '#a8988a', '#d2c4b0', '#f0e6d4'],
+  [M.RockCliff]: ['#76665e', '#a28e7e', '#cebaa2', '#ece0ca'],
+  [M.Bank]: ['#7e7068', '#a8988a', '#d2c4b0', '#f0e6d4'],
+  [M.Bridge]: ['#7a4e36', '#a8704a', '#d29a64', '#f0c48c'],
+  [M.BridgeSide]: ['#5e3a2c', '#86563e', '#ae7852', '#d09c70'],
+  [M.Water]: ['#1a6eb4', '#2c94d4', '#52bae8', '#d8f4ff'],
+  [M.Shallow]: ['#2c8ccc', '#4cb0e0', '#7cd0f0', '#e4f8ff'],
+  [M.Leaves]: ['#2e6a38', '#4a9440', '#7cc04c', '#b4e070'],
+  [M.LeavesPine]: ['#24563a', '#3a7c42', '#5ea84a', '#90cc62'],
+  [M.LeavesAutumn]: ['#a8542a', '#e08836', '#f8b440', '#ffe07a'],
+  [M.Bark]: ['#5a3a2c', '#7e543c', '#a87652', '#c89a70'],
+  [M.BerryBare]: ['#5a3a2c', '#7e543c', '#a87652', '#c89a70'],
+  [M.Rock]: ['#7a7272', '#a29a94', '#cec6bc', '#eee8de'],
+  [M.Ruin]: ['#8a7e76', '#b2a698', '#dcd0bc', '#f6eedc'],
+  [M.RuinMoss]: ['#3e7a3a', '#5a9e40', '#8cc44c', '#c0e070'],
+  [M.StoneBlock]: ['#887e7a', '#b0a69e', '#dad0c4', '#f6efe4'],
+  [M.StoneBrick]: ['#8a7a72', '#b29e90', '#dcc6b2', '#f6e8d6'],
+  [M.StoneDark]: ['#5e5a62', '#827e86', '#aaa6aa', '#d0ccce'],
+  [M.Cobble]: ['#8e8a8a', '#b8b4ae', '#e2ded6', '#faf8f2'],
+  [M.PlasterWhite]: ['#b0a49a', '#d8ccc0', '#f8f0e2', '#ffffff'],
+  [M.PlasterCream]: ['#b89a7a', '#dcbe96', '#f6deb2', '#fff2d6'],
+  [M.Timber]: ['#5e3a2c', '#86563e', '#ae7852', '#d09c70'],
+  [M.Plank]: ['#7a4e36', '#a8704a', '#d29a64', '#f0c48c'],
+  [M.Log]: ['#6a4430', '#946044', '#be8658', '#dcac7c'],
+  [M.Thatch]: ['#a07a3a', '#c89e4c', '#ecc866', '#fae498'],
+  [M.RoofRed]: ['#8a2a22', '#c4402e', '#ec6a44', '#ffa274'],
+  [M.RoofOrange]: ['#9a4424', '#d06832', '#f4924a', '#ffc282'],
+  [M.RoofBlue]: ['#2a4c8a', '#3a6cbc', '#5a98e2', '#a4ccf8'],
+  [M.RoofGreen]: ['#246656', '#34907a', '#52bca0', '#98e2c8'],
+  [M.RoofSlate]: ['#4e5266', '#6e7488', '#969cae', '#c6cad6'],
+  [M.Shingle]: ['#8a3e26', '#bc5a34', '#e4844a', '#f8b47a'],
+  [M.TempleStone]: ['#2a6070', '#3e8a94', '#62b6b4', '#a6e0d6'],
+  [M.Marble]: ['#a8a4a8', '#d0ccd0', '#f4f2f4', '#ffffff'],
+  [M.Canvas]: ['#b09c84', '#d8c4a6', '#f6e8cc', '#fff8ea'],
+  [M.DoorWood]: ['#5e3a2c', '#86563e', '#ae7852', '#d09c70'],
+  [M.Crate]: ['#7a4e36', '#a8704a', '#d29a64', '#f0c48c'],
+  [LEAF_PILE]: ['#b0502a', '#e08436', '#f8b440', '#ffe07a'],
+};
+const MINI_AUTUMN: Partial<Record<number, Tones>> = {
+  [M.Grass]: ['#5a6e36', '#84983e', '#b8be50', '#e2dc7c'],
+  [M.Flowers]: ['#5a6e36', '#84983e', '#b8be50', '#e2dc7c'],
+  [M.TallGrass]: ['#4e6434', '#748a3c', '#a2ae48', '#ccd06c'],
+  [BLADE]: ['#4e6434', '#748a3c', '#a2ae48', '#ccd06c'],
+  [M.Sod]: ['#5a6e36', '#84983e', '#b8be50', '#e2dc7c'],
+  [M.Field]: ['#5a6e36', '#84983e', '#b8be50', '#e2dc7c'],
+  [M.Leaves]: ['#a8542a', '#e08836', '#f8b440', '#ffe07a'],
+  [M.LeavesAutumn]: ['#8a2a26', '#c4442e', '#ec6c3a', '#ffa45c'],
+  [M.Water]: ['#1a6890', '#2c8cac', '#50b2c6', '#d4f2f4'],
+  [M.Shallow]: ['#2c84a4', '#4ca6ba', '#78c8d0', '#e0f6f6'],
+};
+
+/** Miniature tones for materials without an explicit entry: the painted tones, brighter and more saturated (toy paint). */
+function miniFrom(t: RGB[]): RGB[] {
+  const adj = (c: RGB, k: number, lift: number): RGB => {
+    const g = (c[0] + c[1] + c[2]) / 3;
+    return [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(g + (c[i] - g) * k + lift)))) as RGB;
+  };
+  return [adj(t[0], 1.2, 18), adj(t[1], 1.25, 14), adj(t[2], 1.2, 10), adj(t[3], 1.1, 8)];
+}
+
 /** Toon tones for materials without an explicit entry: the painted tones, a bit more saturated. */
 function toonFrom(t: RGB[]): RGB[] {
   const sat = (c: RGB, k: number): RGB => {
@@ -150,6 +226,11 @@ function tonesFor(season: Season, style: GpuStyle, m: number): RGB[] {
     const toon = season === 'autumn' ? { ...TOON_SUMMER, ...TOON_AUTUMN } : TOON_SUMMER;
     const t = toon[m];
     return t ? t.map(hex) : toonFrom(toneOf(set, m));
+  }
+  if (style === 'miniature') {
+    const mini = season === 'autumn' ? { ...MINI_SUMMER, ...MINI_AUTUMN } : MINI_SUMMER;
+    const t = mini[m];
+    return t ? t.map(hex) : miniFrom(toneOf(set, m));
   }
   return toneOf(set, m);
 }

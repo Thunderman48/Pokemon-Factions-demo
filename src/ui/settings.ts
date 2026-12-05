@@ -15,12 +15,22 @@ export interface SettingsActions {
   setDamaged(d: boolean): void;
   setScene(s: 'map' | 'gallery'): void;
   setSeason(s: 'summer' | 'autumn'): void;
+  setTiltShift(on: boolean): void;
   toggleFog(): void;
   spawn(): void;
   /** Leave the match and go back to the title screen. */
   quitToTitle(): void;
   /** Called after any choice, so the rest of the page can update. */
   changed(): void;
+}
+
+const TILT_KEY = 'pokewar.tiltShift';
+/** The Tilt-shift choice is remembered on this device (default on). */
+export function loadTiltShift(): boolean {
+  try { return localStorage.getItem(TILT_KEY) !== 'off'; } catch { return true; }
+}
+export function saveTiltShift(on: boolean) {
+  try { localStorage.setItem(TILT_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
 }
 
 export type SettingsTab = 'display' | 'test' | 'about';
@@ -133,6 +143,9 @@ export class Settings {
     const rs = this.row(p, TEXT.season);
     for (const s of ['summer', 'autumn'] as const)
       this.opt(rs, TEXT.seasons[s], () => a.setSeason(s), () => ctx.season === s, TEXT.seasonNote, () => GPU_PACKS.has(ctx.packId));
+    const rt = this.row(p, TEXT.tiltShift);
+    for (const on of [true, false])
+      this.opt(rt, on ? TEXT.on : TEXT.off, () => a.setTiltShift(on), () => ctx.tiltShift === on, TEXT.tiltShiftNote, () => ctx.packId === 'miniature');
   }
 
   private buildTest() {

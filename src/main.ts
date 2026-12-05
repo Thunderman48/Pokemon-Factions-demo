@@ -9,13 +9,14 @@ import { World } from './sim/world';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { Screens } from './ui/screens';
-import { Settings } from './ui/settings';
+import { loadTiltShift, saveTiltShift, Settings } from './ui/settings';
 import { TEXT } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { applyLayout, initialLayout, layoutPicker } from './ui/layouts';
 import { IsoView } from './views/isoView';
 import type { ViewCtx } from './views/View';
 import type { PackId } from './packs/types';
+import { hasPack } from './packs';
 
 const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __gameReady?: boolean; __showLoadError?: (m: string) => void };
 win.__gameStarted = true;
@@ -45,6 +46,7 @@ async function main() {
   applyLayout(initialLayout());
   const params = new URLSearchParams(location.search);
   const skipMenus = params.has('play'); // ?play: straight into the game (quick checks and tests)
+  const artParam = params.get('art') as PackId | null; // ?art=<style>: start in that art style
 
   // the title screen shows while everything loads behind it
   let settings: Settings | null = null;
@@ -81,10 +83,11 @@ async function main() {
   };
   const first = sceneState('map');
   const ctx: ViewCtx = {
-    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer',
+    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
     tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false,
   };
   gameCtx = ctx;
+  if (artParam && hasPack(artParam)) ctx.packId = artParam;
 
   step('Starting graphics');
   const app = new Application();
@@ -143,6 +146,7 @@ async function main() {
     setConstruction: (c) => { ctx.construction = c; ctx.damaged = false; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setScene: switchScene,
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
+    setTiltShift: (on) => { ctx.tiltShift = on; saveTiltShift(on); hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
     quitToTitle: () => {

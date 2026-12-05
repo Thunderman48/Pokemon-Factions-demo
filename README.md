@@ -1,6 +1,6 @@
 # PokeWar view test
 
-A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
+A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with six switchable **art styles** (2.4 added **Miniature**, a clay toy diorama), every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
 The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use nine whole-screen **layouts** copied from real RTS and Pokémon games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
 
@@ -9,11 +9,11 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 | Version | Where | State |
 | --- | --- | --- |
 | **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.3** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **2.4** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift, round figure bases). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
 `docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
 
-Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokewar`), and `?ui=` picks a UI style (`gen4`, `gen5`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once.
+Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokewar`), `?ui=` picks a UI style (`gen4`, `gen5`), and `?art=` picks an art style (`classic`, `pixel`, `retro`, `toon`, `painted`, `miniature`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once.
 
 ## Start screen, main menu and lobby (2.1)
 
@@ -31,7 +31,7 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 
 | Tab | Rows |
 | --- | --- |
-| **Display** | LAYOUT (five schematic thumbnails) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**) · SEASON (Summer / Autumn, Toon and Painted only) |
+| **Display** | LAYOUT (five schematic thumbnails) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
 | **Test** | CC TIER 1–6 · BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · FOG on/off · +100 squads stress test · FPS and counts |
 | **About** | Version, a link that opens the frozen 1.0, credits note |
 
@@ -159,7 +159,7 @@ All terrain, building and prop art is drawn by code; there are no image files ex
 
 Classic and Pixel work this way.
 
-### Shared look rules (all five styles)
+### Shared look rules (all styles)
 
 - **Organic edges** (`src/render/edges.ts`): water, paving, paths and tall grass use smooth fields blurred from the tile grid and bent by noise, so borders curve instead of stepping tile by tile (Warcraft III blends ground types at tile corners the same way).
 - **Rock cliffs:** cliff outlines are cut diagonally where they step, natural rock everywhere except the ruin hilltop, which keeps the cut-stone wall.
@@ -172,19 +172,36 @@ Classic and Pixel work this way.
 - **Ambient life** (`src/views/ambient.ts`): pale chimney smoke, sparkles on open water, butterflies over flowers, a flock of birds with ground shadows now and then. Flags wave in the GPU styles.
 - All of these numbers are in `CONFIG.art` and `CONFIG.unitUi` in `src/config.ts`.
 
-### Retro, Toon and Painted: drawn live on the GPU
+### Retro, Toon, Painted and Miniature: drawn live on the GPU
 
-The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Painted are never turned into an image, so they stay smooth at any zoom. Retro is Painted plus a pixelization pass (see below):
+The **Retro**, **Toon**, **Painted** and **Miniature** styles skip the worker bake. Toon, Painted and Miniature are never turned into an image, so they stay smooth at any zoom. Retro is Painted plus a pixelization pass (see below):
 1. **Meshes:** the same terrain shapes, building models and prop models become triangle meshes (`src/gpu/tessellate.ts`, `src/gpu/scene.ts`). Pixi has no depth buffer, so each model's parts are put in drawing order by an occlusion test: a part goes after another when it lies on the camera side of one of its faces; for overlapping parts, it compares which surface is closer on screen.
 2. **Painting:** WebGL shaders paint every screen pixel each frame (`src/gpu/shaders.ts`). Each style has its own terrain, water and object shaders:
    - **Painted:** soft light with gentle colour bands; soft painted grass swaths and brush strokes; old stone slabs with moss in the gaps; light sky-blue water with a stone rim and foam; layered leaf clumps; swaying tall grass and canopies.
    - **Retro:** the Painted scene is drawn into a texture at the art resolution (1 px per 1/16 tile, at 2× and averaged down), then shown with hard square pixels (`pixelize` in `src/views/isoView.ts`, settings in `RETRO` in `src/gpu/styles.ts`). The pixels are locked to the world, so they don't crawl when the camera pans. Below zoom 1 it draws like Painted.
    - **Pokémon are never resampled:** every unit sprite is placed on a whole-pixel corner, so its pixels land on the art-pixel grid and come out exactly as in the other styles.
    - **Toon:** flat colours with one hard shadow tone, ink lines at cliff tops and bottoms and along the shore, a white foam band, simple wave marks.
+   - **Miniature:** a clay toy diorama; see the next section.
 3. **Toon ink outlines:** every model part is convex, so its outline on screen is the convex hull of its corners. That hull, grown a few pixels, is drawn in ink just before the part, so the line shows wherever the part meets something behind it (`Builder` in `src/gpu/tessellate.ts`). Glass, decals and thin plates get no outline.
 4. **Seasons:** Summer and Autumn are palettes per style (`src/gpu/palette.ts`, four tones per material). Switching swaps the palette texture with no rebuild.
 5. **Settings:** outline sizes, shadow length and the colour grade per style are in `src/gpu/styles.ts`.
 6. **Shared parts:** shadows reuse `ShadowGrids` (uploaded as a smooth texture), and fog, picking and units are shared with the other styles.
+
+### Miniature (2.4): a clay toy diorama
+
+The owner asked for a "3D clay-like small miniature" look, with a toy-town reference picture. What I found and how it was used:
+
+- **Miniature faking (tilt-shift):** a photo looks like a tiny model when it is sharp only in a band and blurred above and below it (a shallow depth of field, as when a camera is close to something small), with stronger colours ([Wikipedia: Miniature faking](https://en.wikipedia.org/wiki/Miniature_faking), [a Berkeley class project](https://inst.eecs.berkeley.edu/~cs194-26/fa17/upload/files/projFinalAssigned/cs194-26-acw/mini.html)). Game engines do it as a blur that grows with screen height ([PlayCanvas](https://app.unpkg.com/playcanvas@2.8.2/files/scripts/posteffects/posteffect-verticaltiltshift.js), [luma.gl](https://luma.gl/docs/api-reference/shadertools/shader-passes/tilt-shift)) or by depth ([Godot](https://godotshaders.com/shader/depth-based-tilt-shift/), [Unity](https://docs.unity3d.com/352/Documentation/Components/script-TiltShift.html)). Pixi has no depth buffer, so this uses the screen-height kind: `TiltShiftFilter` in `src/views/filters.ts`, two 9-tap Gaussian passes, sharp across the middle half of the view above the HUD, up to 3 px of blur at the top and bottom, plus a little extra saturation where it blurs. HP bars and the HUD are never blurred.
+- **Main game reference:** *The Legend of Zelda: Link's Awakening* (2019), with "toy-like characters, diorama-like worlds", plasticine-looking models and tilt-shift ([Wikipedia](https://en.wikipedia.org/wiki/The_Legend_of_Zelda:_Link%27s_Awakening_(2019_video_game)), [Zelda Dungeon interview](https://www.zeldadungeon.net/links-awakening-graphics-director-sheds-light-on-the-remakes-diorama-inspired-visuals/)). Also *Tiny Glade*: "soft, rounded shapes, warm lighting, pastel palette" ([Shacknews](https://shacknews.com/article/141431/tiny-glade-review-score)).
+- **Clay shading** (`MINI_*` shaders in `src/gpu/shaders.ts`):
+  - **Wrap lighting:** light spills past the shadow line, which fakes the softness of light scattering inside clay ([Sloan et al., wrap lighting](https://cim.mcgill.ca/~derek/files/publication-files/jgt_wrap_final.pdf)).
+  - **Warm terminator:** clay scatters red light furthest, so the light-to-shadow band gets a warm tint ([Arnold subsurface docs](https://help.autodesk.com/cloudhelp/ENU/AR-Core/files/ac-shading/ac-surface-shaders/ac-standard-surface/arnold_user_guide_ac_standard_surface_ac_standard_subsurface_html.html)).
+  - **The stylized stack:** cool sky and warm ground ambient, a broad soft sheen (sharper gloss on roofs, Poké Balls and signs), and a soft rim light ([Unity stylized shading talk](https://www.slideshare.net/slideshow/learn-how-to-do-stylized-shading-with-shader-graph-unite-copenhagen-2019/179584810), [Team Fortress 2 shading paper](https://www.cs.princeton.edu/courses/archive/fall07/cos597B/papers/mitchell-team-fortress.pdf)).
+  - **Handmade look:** soft lumps and thumbprint dents from low-frequency noise on the surface normal ([joebinns/clay](https://www.github.com/joebinns/clay)).
+- **Clay modelling** (`roundedBox` / `roundedCyl` in `src/gpu/tessellate.ts`): box and cylinder parts get rounded edges, like pinched clay blocks. Each part is still one convex shape, so drawing order and picking are unchanged. Thin parts (frames, planks, signs), glass and decals stay sharp. The edge size is in `CONFIG.art.miniature`.
+- **Model-railway scenery:** layered ground (base colour, fine flock grass with tufts, foam-clump trees with a grainy flock surface, plaster paths and cliffs) and glossy poured-resin water with a deep-to-shallow gradient, a bright highlight and a meniscus line at the shore ([Woodland Scenics, anatomy of a diorama](https://news.bachmann.co.uk/2020/05/woodland-scenics-anatomy-of-a-diorama), [Trains.com scenery products](https://www.trains.com/?p=183166)).
+- **Palette** (`MINI_SUMMER` / `MINI_AUTUMN` in `src/gpu/palette.ts`): saturated toy greens, orange and red roofs, cream plaster, warm sand, bright blue water, from the reference picture.
+- **Round figure bases** (`baseCanvas` in `src/views/rings.ts`): each Pokémon stands on a small clay disc like a tabletop miniature. The disc has a lit top, a team-coloured side and rim, and a soft contact shadow; it turns green when selected. It replaces the shadow and ring in this style only.
 
 ## Where things are
 
@@ -195,7 +212,7 @@ The **Retro**, **Toon** and **Painted** styles skip the worker bake. Toon and Pa
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
 | `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
-| `src/gpu/` | The Toon and Painted styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
+| `src/gpu/` | The Toon, Painted and Miniature styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
 | `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`), hidden-unit outlines (`xray.ts`) |
 | `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting. HUD (`hud.ts`), command cards from the wiki (`commandCards.ts`), tooltips, Settings window (`settings.ts`), title / menu / lobby (`screens.ts`, wordmark in `wordmark.ts`), minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`). UI styles: `uiStyles.ts`, skins in `skins/*.css`, the Gen 4 default and the StarCraft layout in `src/style.css`. Layouts: `layouts.ts` and `layouts/*.css` |
 | `src/data/kits.ts` | The test Pokémon's class, passive, skills and evolutions from the wiki's Normal kit pages, and the test party (10 slots) |

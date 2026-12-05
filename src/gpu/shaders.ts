@@ -1,6 +1,7 @@
-// GLSL for the GPU styles (Painted, then Toon below). Everything is painted per screen pixel at full resolution:
+// GLSL for the GPU styles (Painted, then Toon and Miniature below). Everything is painted per screen pixel at full resolution:
 // soft light bands, world-space noise for grass swaths and brush strokes, stylised stone, water
 // and procedural decals. Colours come from a small palette texture (one row of 4 tones per material).
+import { CONFIG } from '../config';
 import { M, SUN } from '../render/materials';
 import { BLADE, INK, LEAF_PILE } from './palette';
 
@@ -411,6 +412,43 @@ bool glyph(int which, vec2 uv) {
 }
 `;
 
+const PATTERN = `
+// soft surface patterns of building materials (stone courses, roof tiles, planks, plaster), as a tone offset
+float matPattern(int m, vec2 uv, vec3 n, float hz) {
+  float px = 0.0;
+  if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE || m == M_TEMPLE) {
+    vec2 sz = m == M_STONEBRICK ? vec2(0.26, 0.12) : vec2(0.42, 0.2);
+    float row = floor(uv.y / sz.y);
+    vec2 g = vec2(uv.x / sz.x + mod(row, 2.0) * 0.5, uv.y / sz.y);
+    vec2 q = fract(g);
+    float gap = min(min(q.x, 1.0 - q.x) * sz.x, min(q.y, 1.0 - q.y) * sz.y);
+    px = -(1.0 - smoothstep(0.004, 0.018, gap)) * 0.3 + (hash(floor(g)) - 0.5) * 0.12 + (q.y - 0.5) * 0.12;
+  } else if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_SHINGLE || m == M_THATCH) {
+    float rh = 0.12;
+    float q = fract(uv.y / rh);
+    px = (q - 0.5) * 0.28 - (1.0 - smoothstep(0.0, 0.14, q)) * 0.25;
+    if (m != M_THATCH) px -= (1.0 - smoothstep(0.0, 0.05, fract(uv.x / 0.22 + floor(uv.y / rh) * 0.5))) * 0.12;
+    else px += (noise(vec2(uv.x * 30.0, uv.y * 4.0)) - 0.5) * 0.3;
+  } else if (m == M_CANVAS) {
+    px = (noise(uv * 14.0) - 0.5) * 0.08 - (1.0 - smoothstep(0.0, 0.04, fract(uv.x / 0.45))) * 0.1;
+  } else if (m == M_PLANK || m == M_DOORWOOD || m == M_CRATE || m == M_LOG) {
+    float q = fract((m == M_LOG ? uv.y : uv.x) / 0.14);
+    px = -(1.0 - smoothstep(0.0, 0.1, min(q, 1.0 - q))) * 0.25 + (hash(vec2(floor(uv.x / 0.14), 3.0)) - 0.5) * 0.12;
+    if (m == M_LOG) px += (q - 0.5) * 0.3;
+  } else if (m == M_GLASS || m == M_DOORGLASS) {
+    px = fract((uv.x * 0.7 + uv.y) * 2.2) < 0.2 ? 0.35 : -0.05;
+  } else if (m == M_PLASTERW || m == M_PLASTERC || m == M_MARBLE) {
+    px = (noise(uv * 10.0) - 0.5) * 0.06 - (1.0 - smoothstep(0.0, 0.14, hz)) * 0.12 * step(abs(n.z), 0.5);
+  } else if (m == M_FIELD) {
+    px = mod(floor((uv.x + uv.y) / 0.5), 2.0) * 0.08 - 0.04;
+  } else if (m == M_UNOWN) {
+    vec2 g = uv / 0.12; vec2 q = fract(g) - 0.5;
+    px = (hash(floor(g)) < 0.45 && dot(q, q) < 0.07) ? 0.35 : 0.0;
+  }
+  return px;
+}
+`;
+
 export const OBJECT_FRAG = `
 in vec3 vWorld;
 in vec3 vNormal;
@@ -421,6 +459,7 @@ out vec4 finalColor;
 ${COMMON}
 
 ${GLYPH}
+${PATTERN}
 
 void main(void) {
   vec3 n = normalize(vNormal);
@@ -471,37 +510,7 @@ void main(void) {
     col = tone(m, t) * (m == M_CRYSTAL ? 1.15 : 1.05);
   } else {
     // building materials: soft patterns
-    vec2 uv = vUV;
-    float px = 0.0;
-    if (m == M_STONEBLOCK || m == M_STONEBRICK || m == M_STONEDARK || m == M_COBBLE || m == M_TEMPLE) {
-      vec2 sz = m == M_STONEBRICK ? vec2(0.26, 0.12) : vec2(0.42, 0.2);
-      float row = floor(uv.y / sz.y);
-      vec2 g = vec2(uv.x / sz.x + mod(row, 2.0) * 0.5, uv.y / sz.y);
-      vec2 q = fract(g);
-      float gap = min(min(q.x, 1.0 - q.x) * sz.x, min(q.y, 1.0 - q.y) * sz.y);
-      px = -(1.0 - smoothstep(0.004, 0.018, gap)) * 0.3 + (hash(floor(g)) - 0.5) * 0.12 + (q.y - 0.5) * 0.12;
-    } else if (m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_SHINGLE || m == M_THATCH) {
-      float rh = 0.12;
-      float q = fract(uv.y / rh);
-      px = (q - 0.5) * 0.28 - (1.0 - smoothstep(0.0, 0.14, q)) * 0.25;
-      if (m != M_THATCH) px -= (1.0 - smoothstep(0.0, 0.05, fract(uv.x / 0.22 + floor(uv.y / rh) * 0.5))) * 0.12;
-      else px += (noise(vec2(uv.x * 30.0, uv.y * 4.0)) - 0.5) * 0.3;
-    } else if (m == M_CANVAS) {
-      px = (noise(uv * 14.0) - 0.5) * 0.08 - (1.0 - smoothstep(0.0, 0.04, fract(uv.x / 0.45))) * 0.1;
-    } else if (m == M_PLANK || m == M_DOORWOOD || m == M_CRATE || m == M_LOG) {
-      float q = fract((m == M_LOG ? uv.y : uv.x) / 0.14);
-      px = -(1.0 - smoothstep(0.0, 0.1, min(q, 1.0 - q))) * 0.25 + (hash(vec2(floor(uv.x / 0.14), 3.0)) - 0.5) * 0.12;
-      if (m == M_LOG) px += (q - 0.5) * 0.3;
-    } else if (m == M_GLASS || m == M_DOORGLASS) {
-      px = fract((uv.x * 0.7 + uv.y) * 2.2) < 0.2 ? 0.35 : -0.05;
-    } else if (m == M_PLASTERW || m == M_PLASTERC || m == M_MARBLE) {
-      px = (noise(uv * 10.0) - 0.5) * 0.06 - (1.0 - smoothstep(0.0, 0.14, vHz)) * 0.12 * step(abs(n.z), 0.5);
-    } else if (m == M_FIELD) {
-      px = mod(floor((uv.x + uv.y) / 0.5), 2.0) * 0.08 - 0.04;
-    } else if (m == M_UNOWN) {
-      vec2 g = uv / 0.12; vec2 q = fract(g) - 0.5;
-      px = (hash(floor(g)) < 0.45 && dot(q, q) < 0.07) ? 0.35 : 0.0;
-    }
+    float px = matPattern(m, vUV, n, vHz);
     t = light + px;
     col = tone(m, t);
   }
@@ -825,6 +834,334 @@ void main(void) {
     if (line) col = l ? shd(m) : mix(shd(m), INKC, 0.3);
     if (l && n.z > 0.9 && (m == M_ROCK || m == M_RUIN)) col = hil(m);
   }
+  finalColor = vec4(col, 1.0);
+}
+`;
+
+// ================================================================ Miniature (clay toy diorama)
+// Research (README → Miniature): clay is matte with a soft sheen; light wraps past the terminator and
+// scatters warm (more red) inside it; a hemisphere ambient (cool sky above, warm bounce below); a soft
+// backlit rim; hand-pressed lumps flatten the normals in patches. Scenery follows model-railway work:
+// static-grass flock, foam-clump trees, plaster rock and paths, glossy poured-resin water.
+
+const VIEW_K = f(CONFIG.cliffHeightTiles);
+const MINI_COMMON = `
+${COMMON}
+const vec3 VIEW = normalize(vec3(${VIEW_K}, ${VIEW_K}, 1.0));
+// wrap diffuse: light spills past the terminator (soft, like subsurface scattering)
+float wrapL(vec3 n) { return clamp((dot(n, SUN) + 0.55) / 1.55, 0.0, 1.0); }
+// clay finish: warm scattering at the terminator, hemisphere ambient, soft sheen (gloss 0 clay .. 1 plastic), backlit rim
+vec3 clayFinish(vec3 col, vec3 n, float sheen, float gloss) {
+  float ndl = dot(n, SUN);
+  float term = exp(-pow((ndl + 0.08) / 0.32, 2.0));
+  col += vec3(0.15, 0.05, 0.0) * term * (0.35 + 0.65 * dot(col, vec3(0.333)));
+  col *= mix(vec3(1.02, 0.95, 0.88) * 0.9, vec3(0.99, 1.01, 1.05), n.z * 0.5 + 0.5);
+  vec3 h = normalize(SUN + VIEW);
+  float spec = pow(max(dot(n, h), 0.0), mix(9.0, 48.0, gloss)) * mix(0.1, 0.34, gloss) * sheen;
+  col += vec3(1.0, 0.97, 0.9) * spec;
+  float rim = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0) * clamp(0.3 + ndl, 0.0, 1.0);
+  col += vec3(1.0, 0.94, 0.84) * rim * 0.12;
+  return col;
+}
+// hand-pressed clay: patches with slightly tilted flat normals plus a low wobble
+vec3 lumpy(vec3 n, vec3 w, float amt) {
+  vec2 p = abs(n.z) > 0.6 ? w.xy : abs(n.x) > abs(n.y) ? vec2(w.y, w.z) : vec2(w.x, w.z);
+  vec4 c = cells(p * 3.5 + 11.0);
+  vec3 tilt = vec3(fract(c.w * 7.13) - 0.5, fract(c.w * 13.7) - 0.5, fract(c.w * 3.1) - 0.5);
+  vec3 lo = vec3(noise(p * 1.6) - 0.5, noise(p * 1.6 + 5.2) - 0.5, 0.0);
+  return normalize(n + (tilt * 0.2 + lo * 0.3) * amt);
+}
+`;
+
+export const MINI_OBJECT_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+${MINI_COMMON}
+${GLYPH}
+${PATTERN}
+void main(void) {
+  vec3 n0 = normalize(vNormal);
+  vec3 w = vWorld;
+  int m = vMat;
+  vec3 col;
+  vec3 n = n0;
+  float sheen = 1.0, gloss = 0.0;
+  float foot = mix(0.74, 1.0, smoothstep(0.0, 0.28, vHz)); // contact shadow where a model meets the board
+
+  if (m == M_LEAVES || m == M_AUTUMN || m == M_PINE) {
+    // foam-clump trees: round lumps of flock with a fine grain, lit like a soft ball
+    vec2 q = w.xy * 4.0 + w.z * 2.6;
+    n = normalize(n0 + vec3(noise(q + 3.0) - 0.5, noise(q + 7.0) - 0.5, (noise(q + 1.0) - 0.5) * 0.5) * 0.9);
+    float clump = noise(q) - 0.5;
+    float grain = hash(floor(w.xy * 24.0 + w.z * 15.0)) - 0.5;
+    float t = 0.04 + wrapL(n) * 0.88 + clump * 0.22 + grain * 0.12 + smoothstep(0.5, 0.95, n0.z) * 0.08;
+    if (m == M_PINE) t -= fract(w.z * 3.4) < 0.2 ? 0.14 : 0.0;
+    col = tone(m, t);
+    sheen = 0.25;
+  } else if (m == M_BLADE) {
+    col = tone(M_BLADE, 0.2 + vHz * 1.5 + (hash(floor(w.xy * 9.0)) - 0.5) * 0.18);
+    sheen = 0.0;
+  } else if (m == M_ROCK || m == M_RUIN || m == M_RUINMOSS) {
+    // chunky clay pebbles and plaster ruins: soft lumps, moss flock on top
+    n = lumpy(n0, w, 1.0);
+    float t = 0.1 + wrapL(n) * 0.82 + (noise(w.xy * 3.0 + w.z) - 0.5) * 0.1;
+    col = tone(m == M_RUINMOSS ? M_RUINMOSS : m, t);
+    if (n0.z > 0.55 && noise(w.xy * 4.0) > (m == M_RUIN ? 0.62 : 0.72)) col = tone(M_RUINMOSS, t + (hash(floor(w.xy * 24.0)) - 0.5) * 0.12);
+    sheen = 0.6;
+  } else if (m == M_BERRY) {
+    int c = int(vUV.x + 0.5);
+    vec3 b = c == 0 ? vec3(0.28, 0.42, 0.9) : c == 1 ? vec3(0.95, 0.45, 0.65) : c == 2 ? vec3(0.98, 0.82, 0.3) : vec3(0.88, 0.25, 0.25);
+    col = b * (0.55 + 0.55 * wrapL(n));
+    gloss = 1.0;
+  } else if (m == M_POKEBALL) {
+    vec2 d = vUV - 0.5; float r = length(d);
+    if (r > 0.47) col = tone(M_PLASTERW, wrapL(n));
+    else if (r > 0.42 || abs(d.y) < 0.05 || (r > 0.11 && r < 0.17)) col = vec3(0.16, 0.15, 0.18);
+    else if (r < 0.11) col = vec3(0.98);
+    else col = d.y < 0.0 ? vec3(0.9, 0.24, 0.22) : vec3(0.97);
+    col *= 0.72 + 0.32 * wrapL(n);
+    gloss = 1.0;
+  } else if (m == M_SIGNP || m == M_SIGNM) {
+    bool edgeB = vUV.x < 0.06 || vUV.x > 0.94 || vUV.y < 0.08 || vUV.y > 0.92;
+    vec3 board = m == M_SIGNP ? vec3(0.88, 0.26, 0.22) : vec3(0.22, 0.42, 0.86);
+    col = edgeB ? vec3(0.2) : glyph(m == M_SIGNP ? 0 : 1, vUV) ? vec3(0.99) : board;
+    col *= 0.72 + 0.32 * wrapL(n);
+    gloss = 0.8;
+  } else if (m == M_FIRE || m == M_CRYSTAL || m == M_LAMP || m == M_GLASSLIT) {
+    float flick = 0.85 + 0.15 * sin(uTime * 6.0 + w.x * 9.0);
+    float t = m == M_CRYSTAL ? 0.35 + clamp(dot(n, SUN), 0.0, 1.0) * 0.55 + 0.15 * sin(uTime * 2.0 + w.z * 8.0) : 0.6 + 0.4 * flick;
+    col = tone(m, t) * (m == M_CRYSTAL ? 1.15 : 1.05);
+    finalColor = vec4(col, 1.0);
+    return;
+  } else if (m == M_GLASS || m == M_DOORGLASS) {
+    // painted-on windows with a glossy varnish streak
+    float t = 0.28 + wrapL(n) * 0.3 + (fract((vUV.x * 0.7 + vUV.y) * 2.2) < 0.2 ? 0.4 : 0.0);
+    col = tone(m, t);
+    gloss = 1.0;
+  } else {
+    // building parts: sculpted clay with the pattern pressed in softly
+    n = lumpy(n0, w, 0.55);
+    float px = matPattern(m, vUV, n0, vHz) * 0.75;
+    float t = 0.08 + wrapL(n) * 0.84 + px;
+    col = tone(m, t);
+    bool roof = m == M_ROOFRED || m == M_ROOFBLUE || m == M_ROOFSLATE || m == M_ROOFGREEN || m == M_ROOFORANGE || m == M_SHINGLE;
+    gloss = roof ? 0.45 : m == M_METAL || m == M_GOLD ? 0.9 : 0.0;
+    sheen = m == M_THATCH || m == M_CANVAS ? 0.3 : 1.0;
+  }
+  col = clayFinish(col, n, sheen, gloss) * foot;
+  finalColor = vec4(col, 1.0);
+}
+`;
+
+export const MINI_TERRAIN_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+uniform sampler2D uTileTex;
+uniform sampler2D uShadow;
+uniform sampler2D uShore;
+${MINI_COMMON}
+uniform sampler2D uEdgeA;
+uniform sampler2D uEdgeB;
+uniform sampler2D uGround; // R forest floor, G wear (src/sim/groundDetail.ts)
+int edgeMat(vec2 p) {
+  vec2 uv = p / uMapN;
+  vec4 b = texture(uEdgeB, uv);
+  if (b.b >= 0.5) return M_WATER;
+  if (b.g >= 0.5) return M_SHALLOW;
+  if (b.r >= 0.5) return M_PAVED;
+  vec4 a = texture(uEdgeA, uv);
+  if (a.a >= 0.5) return M_SAND;
+  if (a.b >= 0.5) return M_DIRT;
+  if (a.g >= 0.5) return M_TALL;
+  if (a.r >= 0.5) return M_FLOWERS;
+  return M_GRASS;
+}
+
+void main(void) {
+  vec3 w = vWorld;
+  int mat = vMat;
+  int face = int(vUV.x + 0.5);
+  ivec2 tc = clamp(ivec2(floor(w.xy)), ivec2(0), ivec2(int(uMapN) - 1));
+  vec4 tile = texelFetch(uTileTex, tc, 0) * 255.0;
+  int gch = int(tile.g + 0.5);
+  int lower = gch & 15, cut = gch >> 4, higher = int(tile.b + 0.5);
+  float level = floor(tile.a / 64.0);
+  vec2 fr = w.xy - vec2(tc);
+  vec4 sh = texture(uShadow, w.xy / uMapN);
+  float lv = clamp(floor(w.z + 0.5), 0.0, 2.0);
+  float objSh = lv < 0.5 ? sh.r : lv < 1.5 ? sh.g : sh.b;
+  vec3 col;
+
+  if (face != 0) {
+    // ---------- sculpted plaster rock (model scenery): soft strata, rounded lip, shade at the foot ----------
+    float along = face == 1 ? w.y : w.x;
+    float topZ = vHz, botZ = vUV.y;
+    float fromTop = topZ - w.z, fromBot = w.z - botZ;
+    float lit = face == 2 ? 0.62 : face == 3 ? 0.48 : 0.34;
+    float t;
+    int m = mat == M_BANK ? M_BANK : mat == M_BRIDGESIDE ? M_BRIDGESIDE : mat == M_ROCKCLIFF ? M_ROCKCLIFF : M_CLIFF;
+    if (m == M_BRIDGESIDE) t = lit + (fract(along * 4.0) < 0.1 ? -0.18 : 0.0);
+    else {
+      vec4 c = cells(vec2(along * 1.4, w.z * 2.4 + noise(vec2(along * 1.1, 5.7)) * 0.9));
+      t = lit + c.z * 0.4 + (c.w - 0.5) * 0.14;
+      t -= (1.0 - smoothstep(0.0, 0.09, c.y)) * 0.16;             // soft sculpted seams, no hard cracks
+      t += (noise(vec2(along * 3.0, w.z * 6.0)) - 0.5) * 0.08;
+    }
+    t -= (1.0 - smoothstep(0.0, 0.32, fromBot)) * 0.24;           // contact shade at the foot
+    t += (1.0 - smoothstep(0.0, 0.09, fromTop)) * 0.22;           // the lip rolls over: a rounded highlight
+    col = tone(m, t);
+    if (m != M_BRIDGESIDE) {
+      float hang = 0.05 + noise(vec2(along * 7.0, 1.3)) * 0.09;   // flock grass over the lip
+      if (fromTop < hang) col = tone(M_GRASS, 0.6 + lit * 0.3 - fromTop * 2.5 + (hash(floor(vec2(along * 24.0, w.z * 24.0))) - 0.5) * 0.12);
+    }
+    col *= mix(vec3(1.02, 0.95, 0.88) * 0.94, vec3(1.0), lit);
+    finalColor = vec4(col, 1.0);
+    return;
+  }
+
+  // ---------- tops ----------
+  float shadow = max(objSh, sh.a);
+  float ao = 0.0;
+  if (higher > 0) {
+    float d = 9.0;
+    if ((higher & 1) != 0) d = min(d, fr.y);
+    if ((higher & 2) != 0) d = min(d, 1.0 - fr.x);
+    if ((higher & 4) != 0) d = min(d, 1.0 - fr.y);
+    if ((higher & 8) != 0) d = min(d, fr.x);
+    ao = pow(max(0.0, 1.0 - d / 0.9), 2.0);
+  }
+  float edge = 9.0;
+  if (lower > 0) {
+    if ((lower & 1) != 0) edge = min(edge, fr.y);
+    if ((lower & 2) != 0) edge = min(edge, 1.0 - fr.x);
+    if ((lower & 4) != 0) edge = min(edge, 1.0 - fr.y);
+    if ((lower & 8) != 0) edge = min(edge, fr.x);
+  }
+  if (cut > 0) {
+    float dd = 0.7071 * (cut == 1 ? fr.x + fr.y - 1.0 : cut == 2 ? fr.y - fr.x : cut == 3 ? 1.0 - fr.x - fr.y : fr.x - fr.y);
+    if (w.z < level - 0.25) { edge = 9.0; ao = max(ao, pow(max(0.0, 1.0 - abs(dd) / 0.7), 2.0)); }
+    else edge = min(edge, dd);
+  }
+  // soft studio light: shadows are lighter and coloured, not black
+  float light = 0.84 * (1.0 - shadow * 0.72) - ao * 0.36 + 0.1;
+
+  if (mat != M_BRIDGE && mat != M_STAIRS) {
+    mat = edgeMat(w.xy);
+    if (mat == M_WATER || mat == M_SHALLOW) discard;
+  }
+  float sw = fbm(w.xy * 0.2) - 0.5;
+  float shore = texture(uShore, w.xy / uMapN).r * 3.2;
+  float grain = hash(floor(w.xy * 26.0)) - 0.5;                  // fine flock / plaster grain
+  // a rounded lip where the board drops to a lower level
+  float lip = 1.0 - smoothstep(0.0, 0.12, edge);
+
+  if (mat == M_GRASS || mat == M_FLOWERS || mat == M_TALL) {
+    // static-grass flock: fine grain, soft lighter tufts, darker under trees, worn near paths
+    int gm = mat == M_TALL ? M_TALL : M_GRASS;
+    float t = 0.02 + 0.62 * light + sw * 0.2 + grain * 0.12 + level * 0.03;
+    // tufts: little soft mounds of longer fibres, lit on the sun side and shaded on the other
+    vec4 tuft = cells(w.xy * 2.6 + 2.0);
+    float tm = (1.0 - smoothstep(0.1, 0.34, tuft.x)) * step(0.4, tuft.w);
+    t += tm * (0.08 - tuft.z * 0.5);
+    t += (noise(w.xy * 1.3 + 3.0) - 0.5) * 0.16;
+    vec2 gd = texture(uGround, w.xy / uMapN).rg;
+    float fd = gd.r - noise(w.xy * 0.7 + 9.0) * 0.5;
+    float wd = gd.g - noise(w.xy * 2.1 + 13.0) * 0.72;
+    t -= smoothstep(0.18, 0.6, fd) * 0.26 + smoothstep(0.2, 0.38, wd) * 0.08;
+    t += lip * 0.25;
+    col = tone(gm, t);
+    if (shore < 0.25) col = mix(col, tone(M_SAND, 0.6), (1.0 - shore / 0.25) * 0.4);
+    float worn = mat == M_GRASS ? smoothstep(0.38, 0.46, wd) : 0.0;
+    if (worn > 0.0) col = mix(col, tone(M_DIRT, 0.24 + 0.6 * light + grain * 0.06), worn);
+    // flowers: little round dots of paint, like scenery flowers
+    float density = (mat == M_FLOWERS ? 0.85 : 0.07) * (1.0 - worn);
+    vec4 c = cells(w.xy * 4.6);
+    if (c.w < density && c.x < 0.15) {
+      vec3 fc = c.w < density * 0.33 ? vec3(1.0, 0.97, 0.9) : c.w < density * 0.66 ? vec3(1.0, 0.8, 0.3) : vec3(0.98, 0.45, 0.5);
+      fc *= 0.8 + 0.25 * light + (0.15 - c.x) * 1.2;
+      col = mix(fc, col, smoothstep(0.1, 0.15, c.x));
+    }
+    if (uSeason > 0.5) {
+      vec4 l = cells(w.xy * 6.0 + 3.0);
+      float pile = fbm(w.xy * 0.6 + 4.0);
+      if (l.w < 0.25 + pile * 0.5 && l.x < 0.14) col = mix(tone(M_LEAFPILE, 0.35 + l.w * 2.0 + light * 0.3), col, smoothstep(0.09, 0.14, l.x));
+    }
+  } else if (mat == M_DIRT || mat == M_SAND) {
+    // smooth painted plaster, a little darker where it's damp
+    float t = 0.16 + 0.66 * light + sw * 0.12 + grain * 0.05 + lip * 0.2;
+    if (shore < 0.3) t -= (0.3 - shore) * 0.7;
+    col = tone(mat, t);
+  } else if (mat == M_PAVED) {
+    // pale modelled road: soft slabs, barely-there seams
+    vec4 c = cells(w.xy * 2.2);
+    float t = 0.2 + 0.64 * light + (c.w - 0.5) * 0.08 - c.z * 0.08 + grain * 0.04 + lip * 0.2;
+    t -= (1.0 - smoothstep(0.02, 0.06, c.y)) * 0.12;
+    col = tone(M_PAVED, t);
+  } else if (mat == M_STAIRS) {
+    float s = fract(w.z * 4.0 + 0.02);
+    float t = 0.28 + 0.55 * light + (s > 0.8 ? 0.16 : 0.0) - (1.0 - smoothstep(0.0, 0.22, s)) * 0.3;
+    col = tone(M_STAIRS, t);
+  } else if (mat == M_BRIDGE) {
+    float plank = fract(w.x * 4.0);
+    float t = 0.28 + 0.55 * light + (hash(vec2(floor(w.x * 4.0), 1.0)) - 0.5) * 0.12 - (1.0 - smoothstep(0.0, 0.1, plank)) * 0.3;
+    col = tone(M_BRIDGE, t);
+  } else {
+    col = tone(M_GRASS, 0.55);
+  }
+  // shade is tinted cool-violet (studio fill light) instead of only darker
+  col = mix(col, col * vec3(0.86, 0.88, 1.04), shadow * 0.55);
+  finalColor = vec4(col, 1.0);
+}
+`;
+
+export const MINI_WATER_FRAG = `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in int vMat;
+in vec2 vUV;
+in float vHz;
+out vec4 finalColor;
+uniform sampler2D uShore;
+uniform sampler2D uShadow;
+${MINI_COMMON}
+void main(void) {
+  // poured resin water: deep clear colour, lighter at the edge, a slow glossy surface with a bright streak
+  vec3 w = vWorld;
+  vec4 sd = texture(uShore, w.xy / uMapN);
+  float d = sd.g * 3.2; // distance to land, tiles
+  float shallow = smoothstep(0.25, 0.75, sd.b);
+  float t = 0.22 + (1.0 - smoothstep(0.0, 1.4, d)) * 0.36 + shallow * 0.22;
+  float r1 = noise(vec2((w.x - w.y) * 0.9 + uTime * 0.08, (w.x + w.y) * 2.4 - uTime * 0.12));
+  float r2 = noise(vec2((w.x - w.y) * 2.3 - uTime * 0.1, (w.x + w.y) * 5.0 + uTime * 0.09));
+  t += (r1 - 0.5) * 0.1;
+  float sh = texture(uShadow, w.xy / uMapN).a;
+  t -= sh * 0.2;
+  vec3 col = mix(tone(M_WATER, t), tone(M_SHALLOW, t), shallow);
+  // varnish gloss: a broad soft sheen band and small sharp glints
+  vec3 n = normalize(vec3((r1 - 0.5) * 0.25, (r2 - 0.5) * 0.25, 1.0));
+  vec3 h = normalize(SUN + VIEW);
+  float spec = pow(max(dot(n, h), 0.0), 60.0);
+  float band = smoothstep(0.55, 0.85, fbm(vec2((w.x - w.y) * 0.25 + uTime * 0.02, (w.x + w.y) * 0.6)));
+  col += vec3(1.0) * (spec * 0.35 + band * 0.1) * (1.0 - sh);
+  col = mix(col, vec3(1.0), smoothstep(0.82, 0.95, r2 * r1 * 1.7) * 0.5);
+  // the resin climbs the bank a little (meniscus): a thin light line, then a rim of clay pebbles
+  float bank = 0.06 + fbm(w.xy * 1.5) * 0.26;
+  float men = 1.0 - smoothstep(bank, bank + 0.06, d);
+  col = mix(col, tone(M_SHALLOW, 0.95), men * 0.7);
+  float rimM = 1.0 - smoothstep(bank - 0.03, bank, d);
+  vec4 st = cells(w.xy * 4.0);
+  vec3 pebble = tone(M_ROCK, 0.42 + st.z * 0.8 + (st.w - 0.5) * 0.2 - sh * 0.2);
+  vec3 rim = st.w > 0.3 ? pebble : tone(M_SAND, 0.5 - sh * 0.2);
+  if (st.w > 0.3 && st.y < 0.06) rim = tone(M_ROCK, 0.15);
+  col = mix(col, rim, rimM);
   finalColor = vec4(col, 1.0);
 }
 `;

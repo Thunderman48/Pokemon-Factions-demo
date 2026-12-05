@@ -16,7 +16,7 @@ import { buildEdges, layerAt, type EdgeField } from '../render/edges';
 import { Decor, Ground, Prop, WATER_Z, type GameMap } from '../sim/map';
 import { buildGroundDetail } from '../sim/groundDetail';
 import { BLADE, INK, litColor, paletteData, ROWS, type GpuStyle, type Season } from './palette';
-import { FLAME_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
+import { FLAME_FRAG, MINI_OBJECT_FRAG, MINI_TERRAIN_FRAG, MINI_WATER_FRAG, OBJECT_FRAG, TERRAIN_FRAG, TOON_OBJECT_FRAG, TOON_TERRAIN_FRAG, TOON_WATER_FRAG, VERTEX, WATER_FRAG } from './shaders';
 import { GPU_STYLES } from './styles';
 import { Builder, tessellate, type InkOptions } from './tessellate';
 
@@ -157,6 +157,9 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   const proj = makeProj(T, H);
   const kz = H / T;
   const toCam: V3 = (() => { const l = Math.hypot(kz, kz, 1); return [kz / l, kz / l, 1 / l]; })();
+  // Miniature: rounded clay edges on boxes and cylinder rims
+  const mc = CONFIG.art.miniature;
+  const round = style === 'miniature' ? { bevel: mc.bevel, maxFrac: mc.bevelMaxFrac, minSize: mc.bevelMinSize } : undefined;
 
   // ---------------- data textures ----------------
   const info = tileInfo(map);
@@ -215,11 +218,13 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   const palette = () => (season === 'autumn' ? textures.autumn : textures.summer).source;
   const mk = (frag: string, name: string, extra: Record<string, unknown>) =>
     new Shader({ glProgram: GlProgram.from({ vertex: `#version 300 es\n${VERTEX}`, fragment: `#version 300 es\n${frag}`, name }), resources: { gpuUniforms: uniforms, uPalette: palette(), ...extra } });
-  const toon = style === 'toon';
+  const frags = style === 'toon' ? [TOON_TERRAIN_FRAG, TOON_WATER_FRAG, TOON_OBJECT_FRAG]
+    : style === 'miniature' ? [MINI_TERRAIN_FRAG, MINI_WATER_FRAG, MINI_OBJECT_FRAG]
+    : [TERRAIN_FRAG, WATER_FRAG, OBJECT_FRAG];
   const shaders = {
-    terrain: mk(toon ? TOON_TERRAIN_FRAG : TERRAIN_FRAG, `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source, uEdgeA: textures.edgeA.source, uEdgeB: textures.edgeB.source, uGround: textures.ground.source }),
-    water: mk(toon ? TOON_WATER_FRAG : WATER_FRAG, `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
-    object: mk(toon ? TOON_OBJECT_FRAG : OBJECT_FRAG, `${style}-object`, {}),
+    terrain: mk(frags[0], `${style}-terrain`, { uTileTex: textures.tile.source, uShadow: textures.shadow.source, uShore: textures.shore.source, uEdgeA: textures.edgeA.source, uEdgeB: textures.edgeB.source, uGround: textures.ground.source }),
+    water: mk(frags[1], `${style}-water`, { uShore: textures.shore.source, uShadow: textures.shadow.source }),
+    object: mk(frags[2], `${style}-object`, {}),
     flame: mk(FLAME_FRAG, `${style}-flame`, {}),
   };
 
@@ -290,16 +295,16 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
         case Prop.Statue: prims = PROPS.statue(); break;
       }
       const ringTree = !map.inPlay(i, j) ? CONFIG.art.boundary.treeDetail : 0.85; // the dim boundary gets lighter meshes
-      if (prims.length) tessellate(prims, objGroup(key), { origin: [cx, cy, z], toCam, detail: map.prop[k] === Prop.Tree ? ringTree : 1 });
+      if (prims.length) tessellate(prims, objGroup(key), { origin: [cx, cy, z], toCam, round, detail: map.prop[k] === Prop.Tree ? ringTree : 1 });
       const d = map.decor[k];
-      if (d !== Decor.None && map.prop[k] === Prop.None) tessellate(decorPrims(d, map.variant[k]), objGroup(key - 0.3), { origin: [cx + (hash2(i, j, 2) - 0.5) * 0.3, cy + (hash2(i, j, 3) - 0.5) * 0.3, z], toCam, detail: 0.6 });
+      if (d !== Decor.None && map.prop[k] === Prop.None) tessellate(decorPrims(d, map.variant[k]), objGroup(key - 0.3), { origin: [cx + (hash2(i, j, 2) - 0.5) * 0.3, cy + (hash2(i, j, 3) - 0.5) * 0.3, z], toCam, round, detail: 0.6 });
       if (map.prop[k] === Prop.None && map.building[k] < 0 && !edges.fixed[k] && (edges.prio[k] === 2 || edges.near[k])) addTallGrass(map, edges, i, j, z, objGroup(key - 0.45), objGroup(key + 0.45));
       if (map.ground[k] === Ground.Bridge) {
         const wet = (a: number, b: number) => map.inside(a, b) && map.isWater(a, b);
-        if (wet(i, j - 1)) tessellate(PROPS.bridgeRail('x'), objGroup(i + j + 0.05), { origin: [i, j, 0], toCam });
-        if (wet(i, j + 1)) tessellate(PROPS.bridgeRail('x'), objGroup(i + j + 1.9), { origin: [i, j + 0.88, 0], toCam });
-        if (wet(i - 1, j)) tessellate(PROPS.bridgeRail('y'), objGroup(i + j + 0.05), { origin: [i, j, 0], toCam });
-        if (wet(i + 1, j)) tessellate(PROPS.bridgeRail('y'), objGroup(i + j + 1.9), { origin: [i + 0.88, j, 0], toCam });
+        if (wet(i, j - 1)) tessellate(PROPS.bridgeRail('x'), objGroup(i + j + 0.05), { origin: [i, j, 0], toCam, round });
+        if (wet(i, j + 1)) tessellate(PROPS.bridgeRail('x'), objGroup(i + j + 1.9), { origin: [i, j + 0.88, 0], toCam, round });
+        if (wet(i - 1, j)) tessellate(PROPS.bridgeRail('y'), objGroup(i + j + 0.05), { origin: [i, j, 0], toCam, round });
+        if (wet(i + 1, j)) tessellate(PROPS.bridgeRail('y'), objGroup(i + j + 1.9), { origin: [i + 0.88, j, 0], toCam, round });
       }
     }
 
@@ -310,7 +315,7 @@ export function buildGpuScene(map: GameMap, T: number, season: Season, style: Gp
   for (const b of map.buildings) {
     const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
     const bb = new Builder(kz);
-    tessellate(buildingModel(spec), bb, { origin: [b.x, b.y, b.level], toCam, clipGround: true });
+    tessellate(buildingModel(spec), bb, { origin: [b.x, b.y, b.level], toCam, round, clipGround: true });
     const mesh = makeMesh(bb, shaders.object, proj, ink);
     if (mesh) {
       const o = { mesh, key: b.x + b.y + (b.w + b.h) / 2 + b.level };

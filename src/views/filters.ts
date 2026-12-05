@@ -114,3 +114,62 @@ export class GradeFilter extends Filter {
     return Math.abs(g.saturation - 1) < 0.08 && Math.abs(g.contrast - 1) < 0.05 && Math.abs(g.brightness - 1) < 0.03 && !g.warmth && !g.vignette && !g.haze;
   }
 }
+
+// Tilt-shift (miniature faking): a blur that grows from a sharp band across the middle of the screen
+// toward the top and bottom edges, with a little extra saturation where it blurs. Two passes (across,
+// then down), 9 taps each, the tap spacing scaled per pixel by its distance from the band.
+const TILT_FRAG = `in vec2 vTextureCoord;
+in vec2 vScreen;
+out vec4 finalColor;
+uniform sampler2D uTexture;
+uniform highp vec4 uInputSize;
+uniform highp vec4 uOutputFrame;
+uniform vec2 uDir;
+uniform float uBand;
+uniform float uFalloff;
+uniform float uMaxBlur;
+uniform float uSat;
+uniform float uVisible;
+void main(void) {
+  // 0..1 over the part of the screen above the bottom HUD
+  float y = (vScreen.y - uOutputFrame.y) / (uOutputFrame.w * uVisible);
+  float d = abs(y - 0.5) - uBand * 0.5;
+  float k = smoothstep(0.0, uFalloff, d);
+  if (k <= 0.001) { finalColor = texture(uTexture, vTextureCoord); return; }
+  vec2 step = uDir * uInputSize.zw * uMaxBlur * k * 0.5;
+  vec4 c = texture(uTexture, vTextureCoord) * 0.2270;
+  c += (texture(uTexture, vTextureCoord + step) + texture(uTexture, vTextureCoord - step)) * 0.1945;
+  c += (texture(uTexture, vTextureCoord + step * 2.0) + texture(uTexture, vTextureCoord - step * 2.0)) * 0.1216;
+  c += (texture(uTexture, vTextureCoord + step * 3.0) + texture(uTexture, vTextureCoord - step * 3.0)) * 0.0540;
+  c += (texture(uTexture, vTextureCoord + step * 4.0) + texture(uTexture, vTextureCoord - step * 4.0)) * 0.0162;
+  if (uSat > 0.0) {
+    float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    c.rgb = max(mix(vec3(l), c.rgb, 1.0 + uSat * k), 0.0);
+  }
+  finalColor = c;
+}`;
+
+export class TiltShiftFilter extends Filter {
+  private u: UniformGroup;
+  /** `dir` (1,0) blurs across, (0,1) down; give the saturation lift to one pass only. */
+  constructor(dir: [number, number], saturate: boolean) {
+    const u = new UniformGroup({
+      uDir: { value: new Float32Array(dir), type: 'vec2<f32>' },
+      uBand: { value: 0.5, type: 'f32' },
+      uFalloff: { value: 0.3, type: 'f32' },
+      uMaxBlur: { value: 3, type: 'f32' },
+      uSat: { value: 0, type: 'f32' },
+      uVisible: { value: 1, type: 'f32' },
+    });
+    super({ glProgram: GlProgram.from({ vertex: VERT, fragment: TILT_FRAG, name: 'pw-tiltshift' }), resources: { tiltUniforms: u } });
+    this.u = u;
+    this.saturate = saturate;
+  }
+  private saturate: boolean;
+  /** `visible`: the fraction of the screen height above the bottom HUD (the sharp band is centred in it). */
+  set(band: number, falloff: number, maxBlur: number, sat: number, visible: number) {
+    const v = this.u.uniforms;
+    v.uVisible = Math.max(0.2, Math.min(1, visible));
+    v.uBand = band; v.uFalloff = falloff; v.uMaxBlur = maxBlur; v.uSat = this.saturate ? sat : 0;
+  }
+}

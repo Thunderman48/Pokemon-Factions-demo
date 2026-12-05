@@ -17,14 +17,14 @@ import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
 import type { Member, Squad } from '../sim/world';
 import type { Building } from '../sim/map';
 import { frameAnchor, frameAt } from '../sprites/pmd';
-import { GradeFilter, WaterFilter } from './filters';
+import { GradeFilter, TiltShiftFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
 import { PLAYER } from '../sim/scene';
 import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { drawHpBar } from './hpBars';
-import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
+import { BASE_SS, baseCanvas, ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
 import { Ambient } from './ambient';
 import { BuildingVfx } from './vfx';
 import { silhouetteTex, Xray } from './xray';
@@ -53,7 +53,11 @@ interface Anim { s: Sprite; frames: Texture[]; phase: number }
 export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
   private proj!: Projection;
+  /** The view's stage node: `root` (world and fog, which the tilt-shift may blur) and the HP bars over it. */
+  private top = new Container();
   private root = new Container();
+  private tilt = [new TiltShiftFilter([1, 0], false), new TiltShiftFilter([0, 1], true)];
+  private tiltOn = false;
   private worldLayer = new Container();
   private waterLayer = new Container();
   private groundLayer = new Container();
@@ -111,6 +115,8 @@ export class IsoView implements View {
     this.objects.sortableChildren = true;
     this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
     this.root.addChild(this.worldLayer);
+    this.top.addChild(this.root);
+    for (const f of this.tilt) f.resolution = 'inherit';
     this.fogRoot.addChild(this.fogWorld);
     // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
     const fr = (CONFIG.map.size + 2 * CONFIG.art.boundary.width) * CONFIG.art.fog.res;
@@ -122,12 +128,12 @@ export class IsoView implements View {
   }
 
   async activate(progress?: (fraction: number, label: string) => void) {
-    this.app.stage.addChild(this.root);
+    this.app.stage.addChild(this.top);
     await this.rebuild(progress);
   }
 
   deactivate() {
-    this.app.stage.removeChild(this.root);
+    this.app.stage.removeChild(this.top);
   }
 
   private gpu: GpuScene | null = null;
@@ -362,7 +368,7 @@ export class IsoView implements View {
       this.fogSprite.blendMode = 'multiply';
     }
     this.root.addChild(this.fogSprite);
-    this.root.addChild(this.bars); // HP bars stay above the fog
+    this.top.addChild(this.bars); // HP bars stay above the fog and outside the tilt-shift
   }
 
   render(dt: number) {
@@ -379,6 +385,7 @@ export class IsoView implements View {
     }
     this.fogWorld.position.set(ox, oy);
     this.fogWorld.scale.set(z);
+    this.syncTilt();
     const pack = getPixelPack(this.ctx.packId);
     this.water.update(this.time, pack.waterAnim, z, ox, oy);
     if (this.gpu) {
@@ -400,6 +407,21 @@ export class IsoView implements View {
     this.syncFog();
     this.syncFootSel();
     this.syncBars(ox, oy);
+  }
+
+  /** Miniature only, when the setting is on: blur the world and fog toward the top and bottom edges. */
+  private syncTilt() {
+    const on = !!this.gpu && this.ctx.packId === 'miniature' && this.ctx.tiltShift;
+    if (on !== this.tiltOn) {
+      this.tiltOn = on;
+      this.root.filters = on ? this.tilt : null;
+      this.root.filterArea = on ? this.app.screen : undefined;
+    }
+    if (on) {
+      const m = CONFIG.art.miniature;
+      const vis = this.sh ? (this.sh - this.ctx.viewInsetBottom) / this.sh : 1;
+      for (const f of this.tilt) f.set(m.tiltBand, m.tiltFalloff, m.maxBlur, m.tiltSaturation, vis);
+    }
   }
 
   private syncFootSel() {
@@ -478,6 +500,20 @@ export class IsoView implements View {
     }
   }
 
+  /** Miniature figure base (smooth, drawn at BASE_SS×). */
+  private baseTex(shadow: number, team: number, selected: boolean) {
+    const key = `base:${shadow}:${team}:${selected}`;
+    let r = ringCache.get(key);
+    if (!r) {
+      const c = baseCanvas(shadow, team, selected);
+      const tex = Texture.from(c.canvas);
+      tex.source.scaleMode = 'linear';
+      r = { tex, ax: c.ax, ay: c.ay };
+      ringCache.set(key, r);
+    }
+    return r;
+  }
+
   private ringTex(shadow: number, selected: boolean) {
     const key = `${shadow}:${selected}`;
     let r = ringCache.get(key);
@@ -505,6 +541,9 @@ export class IsoView implements View {
   private syncUnits() {
     const { world, sprites } = this.ctx;
     const seen = new Set<number>();
+    // Miniature: Pokémon stand on round clay figure bases instead of a shadow and ring
+    const mini = !!this.gpu && this.ctx.packId === 'miniature';
+    const lift = mini ? CONFIG.art.miniature.baseThickness : 0;
     this.xray.begin();
     for (const m of world.members) {
       seen.add(m.id);
@@ -527,14 +566,26 @@ export class IsoView implements View {
       // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
       const [ax, ay] = frameAnchor(a, row, fr, m.anim === 'attack' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
-      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
+      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2) - lift);
       const key = this.proj.keyAt(m.x, m.y, m.z);
       u.body.zIndex = key + 0.0005;
       const sel = world.selected.has(m.squad);
       const sil = silhouetteTex(`${m.squad.species}:${m.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
       this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
+      if (mini) {
+        const bt = this.baseTex(sp.shadow, m.squad.team, sel);
+        u.ring.texture = bt.tex;
+        u.ring.scale.set(1 / BASE_SS);
+        u.ring.position.set(sx - bt.ax, sy - bt.ay);
+        u.ring.tint = 0xffffff;
+        u.ring.alpha = 1;
+        u.ring.zIndex = key + 0.0002;
+        u.shadow.visible = false;
+        continue;
+      }
       const rt = this.ringTex(sp.shadow, sel);
       u.ring.texture = rt.tex;
+      u.ring.scale.set(1);
       u.ring.position.set(rx - rt.ax, ry - rt.ay);
       u.ring.tint = sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team];
       u.ring.alpha = sel ? 1 : CONFIG.unitUi.ringAlpha;

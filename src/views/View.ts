@@ -29,6 +29,8 @@ export interface ViewCtx {
   markers: Marker[];
   /** Season for the GPU styles (Toon, Painted). */
   season: 'summer' | 'autumn';
+  /** Miniature style: tilt-shift blur at the top and bottom of the screen (Settings → Display). */
+  tiltShift: boolean;
   /** Per-tile minimap colours from the last art bake. */
   minimap: Uint8ClampedArray | null;
   /** Squad under the mouse (shows its HP bar), and whether Alt is held (shows every HP bar). */
