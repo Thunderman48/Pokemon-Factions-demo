@@ -24,7 +24,7 @@ import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
 import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { drawHpBar } from './hpBars';
-import { BASE_SS, baseCanvas, ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
+import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
 import { Ambient } from './ambient';
 import { BuildingVfx } from './vfx';
 import { silhouetteTex, Xray } from './xray';
@@ -500,20 +500,6 @@ export class IsoView implements View {
     }
   }
 
-  /** Miniature figure base (smooth, drawn at BASE_SS×). */
-  private baseTex(shadow: number, team: number, selected: boolean) {
-    const key = `base:${shadow}:${team}:${selected}`;
-    let r = ringCache.get(key);
-    if (!r) {
-      const c = baseCanvas(shadow, team, selected);
-      const tex = Texture.from(c.canvas);
-      tex.source.scaleMode = 'linear';
-      r = { tex, ax: c.ax, ay: c.ay };
-      ringCache.set(key, r);
-    }
-    return r;
-  }
-
   private ringTex(shadow: number, selected: boolean) {
     const key = `${shadow}:${selected}`;
     let r = ringCache.get(key);
@@ -541,9 +527,6 @@ export class IsoView implements View {
   private syncUnits() {
     const { world, sprites } = this.ctx;
     const seen = new Set<number>();
-    // Miniature: Pokémon stand on round clay figure bases instead of a shadow and ring
-    const mini = !!this.gpu && this.ctx.packId === 'miniature';
-    const lift = mini ? CONFIG.art.miniature.baseThickness : 0;
     this.xray.begin();
     for (const m of world.members) {
       seen.add(m.id);
@@ -566,26 +549,14 @@ export class IsoView implements View {
       // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
       const [ax, ay] = frameAnchor(a, row, fr, m.anim === 'attack' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
-      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2) - lift);
+      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
       const key = this.proj.keyAt(m.x, m.y, m.z);
       u.body.zIndex = key + 0.0005;
       const sel = world.selected.has(m.squad);
       const sil = silhouetteTex(`${m.squad.species}:${m.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
       this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
-      if (mini) {
-        const bt = this.baseTex(sp.shadow, m.squad.team, sel);
-        u.ring.texture = bt.tex;
-        u.ring.scale.set(1 / BASE_SS);
-        u.ring.position.set(sx - bt.ax, sy - bt.ay);
-        u.ring.tint = 0xffffff;
-        u.ring.alpha = 1;
-        u.ring.zIndex = key + 0.0002;
-        u.shadow.visible = false;
-        continue;
-      }
       const rt = this.ringTex(sp.shadow, sel);
       u.ring.texture = rt.tex;
-      u.ring.scale.set(1);
       u.ring.position.set(rx - rt.ax, ry - rt.ay);
       u.ring.tint = sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team];
       u.ring.alpha = sel ? 1 : CONFIG.unitUi.ringAlpha;

@@ -204,7 +204,7 @@ export const CONFIG = {
         stones: 0.02, // open grass or dirt
       },
     },
-    /** Miniature art style: clay modelling, the tilt-shift pass and the figure bases. */
+    /** Miniature art style: clay modelling and the tilt-shift pass. */
     miniature: {
       /** Rounded edges on boxes and cylinder rims (tiles), capped at `bevelMaxFrac` of the part's smallest side. */
       bevel: 0.07,
@@ -218,9 +218,6 @@ export const CONFIG = {
       maxBlur: 3,
       /** Extra saturation where the picture is blurred (miniature faking boosts colour). */
       tiltSaturation: 0.08,
-      /** Round figure bases under Pokémon (sprite px): disc half-width per PMD shadow size, thickness. */
-      baseSizes: [7, 9, 13],
-      baseThickness: 2,
     },
   },
 

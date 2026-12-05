@@ -4,7 +4,7 @@
 
 ## 2.4: a new art style, Miniature (2026-12-05)
 
-The owner asked for a sixth art style, **Miniature**: a 3D clay-like toy-diorama look, made after researching miniature shading and modelling, with a toy-town reference picture. The research and its sources are in README → How the art works → Miniature. Owner's choices: **gentle tilt-shift with an on/off switch**, and **round figure bases** under the Pokémon.
+The owner asked for a sixth art style, **Miniature**: a 3D clay-like toy-diorama look, made after researching miniature shading and modelling, with a toy-town reference picture. The research and its sources are in README → How the art works → Miniature. Owner's choices: **gentle tilt-shift with an on/off switch**. Round clay figure bases under the Pokémon were built, then removed at the owner's request ("No clay bases"): units use the same shadow and team ring as in every other style.
 
 What was built:
 - **Clay models:** box and cylinder parts get rounded edges (`roundedBox`, `roundedCyl` in `src/gpu/tessellate.ts`). They are shaded with wrap light, a warm band at the shadow line, cool sky and warm ground light, a soft sheen with a sharper gloss on roofs, Poké Balls and signs, a soft rim, and lumpy thumbprint noise.
@@ -19,11 +19,8 @@ What was built:
   - Gentle: the middle half of the view above the HUD is sharp, with up to 3 px of blur at the top and bottom edges and a little extra colour where it blurs.
   - New **Settings → Display → TILT-SHIFT** On / Off row. It defaults to On, is remembered in this browser, and is greyed out in the other styles.
   - HP bars and the HUD never blur.
-- **Round figure bases:**
-  - A clay disc with a team-coloured side and rim under each Pokémon; green when selected. Pokémon stand 2 px up on top of it.
-  - Only in Miniature; the other styles keep the shadow and ring.
 - `?art=miniature` (or any style id) in the link opens that style directly.
-- All numbers (edge size, blur band, falloff and strength, base sizes and thickness) are in `CONFIG.art.miniature`. Grade and shadow settings are in `GPU_STYLES.miniature`.
+- All numbers (edge size, blur band, falloff and strength) are in `CONFIG.art.miniature`. Grade and shadow settings are in `GPU_STYLES.miniature`.
 
 Checked:
 - Switching Miniature → Retro → Miniature → Toon → Painted → Classic → Pixel → Miniature through Settings: the tilt-shift turns on only in Miniature and never stacks with the Retro pixel pass.
@@ -47,13 +44,11 @@ Guesses (please confirm or change):
 - the exact palette
 - the rounded-edge size (0.07 tile)
 - the blur band and strength
-- the figure base look: cream clay top, team-coloured side
-- the base size per Pokémon size: 7 / 9 / 13 px half-width
 
 Limits:
 - The blur follows screen height, not depth, so a tall building near the top edge blurs all over, and units at the top and bottom edges blur a little. Switch it off in Settings if that bothers you.
 - On a phone in landscape the visible area is short, so the blurred bands cover more of it.
-- The Pokémon are still the PMD pixel sprites. They stand on clay bases but are not clay themselves.
+- The Pokémon are still the PMD pixel sprites, not clay.
 
 ## 2.3: Touch Buttons removed, StarCraft the default (2026-12-05)
 
@@ -271,7 +266,7 @@ Six switchable art styles (Miniature added in 2.4, see the 2.4 section), all on 
 | **Retro** (Painterly) | Your pick: "just a pixelization shader" over Painted | The Painted look (same colours, light, water, swaying grass) drawn on the GPU at the art resolution and shown with hard square pixels, world-locked so they don't crawl when panning. Drawn at 2× and averaged down, so edges stay clean. Below zoom 1 it looks like Painted. No dither, grain or pixel textures | ~1.3 s / ~1.4 s | 5 / 4 |
 | **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
 | **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Fixed: the thin vertical lines in the grass (the shaders' random-number function lost precision away from the map corner; it is now an integer hash, in Toon too). Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
-| **Miniature** (new in 2.4) | Your toy-town picture | Not pixel: drawn live on the GPU. Clay models with rounded edges and soft clay light, flocked grass and foam-clump trees, glossy resin water, toy colours, gentle tilt-shift (switchable), Pokémon on round figure bases. **SEASON** row works | see 2.4 | see 2.4 |
+| **Miniature** (new in 2.4) | Your toy-town picture | Not pixel: drawn live on the GPU. Clay models with rounded edges and soft clay light, flocked grass and foam-clump trees, glossy resin water, toy colours, gentle tilt-shift (switchable). **SEASON** row works | see 2.4 | see 2.4 |
 
 Build time and FPS are measured in headless Chrome with a software GPU on the build machine, so they are much lower than on a real device. The old baked "Painted" pack (low-poly, thick outlines) was removed; Toon replaces it.
 

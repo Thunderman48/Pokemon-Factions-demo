@@ -9,7 +9,7 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 | Version | Where | State |
 | --- | --- | --- |
 | **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.4** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift, round figure bases). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **2.4** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
 `docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
 
@@ -201,7 +201,7 @@ The owner asked for a "3D clay-like small miniature" look, with a toy-town refer
 - **Clay modelling** (`roundedBox` / `roundedCyl` in `src/gpu/tessellate.ts`): box and cylinder parts get rounded edges, like pinched clay blocks. Each part is still one convex shape, so drawing order and picking are unchanged. Thin parts (frames, planks, signs), glass and decals stay sharp. The edge size is in `CONFIG.art.miniature`.
 - **Model-railway scenery:** layered ground (base colour, fine flock grass with tufts, foam-clump trees with a grainy flock surface, plaster paths and cliffs) and glossy poured-resin water with a deep-to-shallow gradient, a bright highlight and a meniscus line at the shore ([Woodland Scenics, anatomy of a diorama](https://news.bachmann.co.uk/2020/05/woodland-scenics-anatomy-of-a-diorama), [Trains.com scenery products](https://www.trains.com/?p=183166)).
 - **Palette** (`MINI_SUMMER` / `MINI_AUTUMN` in `src/gpu/palette.ts`): saturated toy greens, orange and red roofs, cream plaster, warm sand, bright blue water, from the reference picture.
-- **Round figure bases** (`baseCanvas` in `src/views/rings.ts`): each Pokémon stands on a small clay disc like a tabletop miniature. The disc has a lit top, a team-coloured side and rim, and a soft contact shadow; it turns green when selected. It replaces the shadow and ring in this style only.
+- **Units:** Pokémon keep the same soft shadow and team ring as in the other styles. Round clay figure bases were tried and removed at the owner's request.
 
 ## Where things are
 
