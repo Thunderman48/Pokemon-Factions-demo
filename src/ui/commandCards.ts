@@ -192,10 +192,3 @@ export function productionTab(tab: ProdTab, ccTier: number): Cmd[] {
     ...CLASS_LINES.map((k) => c(k, 'classUp', { cost: ['stones', 'mega'] })),
   ];
 }
-
-/** Mobile (Pokémon Unite) placement: the main button in the corner, skills on the inner arc, the rest outside. */
-export function arcRole(c: Cmd): 'main' | 'inner' | 'outer' {
-  if (c.id === 'attack' || c.id === 'gather' || c.id === 'towerAttack') return 'main';
-  if (/^skill\d$/.test(c.id) || c.id === 'evolve' || c.id === 'evolveMenu' || c.id === 'mega') return 'inner';
-  return 'outer';
-}

@@ -99,7 +99,7 @@ export const TEXT = {
   layout: 'LAYOUT',
   layouts: {
     sc1: 'StarCraft', sc2: 'StarCraft II', coh: 'Squad Cards', tw: 'Unit Row', cnc: 'Side Bar',
-    northgard: 'Minimal', halo: 'Radial Menu', unite: 'Touch Buttons', party: 'Party Bar', pokewar: 'PokeWar',
+    northgard: 'Minimal', halo: 'Radial Menu', party: 'Party Bar', pokewar: 'PokeWar',
   } as Record<string, string>,
   layoutsLong: {
     sc1: 'StarCraft: one full-width console at the bottom (minimap, selection, portrait, command card); resources top-right',
@@ -109,7 +109,6 @@ export const TEXT = {
     cnc: 'Side Bar (Command & Conquer): everything in one right-hand bar; train, build and research from tabs without clicking a building first',
     northgard: 'Minimal (Northgard): a thin top bar and a small panel that only appears when something is selected; shows the most map',
     halo: 'Radial Menu (Halo Wars): right click your squad or building (on touch: tap it again) to open a ring of orders around it',
-    unite: 'Touch Buttons (Pokémon Unite): big round skill buttons in an arc bottom-right, made for thumbs on phones and tablets',
     party: 'Party Bar: your 10 party slots as big rows down the left side, like the Pokémon party screen; click one to select its squads',
     pokewar: 'PokeWar: party strip on top, a battle HP box for the selection, and the command card as a FIGHT menu with the skills on top',
   } as Record<string, string>,
@@ -117,7 +116,7 @@ export const TEXT = {
   radialHint: 'Right click your squad or building for its orders',
   radialHintTouch: 'Tap your selected squad or building again for its orders',
   version: 'VERSION',
-  versionNow: '2.1 (layouts and menus)',
+  versionNow: '2.3 (layouts and menus)',
   open10: 'open 1.0',
   // ---------- HUD parts used by the layouts ----------
   tierBadge: (t: number) => `TIER ${t}`,

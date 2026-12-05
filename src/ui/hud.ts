@@ -12,7 +12,7 @@ import type { Building } from '../sim/map';
 import { PLAYER } from '../sim/scene';
 import type { Squad } from '../sim/world';
 import type { View, ViewCtx } from '../views/View';
-import { arcRole, CARD_SLOTS, cardFor, PROD_TABS, productionTab, type Card, type Cmd, type ProdTab, type Selection } from './commandCards';
+import { CARD_SLOTS, cardFor, PROD_TABS, productionTab, type Card, type Cmd, type ProdTab, type Selection } from './commandCards';
 import { layout } from './layouts';
 import { el, hpBar, img, shield } from './dom';
 import { icon } from './icons';
@@ -21,36 +21,16 @@ import type { Settings } from './settings';
 import { TEXT } from './strings';
 import { Tooltip } from './tooltip';
 
-/** Offsets for the Halo Wars ring (around the click) and the Pokémon Unite thumb arc (around the bottom-right
- *  corner): the main button in the corner, skills and Evolve on the inner arc, the rest on outer arcs. */
-function arcPositions(card: Card) {
+/** Offsets for the Halo Wars ring: the card's buttons spaced evenly around the click, starting at the top. */
+function ringPositions(card: Card) {
   const shown = card.map((c, i) => (c ? i : -1)).filter((i) => i >= 0);
-  const out: ({ rx: number; ry: number; ux: number; uy: number; us: number; role: string } | null)[] = card.map(() => null);
+  const out: ({ rx: number; ry: number } | null)[] = card.map(() => null);
   const n = shown.length;
   const R = n <= 8 ? 92 : 118;
   shown.forEach((i, k) => {
     const a = (-90 + (k * 360) / n) * (Math.PI / 180);
-    out[i] = { rx: Math.cos(a) * R, ry: Math.sin(a) * R, ux: 0, uy: 0, us: 46, role: 'outer' };
+    out[i] = { rx: Math.cos(a) * R, ry: Math.sin(a) * R };
   });
-  let main = shown.find((i) => arcRole(card[i]!) === 'main');
-  if (main === undefined) main = shown[0];
-  if (main !== undefined) Object.assign(out[main]!, { ux: 0, uy: 0, us: 84, role: 'main' });
-  // the rest fill quarter-circle arcs around the main button, skills / Evolve / Mega first (bigger buttons),
-  // then the other orders; each arc holds as many as fit without touching, then the next arc starts further out
-  const rest = shown.filter((i) => i !== main);
-  rest.sort((a, b) => (arcRole(card[a]!) === 'inner' ? 0 : 1) - (arcRole(card[b]!) === 'inner' ? 0 : 1));
-  const sizeOf = (i: number) => (arcRole(card[i]!) === 'inner' ? 58 : 46);
-  for (let k = 0, r = rest.length ? 50 + sizeOf(rest[0]) / 2 + 22 : 0; k < rest.length;) {
-    const size = sizeOf(rest[k]);
-    const cap = Math.max(1, Math.floor(((Math.PI / 2) * r) / (size + 8)));
-    const arc = rest.slice(k, k + cap);
-    arc.forEach((i, j) => {
-      const a = (180 + ((j + 0.5) * 90) / arc.length) * (Math.PI / 180);
-      Object.assign(out[i]!, { ux: Math.cos(a) * r, uy: Math.sin(a) * r, us: sizeOf(i), role: arcRole(card[i]!) === 'inner' ? 'inner' : 'outer' });
-    });
-    k += arc.length;
-    r += Math.max(...arc.map(sizeOf)) + 10;
-  }
   return out;
 }
 
@@ -355,15 +335,11 @@ export class Hud {
   }
 
   private drawCard() {
-    const pos = arcPositions(this.card);
+    const pos = ringPositions(this.card);
     this.card.forEach((c, i) => {
-      // ring (Halo Wars) and thumb-arc (Pokémon Unite) offsets; the other layouts ignore them
-      const st = this.slots[i].style, p = pos[i];
-      if (p) {
-        st.setProperty('--rx-o', `${p.rx}px`); st.setProperty('--ry-o', `${p.ry}px`);
-        st.setProperty('--ux', `${p.ux}px`); st.setProperty('--uy', `${p.uy}px`); st.setProperty('--us', `${p.us}px`);
-        this.slots[i].dataset.arc = p.role;
-      } else delete this.slots[i].dataset.arc;
+      // ring offsets (Halo Wars); the other layouts ignore them
+      const p = pos[i];
+      if (p) { this.slots[i].style.setProperty('--rx-o', `${p.rx}px`); this.slots[i].style.setProperty('--ry-o', `${p.ry}px`); }
       const b = this.slots[i];
       b.innerHTML = '';
       b.className = 'slot';

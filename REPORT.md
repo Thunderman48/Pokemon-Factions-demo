@@ -2,6 +2,19 @@
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
+## 2.3: Touch Buttons removed, StarCraft the default (2026-12-05)
+
+The owner removed the **Touch Buttons** layout (Pokémon Unite) and kept the other nine. **StarCraft is the default.**
+- It was already the layout for a new browser, but each browser remembers the last pick. As the owner chose, every browser goes back to StarCraft once after this update. After that, picks are remembered again.
+- Old links with `?layout=unite` open the saved layout, or StarCraft.
+- The thumb-arc code is gone. The Radial Menu ring is unchanged.
+
+Checked:
+- All nine layouts in Gen 4 and Gen 5, desktop and phone, with no console errors.
+- The pickers show nine layouts.
+- A fresh browser and a browser with an old saved pick both open on StarCraft. A new pick survives a reload.
+- The Radial Menu ring still opens, runs sub-cards and closes.
+
 ## 2.2: seven new layouts (2026-12-04)
 
 The owner asked to remove the Warcraft III and Age of Empires II layouts and add more layouts that are **more different from each other and easier to use, built around the game's features**. From the candidates I offered, the owner picked all seven. StarCraft, StarCraft II and PokeWar stay, so there are now ten. README → Layouts has each one with its reference.
@@ -13,7 +26,7 @@ The owner asked to remove the Warcraft III and Age of Empires II layouts and add
 | Side Bar (C&C) | One right-hand bar with POKéMON / BUILD / RESEARCH tabs | Train, place and research from anywhere, without clicking the Training Ground or Lab first |
 | Minimal (Northgard) | Thin top bar; panels only while something is selected | The most map on screen |
 | Radial Menu (Halo Wars) | Right click (or tap twice) your squad or building: a ring of orders around it | No moving the mouse to a corner; easy on touch screens |
-| Touch Buttons (Pokémon Unite) | Big round thumb buttons in arcs at the bottom-right | Phones: skills are the biggest buttons, like in Unite |
+| ~~Touch Buttons (Pokémon Unite)~~ (removed in 2.3) | Big round thumb buttons in arcs at the bottom-right | Phones: skills are the biggest buttons, like in Unite |
 | Party Bar (Pikmin / party screen) | One row per party slot down the left edge | Your party is your deck: each Pokémon's squads and health in one place |
 
 **New HUD parts behind them** (built once, shown only by the layouts that use them): squad cards, the production tabs, party rows with name and HP, the radial ring (sub-cards open inside it; Esc steps back, then closes it), and the thumb arcs.
@@ -21,7 +34,7 @@ The owner asked to remove the Warcraft III and Age of Empires II layouts and add
 **What works**
 - All ten layouts in Gen 4 and Gen 5, on desktop and on a phone, with no console errors.
 - The Radial Menu ring opens on your own squads and buildings by right click and by a second tap. It works in both UI styles, closes on Esc or a click elsewhere, and runs sub-cards (Lab research lines).
-- All 15 buildings can still be clicked in the layouts that cover the most of the screen (Squad Cards, Side Bar, Party Bar, Touch Buttons).
+- All 15 buildings can still be clicked in the layouts that cover the most of the screen (Squad Cards, Side Bar, Party Bar, and Touch Buttons before 2.3).
 - Move, Stop and Attack work from the cards, the hotkeys and the ring.
 - The lobby and Settings pickers show all ten layouts with a small diagram each. An old link or a remembered `wc3` / `aoe2` choice falls back to StarCraft.
 
@@ -36,7 +49,7 @@ The owner asked to remove the Warcraft III and Age of Empires II layouts and add
   - POKéMON lists Train Worker plus one Train button per party slot. BUILD has the worker's 11 buildings. RESEARCH has the Lab's four lines in one list.
   - They are shortcuts. In C&C anything is built from the bar; whether PokeWar should allow that, or still need a building or worker, is your call.
   - The map isn't narrowed for the bar: units can walk behind it.
-- **Touch Buttons.**
+- **Touch Buttons** (removed in 2.3).
   - Attack (Gather for workers) is the big corner button.
   - Skills, Evolve and Mega are the next ring. The other orders go further out.
 - **Radial Menu.**

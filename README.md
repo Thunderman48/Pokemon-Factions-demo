@@ -2,18 +2,18 @@
 
 A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with five switchable **art styles**, every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
-The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use ten whole-screen **layouts** copied from real RTS and Pokémon games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
+The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use nine whole-screen **layouts** copied from real RTS and Pokémon games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
 
 ## Versions
 
 | Version | Where | State |
 | --- | --- | --- |
 | **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.2** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Title screen, main menu and lobby; Settings window; ten HUD layouts (2.2 replaced Warcraft III and Age of Empires II with seven new ones); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **2.3** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | Title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
 `docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
 
-Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `unite`, `party`, `pokewar`), and `?ui=` picks a UI style (`gen4`, `gen5`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser.
+Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokewar`), and `?ui=` picks a UI style (`gen4`, `gen5`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once.
 
 ## Start screen, main menu and lobby (2.1)
 
@@ -50,7 +50,7 @@ Everything is drawn with CSS; no game graphics or fonts are copied. Fonts are fr
 
 ## Layouts (2.1, 2.2)
 
-The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. Each copies where a real game puts things. In 2.2 the owner dropped Warcraft III and Age of Empires II and asked for more different, easier layouts that fit the game's features; the seven new ones are marked ★.
+The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. Each copies where a real game puts things. In 2.2 the owner dropped Warcraft III and Age of Empires II and asked for more different, easier layouts that fit the game's features; the new ones are marked ★. In 2.3 the owner removed Touch Buttons (Pokémon Unite) and made StarCraft the default.
 
 | Layout | Reference | Placement |
 | --- | --- | --- |
@@ -61,7 +61,6 @@ The HUD builds every part once; a layout only places, shows or hides the parts. 
 | ★ **Side Bar** (`cnc`) | Command & Conquer: Red Alert ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:RedAlertScreenshot.jpg)) | Everything in one bar down the right edge: resources on top, then the radar (minimap), the selection and its orders, then **POKéMON / BUILD / RESEARCH tabs** that show what you can train, place and research **without clicking a building first** (scrolls like C&C's build column). The rest of the screen is map. |
 | ★ **Minimal** (`northgard`) | Northgard (from memory: no screenshot found) | A thin bar on top (MENU left, resources centre, tier and clock right) and a small minimap bottom-right. The selection panel and its orders **only appear while something is selected**, so almost all of the screen is map. |
 | ★ **Radial Menu** (`halo`) | Halo Wars, made for a gamepad (from memory: the screenshot found shows no HUD) | No fixed command card. **Right click your own squad or building** (on touch: tap it, then tap it again) and its orders open as a **ring of round buttons around it**. Sub-cards (Evolve, research lines) open in the same ring; Esc goes back, and a click elsewhere closes it. Small info panel bottom-left, minimap bottom-right. |
-| ★ **Touch Buttons** (`unite`) | Pokémon Unite, a phone game ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:PokemonUniteAbsol.png)) | Big **round buttons in arcs around the bottom-right corner**, made for a thumb: the main action (Attack, Gather) biggest in the corner, then skills, Evolve and Mega, then the other orders further out. Minimap top-left, resources top-centre, MENU top-right, a small portrait-and-HP panel bottom-left. |
 | ★ **Party Bar** (`party`) | Pikmin's squad counter and the Pokémon party screen (from memory) | A column down the left edge with **one row per party slot**: icon, name, slot type, squads alive and an HP bar for that species. Click a row to select all its squads. Empty and locked slots keep their row (room for unlocks). Minimap top-right; selection and command card at the bottom. |
 | **PokeWar** (`pokewar`) | My own, from the wiki's features: a Pokémon battle screen on RTS bones | **Party strip** top-left: the 10 party slots (worker, 7 free, sub-legendary, legendary) with icons and squads alive; click one to select all its squads. Top-right: resources, upkeep, captured points, CC tier, clock, and a small minimap. Bottom-left: the selection as a battle HP box. Bottom-right: the command card as the FIGHT menu (skills on top, orders below, names on the buttons). |
 
