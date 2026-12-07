@@ -1,0 +1,187 @@
+// The Settings window: Warcraft III's tabbed Options window, drawn like the Pokémon OPTIONS screen
+// (a label on the left, the choices on the right, the chosen one marked with ▶).
+// Opened from the in-game MENU button, from the main menu, and (Test tab only) from the debug button.
+import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
+import type { PackId } from '../packs/types';
+import type { ViewCtx } from '../views/View';
+import { el, shield } from './dom';
+import { TEXT } from './strings';
+import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
+
+export interface SettingsActions {
+  setPack(p: PackId): void;
+  setTier(t: number): void;
+  setConstruction(c: boolean): void;
+  setDamaged(d: boolean): void;
+  setScene(s: 'map' | 'gallery'): void;
+  setSeason(s: 'summer' | 'autumn'): void;
+  setTiltShift(on: boolean): void;
+  toggleFog(): void;
+  spawn(): void;
+  /** Leave the match and go back to the title screen. */
+  quitToTitle(): void;
+  /** Called after any choice, so the rest of the page can update. */
+  changed(): void;
+}
+
+const TILT_KEY = 'pokewar.tiltShift';
+/** The Tilt-shift choice is remembered on this device (default on). */
+export function loadTiltShift(): boolean {
+  try { return localStorage.getItem(TILT_KEY) !== 'off'; } catch { return true; }
+}
+export function saveTiltShift(on: boolean) {
+  try { localStorage.setItem(TILT_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
+}
+
+export type SettingsTab = 'display' | 'test' | 'about';
+const TABS: SettingsTab[] = ['display', 'test', 'about'];
+
+export class Settings {
+  readonly el: HTMLDivElement;
+  private win: HTMLDivElement;
+  private title: HTMLDivElement;
+  private tabBar: HTMLDivElement;
+  private tabBtns = new Map<SettingsTab, HTMLButtonElement>();
+  private pages = new Map<SettingsTab, HTMLDivElement>();
+  private quitBtn: HTMLButtonElement;
+  private actives: (() => void)[] = [];
+  private stats: HTMLDivElement;
+  /** Extra rows other modules add to the Display tab (the layout picker). */
+  readonly displayPage: HTMLDivElement;
+
+  constructor(private ctx: ViewCtx, private actions: SettingsActions) {
+    this.el = el('div', 'modal');
+    this.el.style.display = 'none';
+    this.win = el('div', 'box settings');
+    this.title = el('div', 'win-title', TEXT.settings);
+    this.tabBar = el('div', 'tabs');
+    for (const t of TABS) {
+      const b = el('button', 'tab', TEXT.settingsTabs[t]);
+      b.addEventListener('click', () => this.show(t));
+      this.tabBtns.set(t, b);
+      this.tabBar.appendChild(b);
+    }
+    this.win.append(this.title, this.tabBar);
+    for (const t of TABS) {
+      const p = el('div', 'tab-page');
+      this.pages.set(t, p);
+      this.win.appendChild(p);
+    }
+    this.displayPage = this.pages.get('display')!;
+    this.stats = el('div', 'stats');
+    this.buildDisplay();
+    this.buildTest();
+    this.buildAbout();
+
+    const foot = el('div', 'win-foot');
+    this.quitBtn = el('button', 'box btn', TEXT.quitToTitle);
+    this.quitBtn.addEventListener('click', () => { this.close(); actions.quitToTitle(); });
+    const close = el('button', 'box btn', TEXT.close);
+    close.addEventListener('click', () => this.close());
+    foot.append(this.quitBtn, close);
+    this.win.appendChild(foot);
+    this.el.appendChild(this.win);
+    // a click outside the window closes it, like a Pokémon menu's B button
+    this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) this.close(); });
+    shield(this.el);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) { this.close(); e.stopImmediatePropagation(); } }, true);
+    this.win.addEventListener('wheel', (e) => e.stopPropagation());
+  }
+
+  get isOpen() { return this.el.style.display !== 'none'; }
+
+  /** Open on a tab. `testOnly` (the debug button) shows just the Test tab; `inGame` adds Quit to title. */
+  open(tab: SettingsTab = 'display', opts: { testOnly?: boolean; inGame?: boolean } = {}) {
+    this.el.style.display = 'flex';
+    this.win.classList.toggle('test-only', !!opts.testOnly);
+    this.title.textContent = opts.testOnly ? TEXT.testOptions : TEXT.settings;
+    this.tabBar.style.display = opts.testOnly ? 'none' : '';
+    this.quitBtn.style.display = opts.inGame && !opts.testOnly ? '' : 'none';
+    this.show(opts.testOnly ? 'test' : tab);
+  }
+
+  close() { this.el.style.display = 'none'; }
+
+  private show(t: SettingsTab) {
+    for (const [k, b] of this.tabBtns) b.classList.toggle('active', k === t);
+    for (const [k, p] of this.pages) p.style.display = k === t ? '' : 'none';
+    this.refresh();
+  }
+
+  setStats(text: string) { this.stats.textContent = text; }
+
+  /** A Pokémon OPTIONS row: label, then choices. */
+  row(page: HTMLElement, label: string) {
+    const r = el('div', 'row');
+    r.appendChild(el('span', 'label', label));
+    page.appendChild(r);
+    return r;
+  }
+
+  /** One choice in a row; `isActive` marks it with ▶ on every refresh. */
+  opt(r: HTMLElement, text: string, on: () => void, isActive?: () => boolean, title?: string, enabled?: () => boolean) {
+    const b = el('button', 'opt', text);
+    if (title) b.title = title;
+    b.addEventListener('click', () => { on(); this.actions.changed(); this.refresh(); });
+    r.appendChild(b);
+    this.actives.push(() => {
+      const on = enabled ? enabled() : true;
+      b.disabled = !on;
+      b.classList.toggle('soon', !on);
+      b.classList.toggle('active', on && !!isActive?.());
+    });
+    return b;
+  }
+
+  private buildDisplay() {
+    const p = this.pages.get('display')!;
+    const ctx = this.ctx, a = this.actions;
+    const rui = this.row(p, TEXT.ui);
+    for (const u of UI_STYLES) this.opt(rui, TEXT.uiStyles[u], () => applyUiStyle(u), () => uiStyle() === u, TEXT.uiStylesLong[u]);
+    const ra = this.row(p, TEXT.art);
+    for (const id of PACK_IDS) this.opt(ra, TEXT.packs[id], () => a.setPack(id), () => ctx.packId === id, TEXT.packLong[id], () => hasPack(id));
+    const rs = this.row(p, TEXT.season);
+    for (const s of ['summer', 'autumn'] as const)
+      this.opt(rs, TEXT.seasons[s], () => a.setSeason(s), () => ctx.season === s, TEXT.seasonNote, () => GPU_PACKS.has(ctx.packId));
+    const rt = this.row(p, TEXT.tiltShift);
+    for (const on of [true, false])
+      this.opt(rt, on ? TEXT.on : TEXT.off, () => a.setTiltShift(on), () => ctx.tiltShift === on, TEXT.tiltShiftNote, () => ctx.packId === 'miniature');
+  }
+
+  private buildTest() {
+    const p = this.pages.get('test')!;
+    const ctx = this.ctx, a = this.actions;
+    const rt = this.row(p, TEXT.tier);
+    for (let t = 1; t <= 6; t++) this.opt(rt, `${t}`, () => a.setTier(t), () => ctx.tier === t);
+    const rb = this.row(p, TEXT.build);
+    this.opt(rb, TEXT.finished, () => { a.setConstruction(false); a.setDamaged(false); }, () => !ctx.construction && !ctx.damaged);
+    this.opt(rb, TEXT.damaged, () => a.setDamaged(true), () => ctx.damaged, TEXT.damagedLong);
+    this.opt(rb, TEXT.construction, () => a.setConstruction(true), () => ctx.construction);
+    const rs = this.row(p, TEXT.scene);
+    this.opt(rs, TEXT.sceneMap, () => a.setScene('map'), () => ctx.scene === 'map');
+    this.opt(rs, TEXT.sceneGallery, () => a.setScene('gallery'), () => ctx.scene === 'gallery');
+    const rf = this.row(p, TEXT.fog);
+    this.opt(rf, TEXT.on, () => { if (!ctx.fog.enabled) a.toggleFog(); }, () => ctx.fog.enabled);
+    this.opt(rf, TEXT.off, () => { if (ctx.fog.enabled) a.toggleFog(); }, () => !ctx.fog.enabled);
+    const rsp = this.row(p, TEXT.stress);
+    const spawn = el('button', 'opt spawn', TEXT.spawn);
+    spawn.addEventListener('click', () => a.spawn());
+    rsp.appendChild(spawn);
+    p.appendChild(this.stats);
+  }
+
+  private buildAbout() {
+    const p = this.pages.get('about')!;
+    const rv = this.row(p, TEXT.version);
+    rv.appendChild(el('span', 'opt plain', TEXT.versionNow));
+    const v1 = el('a', 'version-link', TEXT.open10);
+    v1.href = './1.0/';
+    v1.target = '_blank';
+    rv.appendChild(v1);
+    for (const line of TEXT.aboutLines) p.appendChild(el('div', 'about-line', line));
+  }
+
+  refresh() {
+    for (const f of this.actives) f();
+  }
+}

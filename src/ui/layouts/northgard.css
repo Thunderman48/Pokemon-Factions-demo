@@ -1,0 +1,41 @@
+/* Minimal (Northgard): a thin bar on top with the resources in the middle, the menu on the left and the
+   clock on the right; a small minimap in the bottom-right corner. The selection panel and its orders only
+   appear while something is selected, so most of the screen is map. */
+body[data-layout="northgard"] .topbar { display: block; position: absolute; left: 0; right: 0; top: 0; height: 36px; background: var(--console-bg); border-bottom: 2px solid var(--console-edge); }
+body[data-layout="northgard"] .top-left { top: 3px; }
+body[data-layout="northgard"] .menu-btn { padding: 3px 10px; font-size: 12px; }
+body[data-layout="northgard"] .debug-btn { padding: 1px 3px; }
+body[data-layout="northgard"] .debug-icon { width: 20px; height: 20px; }
+body[data-layout="northgard"] .top-right { left: 50%; right: auto; transform: translateX(-50%); top: 3px; }
+body[data-layout="northgard"] .resources { padding: 2px 12px; font-size: 14px; }
+body[data-layout="northgard"] .res-icon { width: 20px; height: 20px; }
+body[data-layout="northgard"] .help-btn { padding: 3px 9px; }
+body[data-layout="northgard"] .top-center { display: flex; position: absolute; right: 8px; top: 3px; padding: 2px 10px; font-size: 13px; }
+body[data-layout="northgard"] .help { top: 44px; }
+body[data-layout="northgard"] .console { background: none !important; border: 0 !important; box-shadow: none !important; height: auto; pointer-events: none; justify-content: center; align-items: flex-end; gap: 6px; }
+body[data-layout="northgard"] .console > * { pointer-events: auto; }
+body[data-layout="northgard"] .minimap-box { position: fixed; right: 8px; bottom: 8px; }
+body[data-layout="northgard"] .minimap { width: 128px; height: 128px; }
+body[data-layout="northgard"] .portrait-box { width: 96px; height: 96px; }
+body[data-layout="northgard"] .portrait { width: 84px; height: 84px; }
+body[data-layout="northgard"] .portrait.pixel { width: 60px; height: 60px; }
+body[data-layout="northgard"] .portrait-box { order: -1; }
+body[data-layout="northgard"] .selection { flex: 0 1 360px; height: auto; min-height: 96px; font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
+body[data-layout="northgard"] .sel-slots { display: none; }
+body[data-layout="northgard"] .sel-name { font-size: 17px; }
+body[data-layout="northgard"] .sel-desc { display: none; }
+body[data-layout="northgard"] .card { --slot: 42px; }
+body[data-layout="northgard"] .slot-icon { width: 28px; height: 28px; }
+body[data-layout="northgard"] .slot.empty { visibility: hidden; }
+body[data-layout="northgard"] .console[data-sel="none"] > :not(.minimap-box) { display: none; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  body[data-layout="northgard"] .top-right { left: auto; right: 8px; transform: none; top: 40px; }
+  body[data-layout="northgard"] .top-center { top: 3px; font-size: 11px; }
+  body[data-layout="northgard"] .top-center .res-icon { display: none; }
+  body[data-layout="northgard"] .minimap { width: 84px; height: 84px; }
+  body[data-layout="northgard"] .console { justify-content: flex-start; padding-right: 108px; }
+  body[data-layout="northgard"] .selection { height: auto; align-self: stretch; }
+  body[data-layout="northgard"] .card { --slot: 32px; }
+  body[data-layout="northgard"] .slot-icon { width: 22px; height: 22px; }
+}

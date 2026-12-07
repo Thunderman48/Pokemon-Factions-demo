@@ -1,0 +1,365 @@
+# View style comparison
+
+**Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
+
+## 2.4: a new art style, Miniature (2026-12-05)
+
+The owner asked for a sixth art style, **Miniature**: a 3D clay-like toy-diorama look, made after researching miniature shading and modelling, with a toy-town reference picture. The research and its sources are in README → How the art works → Miniature. Owner's choices: **gentle tilt-shift with an on/off switch**. Round clay figure bases under the Pokémon were built, then removed at the owner's request ("No clay bases"): units use the same shadow and team ring as in every other style.
+
+What was built:
+- **Clay models:** box and cylinder parts get rounded edges (`roundedBox`, `roundedCyl` in `src/gpu/tessellate.ts`). They are shaded with wrap light, a warm band at the shadow line, cool sky and warm ground light, a soft sheen with a sharper gloss on roofs, Poké Balls and signs, a soft rim, and lumpy thumbprint noise.
+- **Model-railway scenery:**
+  - flock grass with tufts
+  - foam-clump trees with a grainy surface
+  - lumpy pebble rocks with moss
+  - plaster paths and sculpted plaster cliffs
+  - glossy resin water with a meniscus at the shore
+- **Toy palette** from the reference, Summer and Autumn (the **SEASON** row works).
+- **Tilt-shift:**
+  - Gentle: the middle half of the view above the HUD is sharp, with up to 3 px of blur at the top and bottom edges and a little extra colour where it blurs.
+  - New **Settings → Display → TILT-SHIFT** On / Off row. It defaults to On, is remembered in this browser, and is greyed out in the other styles.
+  - HP bars and the HUD never blur.
+- `?art=miniature` (or any style id) in the link opens that style directly.
+- All numbers (edge size, blur band, falloff and strength) are in `CONFIG.art.miniature`. Grade and shadow settings are in `GPU_STYLES.miniature`.
+
+Checked:
+- Switching Miniature → Retro → Miniature → Toon → Painted → Classic → Pixel → Miniature through Settings: the tilt-shift turns on only in Miniature and never stacks with the Retro pixel pass.
+- The Tilt-shift switch turns the blur off, and the choice survives a reload.
+- Summer, Autumn, the gallery, the iPhone in portrait and landscape: no console errors.
+- All 15 map buildings still pick correctly in Miniature.
+- The HUD test passes.
+
+Performance (software GPU here; real GPUs are much faster):
+
+| Style | Triangles | FPS |
+| --- | --- | --- |
+| Painted | 360k | ~3.2 |
+| Miniature, tilt-shift on | 422k (+17% from the rounded edges) | ~2.7 |
+| Miniature, tilt-shift off | 422k | ~3.0 |
+| Toon | 473k | ~4 |
+
+Start-up time is about the same as the other GPU styles. The numbers are noisy at this speed. The blur pass costs roughly as much as one more full-screen colour grade.
+
+Guesses (please confirm or change):
+- the exact palette
+- the rounded-edge size (0.07 tile)
+- the blur band and strength
+
+Limits:
+- The blur follows screen height, not depth, so a tall building near the top edge blurs all over, and units at the top and bottom edges blur a little. Switch it off in Settings if that bothers you.
+- On a phone in landscape the visible area is short, so the blurred bands cover more of it.
+- The Pokémon are still the PMD pixel sprites, not clay.
+
+## 2.3: Touch Buttons removed, StarCraft the default (2026-12-05)
+
+The owner removed the **Touch Buttons** layout (Pokémon Unite) and kept the other nine. **StarCraft is the default.**
+- It was already the layout for a new browser, but each browser remembers the last pick. As the owner chose, every browser goes back to StarCraft once after this update. After that, picks are remembered again.
+- Old links with `?layout=unite` open the saved layout, or StarCraft.
+- The thumb-arc code is gone. The Radial Menu ring is unchanged.
+
+Checked:
+- All nine layouts in Gen 4 and Gen 5, desktop and phone, with no console errors.
+- The pickers show nine layouts.
+- A fresh browser and a browser with an old saved pick both open on StarCraft. A new pick survives a reload.
+- The Radial Menu ring still opens, runs sub-cards and closes.
+
+## 2.2: seven new layouts (2026-12-04)
+
+The owner asked to remove the Warcraft III and Age of Empires II layouts and add more layouts that are **more different from each other and easier to use, built around the game's features**. From the candidates I offered, the owner picked all seven. StarCraft, StarCraft II and PokeWar stay, so there are now ten. README → Layouts has each one with its reference.
+
+| Layout | Main idea | Which game feature it serves |
+| --- | --- | --- |
+| Squad Cards (CoH / DoW II) | A card for every squad, always on screen | PokeWar is squad-based: HP, members and orders of every squad at a glance, select without finding them on the map |
+| Unit Row (Total War) | Big squad cards in a row, orders in one bar above | Same, with larger cards and a single line of orders |
+| Side Bar (C&C) | One right-hand bar with POKéMON / BUILD / RESEARCH tabs | Train, place and research from anywhere, without clicking the Training Ground or Lab first |
+| Minimal (Northgard) | Thin top bar; panels only while something is selected | The most map on screen |
+| Radial Menu (Halo Wars) | Right click (or tap twice) your squad or building: a ring of orders around it | No moving the mouse to a corner; easy on touch screens |
+| ~~Touch Buttons (Pokémon Unite)~~ (removed in 2.3) | Big round thumb buttons in arcs at the bottom-right | Phones: skills are the biggest buttons, like in Unite |
+| Party Bar (Pikmin / party screen) | One row per party slot down the left edge | Your party is your deck: each Pokémon's squads and health in one place |
+
+**New HUD parts behind them** (built once, shown only by the layouts that use them): squad cards, the production tabs, party rows with name and HP, the radial ring (sub-cards open inside it; Esc steps back, then closes it), and the thumb arcs.
+
+**What works**
+- All ten layouts in Gen 4 and Gen 5, on desktop and on a phone, with no console errors.
+- The Radial Menu ring opens on your own squads and buildings by right click and by a second tap. It works in both UI styles, closes on Esc or a click elsewhere, and runs sub-cards (Lab research lines).
+- All 15 buildings can still be clicked in the layouts that cover the most of the screen (Squad Cards, Side Bar, Party Bar, and Touch Buttons before 2.3).
+- Move, Stop and Attack work from the cards, the hotkeys and the ring.
+- The lobby and Settings pickers show all ten layouts with a small diagram each. An old link or a remembered `wc3` / `aoe2` choice falls back to StarCraft.
+
+**Guesses (please confirm or change)**
+- **References I could only follow from memory:**
+  - Dawn of War II and Northgard: no usable screenshot found.
+  - Total War and Halo Wars: the screenshots found show only the battlefield, no HUD.
+  - Pikmin / party: no screenshot kept.
+
+  Company of Heroes, Red Alert and Pokémon Unite were placed from real screenshots.
+- **Side Bar tabs.**
+  - POKéMON lists Train Worker plus one Train button per party slot. BUILD has the worker's 11 buildings. RESEARCH has the Lab's four lines in one list.
+  - They are shortcuts. In C&C anything is built from the bar; whether PokeWar should allow that, or still need a building or worker, is your call.
+  - The map isn't narrowed for the bar: units can walk behind it.
+- **Touch Buttons** (removed in 2.3).
+  - Attack (Gather for workers) is the big corner button.
+  - Skills, Evolve and Mega are the next ring. The other orders go further out.
+- **Radial Menu.**
+  - On touch, the first tap selects and the second opens the ring. Right click on your own squad opens the ring instead of moving; right click on the ground or an enemy still moves or attacks.
+  - The order of buttons around the ring follows the 4 × 3 card, starting at the top.
+- **Squad Cards.** The resources move from the top-right to a column beside the minimap, as in Company of Heroes.
+- **Unit Row.** Squads have no info panel (the cards replace it). Buildings still get one.
+- **Hero icons and the inventory box** were only used by the Warcraft III layout. The code still builds them, but no layout shows them now.
+
+**Not built yet:** the same as 2.1. Only Move, Stop and Attack do anything; every new button (tabs, ring, arcs) shows its tooltip and "Not in this test yet".
+
+## 2.1: layouts, menus, building and unit panels (2026-12-04)
+
+The owner kept the Gen 4 and Gen 5 UI styles and asked for more specific UI, the test menu moved into Settings, and whole-screen layouts to choose from a new start screen and lobby. The details and references are in README (Start screen, Settings, Layouts, The HUD). One commit per step:
+
+| Step | What |
+| --- | --- |
+| 1 | Kept Gen 4 and Gen 5; removed Mystery Dungeon, Gen 3, Conquest, Ruins and their fonts |
+| 2 | Settings window (Display / Test / About) opened by MENU or F10; the wrench button opens just the Test tab |
+| 3 | Title screen with an original pixel wordmark, main menu, lobby (Solo, Multiplayer, Sandbox), credits |
+| 4 | Five layouts (StarCraft, Warcraft III, StarCraft II, Age of Empires II, PokeWar) and the 4 × 3 command card with tooltips and sub-cards |
+| 5 | Click a building: team-coloured footprint outline, building panel with a picture in the current art style, its command card |
+| 6 | A player Bidoof worker squad; unit panels (class, member pips, stamina, item, passive); worker card with the Build menu |
+
+**What works**
+- Title → menu → lobby → game → Quit to title works with mouse, keyboard and touch. In Multiplayer, START is disabled.
+- All five layouts work in both UI styles on desktop and on phones, with no console errors.
+- The camera's centre follows each layout's bottom block, so units can be moved right up to the HUD.
+- All 15 buildings on the map can be clicked, in a baked style (Classic) and a GPU style (Painted). Each shows its panel and card; enemy buildings show information only.
+- Sub-cards open and close with Back and Esc.
+- Move, Stop and Attack still work from the card and the hotkeys. Clicks on the HUD never reach the map.
+- `?play`, `?layout=` and `?ui=` work, and the choices are remembered.
+- FPS is the same as 1.0: about 11–12 on the software GPU in a headless browser, 1280 × 800, for 1.0, the StarCraft layout and the PokeWar layout.
+
+**Guesses (please confirm or change)**
+- **Test party.** The party menu isn't built yet, so I picked one:
+  - worker slot: Bidoof
+  - free slots: Eevee, Zigzagoon, Snorlax, and four empty slots (locked)
+  - sub-legendary: Regigigas
+  - legendary: Arceus
+- **Kits.** Where a wiki kit offers options for a slot, the card shows Option A.
+- **Skill locks.** Skill 1 is ready. Skills 2–3 show "unlocked by research" when the evolution stage allows them, and "this stage can use N skills" when it doesn't (the wiki's stage cap).
+- **4 × 3 command card in every layout.** That is Warcraft III's grid; StarCraft's card is 3 × 3 and StarCraft II's is 5 × 3. Squads need room for five orders, Reinforce, Evolve, Mega and three skills.
+- **Hero icons.** In the Warcraft III layout, Regigigas and Arceus get hero icons down the left edge, locked until tier 4 and tier 5. They use a crown icon, because the test has no sprites for them.
+- **AI difficulty.** Easy / Normal / Hard are placeholders; the AI isn't built.
+- **Resource bar.** Upkeep and captured points are shown as counters next to Berries, Stones and Mega Stones, all 0.
+- **The PokeWar layout is my own design**, built from the wiki's features: party strip, battle HP box, FIGHT-menu card.
+- **Age of Empires II minimap.** It stays square. AoE II's is a diamond, but turning the canvas would break minimap clicks.
+- **StarCraft II** is placed from memory: I found no screenshot of its HUD that could be kept as a reference.
+- **Building HP** always shows full, because there is no building damage yet.
+- **Occupancy lines** (for example "Resting or healing 0/2 · Shelters 3") use the wiki's capacities with 0 inside.
+- **Shard buttons.** Regigigas's Altar has one button per Regi shard (Regirock, Regice, Registeel).
+- **Plates.** Arceus's Altar's Plates take two pages. The Blank Plate is locked ("needs Regigigas sacrificed once").
+- **Bidoof's position:** next to Zigzagoon, south of the base.
+
+**Not built yet (buttons show a tooltip only)**
+- Every command except Move, Stop and Attack: Patrol, Hold, Gather, Return, Reinforce, Evolve, Mega, skills, Build and all building buttons.
+- Party menu, held items, the AI and multiplayer.
+- Hotkeys for buttons other than M, S and A, and skill auto-cast toggles.
+- Resources stay at 0.
+
+## 2.0: UI styles to pick from (2026-12-04)
+
+Art prototype 1.0 is frozen at `…/1.0/` (commit `989b480`). 2.0 adds six HUD looks over the same layout. Pick one in TEST OPTIONS → UI. The references and what each part copies are in README → UI styles.
+
+**What works**
+- All six styles cover every HUD part:
+  - options window, resource bar, help, status/loading box, target hint, Deselect
+  - console strip, minimap frame
+  - selection panel for one squad and for several squads, portrait
+  - command card slots: normal, active, unwired, locked
+  - box-select rectangle and the on-map HP bars
+- All six work on phones, with the compact console.
+- Switching style keeps the selection and the game state. The choice is remembered per browser; `?ui=<id>` sets it from a link.
+- Gen 4 is pixel-identical to 1.0 in the HUD (checked by screenshot diff).
+- HUD behaviour checks still pass: console clicks don't deselect, M/S/A, Esc and the card buttons work. No console errors in any style.
+
+**Guesses (please confirm or change)**
+- **Gen 3:** the HUD mixes three FRLG pieces:
+  - the command window frame for windows and the command card
+  - the message box for the console strip
+  - the battle HP box for the selection panel
+- **Gen 3, party cells:** they use the cream HP-box look; I had no clean FRLG party-screen reference.
+- **Mystery Dungeon:**
+  - The HP bar's empty part is dark blue; I couldn't confirm the in-game colour.
+  - The command card slots are dark blue so they sit with the dark windows. The game has no matching button, since PMD menus are text lists.
+- **Gen 5:**
+  - The command card uses glossy grey buttons, not the coloured FIGHT/BAG/RUN/POKéMON ones, so the icons stay readable.
+  - Highlight colour is the blue used for names in the summary screen.
+- **Conquest:**
+  - The console is indigo, like the title bars; the real game has no bottom console.
+  - The portrait frame uses army red with gold.
+- **Fonts:** free stand-ins chosen by look, not the games' own fonts:
+  - DotGothic16 for PMD and Conquest
+  - Tiny5 for Gen 3
+  - Jersey 15 for Gen 5
+- **Ruins:** my own design, with nothing in the wiki to check it against.
+
+**Not done yet**
+- The command-card icons keep one palette in every style (black outline, white highlights). In the dark styles they could get a lighter outline if wanted.
+- Only colours, frames and fonts change. The layout stays the StarCraft-style one, by the owner's choice.
+
+## Art polish pass toward a real RTS look (2026-12-04)
+
+A review of all five styles against StarCraft and Warcraft III, then ten changes (plus follow-ups 11–14), **one commit each**, so any of them can be undone with `git revert <commit>`:
+
+| # | Change | Commit | What it does |
+| --- | --- | --- | --- |
+| 1 | Soft fog | `a2a91cd` | Fog edges are blurred and bent by noise instead of tile blocks. Fixes tree tops past the map edge showing through black fog. |
+| 2 | Organic terrain edges | `4ce6e16` | Shores, paths, paving and tall grass curve instead of stepping tile by tile, in every style. Drawing only; pathing still uses tiles. |
+| 3 | Rock cliffs | `fff64c3` | Cliff lines get diagonal cuts. Natural rock cliffs everywhere, cut-stone walls only on the ruin hilltop. |
+| 4 | Ground variety | `0bafe40` | Darker forest floor and leaf litter, worn earth around buildings and paths, scree, reeds, lily pads, logs, stumps, clover, placed by rules. |
+| 5 | WC3-style boundary | `862dc5f` | An 8-tile ring of hills, rock cliffs and forest around the map, fading to black; the river runs out under it. Not walkable, not on the minimap; the camera stays over the play area. The old stone skirt is gone. |
+| 6 | Taller buildings | `153335f` | Buildings are 1.6× taller (same footprints) so they tower over units. Doors, crates, decals and lamps keep their size. |
+| 7 | Unit readability | `3e577b1` | Soft ground shadow per Pokémon, thin team ring (green when selected), one Pokémon-style HP bar per squad on hover, selection and Alt. |
+| 8 | Team colours, enemy camp, damage VFX | `788ed8d` | Flags and cloth in blue or red per owner, a small red enemy camp in the east, a red row in the gallery, and the BUILD option **Damaged** (smoke plumes and fires made for this game). |
+| 9 | Ambient life | `00083d7` | Chimney smoke, water sparkles, butterflies, bird flocks with shadows; flags wave in the GPU styles; Classic sways more. |
+| 10 | RTS bottom HUD | `16174f0` | Bottom console (minimap, selection, portrait, 3×3 command card), resource bar, PMD portraits, test options in their own window. See README, "The HUD". |
+| 11 | Snorlax animation fix | `5535930` | Every frame stands on the ground marker from its PMD Shadow sheet, so Pokémon stay on their rings. Attacks keep 30% of their forward lunge, so Snorlax's body slam no longer slides through the target and gets cut off. |
+| 12 | Outlines for hidden units | `0776bea` | Units behind a building show as a team-coloured outline (green when selected) over that building, like StarCraft II / Warcraft III, in every style. |
+| 13 | Wider legendary altars | `e60c8f7` | Both altars are 8 × 8 instead of 6 × 6, filled with more pieces at the same size (not scaled up); Arceus's keeps its eight columns, spread over the wider platform. Arceus's altar moves north of the Pokémon Center on the main map; Regigigas's stays by the river. |
+| 14 | Fog per building | `566bdd7` | Like Warcraft III, a building takes the fog of its own footprint, so a tall building at the edge of vision is no longer cut off by black fog above it. |
+
+### Performance (software GPU in a headless browser, 1280 × 800; real GPUs are much faster)
+
+| Style | Build before → after | FPS before → after |
+| --- | --- | --- |
+| Classic | 2.5 s → 3.8 s | 13 → 12 |
+| Pixel | 2.1 s → 3.3 s | 14 → 13 |
+| Retro | 1.5 s → 2.6 s | 5 → 3 |
+| Toon | 1.6 s → 2.7 s | 5 → 4 |
+| Painted | 1.2 s → 2.3 s | 5 → 3 |
+
+This is **over the +30% budget** in the plan. Most of it is the boundary: the drawn map grew from 64 × 64 to 80 × 80 tiles (+56% area), full of trees and cliffs. Ways to win it back, if you want: a narrower ring (5–6 tiles), fewer ring trees, or simpler ring trees in the baked styles. The software-GPU frame rates are only useful as a relative number.
+
+### Guesses in this pass (please confirm or change)
+
+- **Building height 1.6×** (`CONFIG.art.buildings.height`).
+- **Boundary ring 8 tiles wide** (`CONFIG.art.boundary.width`), its hills, forest density and fade.
+- **Enemy camp:** CC tier 2, storehouse and watchtower at the east spawn.
+- **HP test values:** enemy squads show 100 / 45 / 15% so every bar colour can be seen (`CONFIG.testEnemyHp`; there is no damage yet). Squads share one HP pool, per the wiki.
+- **Command card:** Move, Stop, Attack, Patrol, Hold Position in StarCraft's positions and hotkeys; Patrol and Hold are not wired; attack on open ground moves (no attack-move yet). The other four slots are padlocks for unlocks.
+- **Selection panel** shows three locked Skill slots and one Passive slot as placeholders.
+- **Damaged** is a test toggle only; when real buildings start to smoke (an HP threshold) is not decided.
+- **Ambient amounts:** butterflies (0.3 per flower tile, max 24), a bird flock about every 25 s, chimney smoke rate (`CONFIG.art.ambient`).
+- **Attack lunge 30%** (`CONFIG.units.attackLunge`): how far a PMD attack animation moves forward. 0 attacks in place; 1 is the sheet's full lunge (Snorlax's slam moves 21 px, more than a tile).
+- **Hidden-unit outline:** a 1-pixel team-coloured line with a dark edge and a 35% fill (`CONFIG.unitUi.xrayFill`, `xrayEdge`, `xrayAlpha`). Only buildings hide units this way; trees do not get outlines.
+- **Portraits:** PMD Collab "Normal" portraits. Zigzagoon, Rattata and Kangaskhan portraits are fan-made (PMD Collab license, credited in `CREDITS.md`); the rest are official.
+
+### Limits
+
+- Flags wave only in the GPU styles (Retro, Toon, Painted). In Classic and Pixel they stay still: animating them there means baking extra frames per flag.
+- Snorlax's idle yawn lifts it about 4 px off the ground. That is how the official PMD sheet draws it (its ground marker stays put while the body rises), so it was kept.
+- Hidden-unit outlines can double up where two buildings overlap in front of the same unit. Frame rates with outlines on were the same as before, within the software GPU's noise.
+- Burning-building smoke is drawn above everything, so it can cover a unit standing in front of the building.
+- Butterflies and birds are generic, not Pokémon.
+
+## Art styles (December 2026)
+
+Six switchable art styles (Miniature added in 2.4, see the 2.4 section), all on the isometric view, all drawn by code (no image files except the PMD Pokémon). Switch with the **ART** row; compare buildings in the **Gallery** scene. The old palette options were removed, as asked.
+
+| Style (old name) | Based on your references | Look | Build time (desktop / iPad emulation, tile 24; Retro at tile 16) | FPS on the software GPU here (desktop / iPad) |
+| --- | --- | --- | --- | --- |
+| **Classic** (Gen 3) | 1 (Emerald / FireRed route) | Teal grass with tufts, mint rims around paths, rock-lump ledges with dark outlines, flat colour bands | ~2.5 s / ~2.7 s | 13 / 4 |
+| **Pixel** (Lush) | 2, 3, 4, 7 (Restorake, forest statue, mossy ruins, autumn stairs) | Saturated greens with blob shadows and leaf tufts, mossy stone-block cliffs, dark purple outlines, heavy shadows | ~2.4 s / ~2.0 s | 13 / 5 |
+| **Retro** (Painterly) | Your pick: "just a pixelization shader" over Painted | The Painted look (same colours, light, water, swaying grass) drawn on the GPU at the art resolution and shown with hard square pixels, world-locked so they don't crawl when panning. Drawn at 2× and averaged down, so edges stay clean. Below zoom 1 it looks like Painted. No dither, grain or pixel textures | ~1.3 s / ~1.4 s | 5 / 4 |
+| **Toon** (new) | Your "flat cartoon" pick | Not pixel: drawn live on the GPU. Almost flat colours with one hard shadow tone, thick ink outlines around every shape, ink lines on cliff edges and the shore, simple flat water with a white foam band. **SEASON** row works | ~1.6 s / ~1.5 s | 7 / 4 |
+| **Painted** (Storybook) | Pillar ruins with pond (and the autumn ruins for Autumn) | Not pixel: drawn live on the GPU. The ground (grass, paths, cliffs, shadows) is back to the earlier look, as asked. Fixed: the thin vertical lines in the grass (the shaders' random-number function lost precision away from the map corner; it is now an integer hash, in Toon too). Kept from the last change: light sky-blue water with a stone rim, darker teal leaf clumps. **SEASON** row works | ~1.4 s / ~1.2 s | 5 / 4 |
+| **Miniature** (new in 2.4) | Your toy-town picture | Not pixel: drawn live on the GPU. Clay models with rounded edges and soft clay light, flocked grass and foam-clump trees, glossy resin water, toy colours, gentle tilt-shift (switchable). **SEASON** row works | see 2.4 | see 2.4 |
+
+Build time and FPS are measured in headless Chrome with a software GPU on the build machine, so they are much lower than on a real device. The old baked "Painted" pack (low-poly, thick outlines) was removed; Toon replaces it.
+
+**Buildings:** one look, in a **rustic fantasy village** style (your pick): stone and timber, round towers, domes, thatch, slate and wooden shingle roofs, like a Warcraft III human town mixed with old Pokémon towns. Nothing Japanese is left (no tile roofs, door curtains or paper lanterns). Each building has its own shape:
+
+| Building | Design |
+| --- | --- |
+| Command Center 1 | Base camp: a big wall tent, two small tents, supplies and a flag |
+| Command Center 2 | Log longhouse under a steep thatch roof, inside a log palisade with a gate, and a well |
+| Command Center 3 | Town hall: stone ground floor, half-timbered upper floor, a steep slate roof, and a round corner tower |
+| Command Center 4 | The town hall with a second round tower and a crenellated front wall with an arched gate |
+| Command Center 5 | Stone keep with corner turrets and a tall clock tower under a slate spire |
+| Command Center 6 | Bigger keep with a fourth turret and a taller spire topped by a glowing Mega Stone |
+| Pokémon Center | Built like the games' Pokémon Center so it's easy to spot: white walls under a big red hipped roof, an entrance block with glass sliding doors, a red awning and a big Poké Ball sign, a red "P" sign by the path. Rustic touches: stone base, timber corners, chimney, flower boxes, iron lamps |
+| Storehouse | Barn with a gambrel roof and big double doors, a round grain silo, crates, sacks and berry baskets |
+| Training Ground | Fenced dirt arena with straw dummies, targets, a staff rack, an open thatch lean-to and a log gate |
+| Pokémon Lab | Tall stone observatory tower with a metal dome and telescope, and a glass greenhouse |
+| Altar (Regigigas), 8 × 8 | **Snowpoint Temple** (*Legends: Arceus*): a wide teal stone-block temple in three stepped storeys, ten grooved pillars, a big dark doorway with steps going down, a dotted (braille-like) lintel, wall torches on the door pillars, five slit windows, icicles, and an avenue of eight Regi guardian statues (rock, ice, steel) |
+| Altar (Arceus), 8 × 8 | **Temple of Sinnoh / Spear Pillar**: a two-level pale stone platform with a wide stair, eight white marble columns (square plinth, moulded base, slightly tapering shaft in drums with grooved joints, a blue band between gold rings; one whole with a capital, the rest broken off on a slant with jagged shards and a fallen chunk at the foot), a square stone gate with a carved lintel, and Arceus's golden cross-wheel around a floating crystal |
+| Mega Stone Mine | Medieval timber, now a shaft going down into the ground: a dark hole with stone inner walls, frames sinking into it, rails running down, a headframe with a winch wheel, an ore bin, a cart and crystals (the big rock mound is gone) |
+| Watchtower | Tall lookout on four braced stilts, with a ladder, a cone shingle roof, a pennant and an iron lantern |
+| Safe House | Shelter dug into a grass mound, with a round door and window, a stone wall and an air vent |
+| Campfire | Two small tents, a stone ring, log seats, and a pot on a tripod over the (animated) fire |
+| Stone converter | Stone beehive kiln with a glowing mouth and a tall chimney, bellows, and an open thatch lean-to with the anvil and a cart of glowing stones |
+
+Every building also has an under-construction stage (half-built with scaffolding and materials).
+
+**Shrine references:** screenshots of the Temple of Sinnoh, the Spear Pillar (BDSP), the Hall of Origin and the Snowpoint Temple from Serebii's *Legends: Arceus* and BDSP pages. The models are simplified original shapes based on them, not copied game assets.
+
+**Pokémon marks:** where they fit: Poké Ball flags (camp, longhouse, keep), the Pokémon Center's big door sign and "P" sign, the longhouse and Training Ground gate plaques, the town-hall and keep banners, the keep door crest and the tier 4 gate.
+
+**Open / guesses:**
+- The altars are 8 × 8 tiles now (your pick); other footprints (Command Center 5×5, Center 4×3, others 2×2 to 5×4) and map positions are my placement. The wiki doesn't give building sizes; worth adding there.
+- Which building gets which shape (longhouse, keep, round Poké Ball hall, barn and silo, observatory, kiln…) is my guess from each building's role.
+- Altars come in two variants because the wiki names two hero altars.
+- Tiles are 16 px now (your pick); the tile size buttons are gone. Pokémon sprites keep their PMD size, so they look bigger next to the buildings than at 24 px.
+- On the map, the CC TIER and BUILD rows apply to every building; the gallery shows all of them at once.
+- Toon colours, outline width and shadow length are my first pass (all in `src/gpu/palette.ts` and `src/gpu/styles.ts`).
+- Retro supersampling (2×) is in `RETRO` in `src/gpu/styles.ts`; Retro is not yet checked for speed on a phone.
+- Pokémon are never pixelated or resampled in any style: they sit on whole pixels. Fixed on the way: Retro's colour grade drew at low resolution and blurred everything in Retro, Pokémon included.
+
+My first impressions from building the test. Your own play on a real PC and phone should decide.
+
+**About performance numbers:** I could only test in a headless browser with a software-emulated GPU, so the FPS numbers here are much lower than a real device will show. They are useful only for comparing the styles with each other. Please check the on-screen FPS on your PC and phone.
+
+| | 1 Flat | 2 Top-down + height | 3 Isometric | 4 3D ground |
+| --- | --- | --- | --- | --- |
+| PMD sprites fit the angle | Best: this is the angle they were drawn for | Same as 1 | OK. They are drawn for a front/top view, so they look a little "flat on the diamond grid", but diagonal walking uses the diagonal sprite rows and looks natural | Good. Sprites face the camera like Octopath; at the screen edges the 3D ground perspective makes them feel slightly pasted on |
+| Telling squads apart | Easy | Easy | Easy; units overlap a bit more because iso packs more depth into each screen row | Easy up close. Far squads get small because of perspective |
+| Clicking the right unit near trees and cliffs | Easy | Easy. Units behind the plateau's north edge are hidden but can still be clicked | Hardest of the 2D styles. Tall trees and cliff walls cover more units, because "behind" is up-left as well as up | Similar to iso. Raycasting makes ground clicks on cliffs exact |
+| Cliffs, ramp, high ground | Weakest. The plateau reads only through its colour and the thin rock rim | Clear: cliff faces and stairs, like Pokémon ledges | Clearest. You see two cliff faces and the ramp side | Clear, and the depth looks natural |
+| On a phone (emulated) | Good. Simple and readable | Good | Good, but the diamond map wastes screen corners on a tall phone screen | Works. Pinch zoom changes the camera distance |
+| FPS, base scene → +100 squads (239 Pokémon), software GPU | 19 → 14 | 18 → 12 | 19 → 12 | 25 → 16 |
+| How hard to build the full game | Easiest | Easy (+ cliff art and depth rules) | Medium: depth sorting, and every building and resource needs iso art | Hardest: 3D maps, a camera, 3D building models or textured boxes, and lighting |
+
+## Notes per style
+
+**1. Top-down, flat.** The closest match to Mystery Dungeon. The simplest to build and to click. High ground is hard to see: the fog shows that a plateau blocks vision, but the art barely does. If you pick this style, the plateau will probably need stronger walls or colour.
+
+**2. Top-down with height.** Keeps the PMD sprites at their natural angle and shows cliffs and the ramp the way the Gen 3 games show ledges. The cliff's north, east and west sides are only thin edges, as in the Pokémon games. Buildings show their front wall and roof.
+
+**3. Isometric with height.** Looks the most like a classic RTS and makes terrain height the easiest to read. It costs more: every terrain piece and building needs iso art. The test generates it from the same textures, but hand-made iso art would look better. More units get hidden behind props.
+
+**4. 3D ground, 2D sprites.** The only style where camera tilt, height and later effects come almost for free. It is also the easiest to move to a non-pixel art style (see README, "Trying another art style later"). Sprites always face the camera, and their depth comes from their feet so they never cut into cliffs behind them. `CONFIG.view3d.spriteFacing = 'upright'` switches to sprites standing vertically in the world, which lean near the screen edges.
+
+## What works
+
+- All four styles show the same scene and the same live state; keys 1–4 or the buttons switch instantly. The camera keeps its centre and zoom.
+- Camera: edge pan, arrow keys, middle-drag, wheel zoom to cursor; touch drag and pinch.
+- Selection: click or tap any member to select its whole squad, mouse box select (Shift adds), touch hold-then-drag box select, Deselect button.
+- Move orders path around trees, rocks, water, buildings and cliffs. The ramp is the only way onto the plateau. Several squads given one order spread over nearby tiles.
+- Attack orders: members walk up to the target and loop the PMD attack animation (no damage). The dummies turn to face their attacker.
+- Depth sorting against trees, rocks, bushes, cliffs, the ramp and buildings in every style.
+- Fog of war, StarCraft-style: black unexplored, dark explored with enemies hidden, clear in sight. High-ground rule: low ground can't see the plateau, and the plateau sees down. Toggle with FOG.
+- Minimap with fog, squads, buildings and the camera's view; click or tap to jump.
+- FPS counter; +100 squads (half yours near your base, half enemy in the east).
+
+## What doesn't work yet / limits
+
+- Trees don't block vision; only height does.
+- The 8-direction sprites are chosen from screen direction, so in iso a squad walking "north" on the map faces up-right on screen. This is correct, but worth knowing.
+- In the 3D view, the fog darkens the ground and props, but buildings are always shown at full brightness. They sit inside your own vision in this scene.
+- Squads walk through each other (they only push apart a little); there's no unit collision or formation pathing.
+- Units are always drawn on top of the dirt path and flowers. Buildings sit on low ground only.
+- 32 px tiles with the isometric style make a 2560 × 1300 px ground texture. This is fine on current phones but could be a problem on very old ones.
+
+## Things I had to guess (please confirm or change)
+
+- **+100 squads** spawns half as yours (Eevee / Zigzagoon / Snorlax) near your base and half as enemies (Rattata / Bidoof / Kangaskhan) in the east.
+- **Vision range** 7 tiles for squads and 6 for buildings. Squads see from their centre.
+- **Selection colours:** your squads have blue rings and enemies red rings; selected squads turn green, like StarCraft's selection circle.
+- **Left click on empty ground** clears the selection, as in StarCraft. Left-clicking an enemy does nothing (no enemy info panel).
+- **Plateau look:** a slightly yellower grass, so high ground reads even from above.
+- **Building footprints:** main base 5 × 4 tiles, small building 2 × 2.
+- **HUD skin:** Pokémon-style white menu boxes with a ▶ cursor, the Gen 4 battle HP bar, and the free "Pixelify Sans" pixel font. The layout follows StarCraft / Warcraft III (see README, "The HUD").
+- **Sprite licences:** every animation used (walk, idle, attack for all six Pokémon) is an original PMD game sprite (credited to Chunsoft, licence "Unspecified" in SpriteCollab), not fan art. It's fine for a personal test but is not CC-licensed. See `CREDITS.md`.

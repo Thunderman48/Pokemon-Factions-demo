@@ -1,0 +1,343 @@
+/* HUD layout and the default skin (Gen 4: white box, slate frame, ▶ cursor, Gen 4 battle HP bar).
+   Every colour, frame and font is a variable; the other UI styles (src/ui/skins/*.css, picked in
+   TEST OPTIONS → UI) override the variables and add a few rules of their own. Layout stays the same. */
+:root {
+  --font: 'Pixelify Sans', ui-monospace, monospace;
+  --text: #383840;
+  --text-shadow: #d0d0c8;
+  --label: #606878;
+  --active: #e85840;
+  --cursor: var(--text);
+  --opt-hover: #e8ecf4;
+  /* windows */
+  --box-bg: #f8f8f0;
+  --box-frame: #4a5878;
+  --box-inner: #a8c0e8;
+  --box-radius: 7px;
+  --box-border: 3px;
+  --box-shadow: inset 0 0 0 2px var(--box-inner), 0 2px 0 rgba(0,0,0,0.35);
+  /* bottom console strip */
+  --console-bg: linear-gradient(#3a4868, #283450);
+  --console-edge: #1c2438;
+  --console-hi: #5a6c94;
+  /* command card slots */
+  --slot-bg: linear-gradient(#ffffff, #e0e8f0);
+  --slot-border: var(--box-frame);
+  --slot-radius: 5px;
+  --slot-active-bg: #fff0c8;
+  --slot-active-ring: #f8c040;
+  --slot-locked-bg: #d8dce4;
+  --slot-locked-border: #a0a8b8;
+  --key: var(--text);
+  /* HP bar */
+  --hp-bg: #404850;
+  --hp-radius: 6px;
+  --hp-label: #f8d038;
+  --hp-track: #506070;
+  --hp-green: #58d080; --hp-green-dk: #38a858;
+  --hp-yellow: #f8e038; --hp-yellow-dk: #c8a808;
+  --hp-red: #f85838; --hp-red-dk: #c03018;
+  /* party grid, portrait, small locks */
+  --party-bg: #e8f0f8;
+  --party-border: #98a8c8;
+  --portrait-bg: linear-gradient(#d8e8f8, #b8d0f0);
+  --lock-bg: #e8ecf0;
+  --lock-border: #b8c0d0;
+  --empty: #8890a0;
+  /* box select */
+  --select-border: #78f858;
+  --select-fill: rgba(120, 248, 88, 0.12);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #10141c;
+  font-family: var(--font); color: var(--text);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  touch-action: none; overscroll-behavior: none;
+}
+#game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+
+.box {
+  background: var(--box-bg);
+  border: var(--box-border) solid var(--box-frame);
+  border-radius: var(--box-radius);
+  box-shadow: var(--box-shadow);
+  padding: 6px 9px;
+  text-shadow: 1px 1px 0 var(--text-shadow);
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.top-left { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; align-items: flex-start; }
+.menu-btn { padding: 6px 12px; font-weight: 600; font-size: 14px; letter-spacing: 0.5px; }
+.debug-btn { padding: 4px 6px; line-height: 0; }
+.debug-icon { width: 24px; height: 24px; image-rendering: pixelated; }
+.btn { padding: 6px 14px; font-weight: 600; letter-spacing: 0.5px; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Settings window (WC3 Options tabs, Pokémon OPTIONS rows) */
+.modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 16, 0.45); pointer-events: auto; }
+.settings { font-size: 14px; width: min(620px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 10px 14px 12px; }
+.win-title { font-weight: 600; font-size: 15px; letter-spacing: 1px; color: var(--label); margin-bottom: 6px; }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 2px solid var(--box-inner); }
+.tab { background: none; border: none; padding: 4px 10px 3px; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; color: var(--label); border-radius: 4px 4px 0 0; }
+.tab.active { background: var(--box-inner); color: var(--text); }
+.tab-page { min-height: 150px; }
+.win-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.about-line { font-size: 13px; margin: 6px 0; }
+.opt.plain { cursor: default; }
+.opt.plain:hover { background: none; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; margin: 3px 0; }
+.label { font-weight: 600; font-size: 12px; min-width: 76px; letter-spacing: 0.5px; color: var(--label); }
+.opt { background: none; border: none; padding: 3px 6px 3px 14px; position: relative; border-radius: 3px; white-space: nowrap; }
+.opt:hover { background: var(--opt-hover); }
+.opt.active { color: var(--active); }
+.opt.soon { opacity: 0.4; cursor: default; }
+.opt.active::before { content: '▶'; position: absolute; left: 2px; font-size: 10px; top: 50%; transform: translateY(-50%); color: var(--cursor); }
+.spawn { margin-left: 8px; border: 2px solid var(--box-frame); background: var(--box-bg); padding: 2px 8px; }
+.spawn:active { background: var(--box-inner); }
+.version-link { color: var(--active); text-decoration: underline; font-size: 13px; padding: 3px 6px; }
+.stats { font-size: 12px; color: var(--label); margin-top: 8px; white-space: nowrap; }
+
+/* resource bar, top-right (Warcraft III's top bar) */
+.top-right { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; align-items: flex-start; }
+.resources { display: flex; gap: 14px; align-items: center; font-size: 16px; padding: 4px 12px; }
+.res { display: flex; align-items: center; gap: 5px; }
+.res-icon { width: 24px; height: 24px; image-rendering: pixelated; }
+.res-val { min-width: 2ch; font-weight: 600; }
+.help-btn { padding: 6px 10px; font-weight: 600; }
+.help { position: absolute; right: 8px; top: 52px; font-size: 13px; line-height: 1.5; max-width: min(440px, calc(100vw - 16px)); }
+
+.status { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 18px; }
+.target-hint { position: absolute; left: 50%; bottom: calc(var(--inset, 190px) + 10px); transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
+body.targeting #game { cursor: crosshair; }
+#loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 20px; }
+
+/* ---------- HUD parts. Default placement = the StarCraft layout (sc1); src/ui/layouts/*.css move them. ---------- */
+:root { --console-h: 190px; --slot: 52px; --card-cols: 4; }
+.topbar, .top-center, .heroes, .party-strip, .idle-btn, .items-box { display: none; }
+.top-center { align-items: center; gap: 12px; font-size: 15px; padding: 4px 12px; font-weight: 600; }
+.tier-badge { color: var(--active); letter-spacing: 1px; }
+.clock { display: flex; align-items: center; gap: 5px; }
+.res.extra { border-left: 2px solid var(--box-inner); padding-left: 10px; margin-left: -4px; }
+
+/* hero icons (Warcraft III): one button per hero, locked until its tier */
+.heroes { position: absolute; left: 8px; top: 56px; flex-direction: column; gap: 6px; }
+.hero-btn { position: relative; width: 78px; padding: 4px 2px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.hero-icon { width: 36px; height: 36px; image-rendering: pixelated; }
+.hero-name { font-size: 10px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.over-lock { display: none; position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; image-rendering: pixelated; pointer-events: none; }
+.locked > .over-lock { display: block; }
+.hero-btn.locked .hero-icon, .hero-btn.locked .hero-name { opacity: 0.4; }
+
+/* party strip (own layout): the 10 party slots */
+.party-strip { gap: 3px; padding: 4px 6px; align-items: center; }
+.party-slot { position: relative; width: 44px; height: 44px; padding: 1px; background: var(--party-bg); border: 2px solid var(--party-border); border-radius: 50% 50% 6px 6px; display: flex; align-items: center; justify-content: center; }
+.party-slot.worker { border-radius: 6px; }
+.party-slot.sub, .party-slot.legend { border-color: var(--hp-label); }
+.party-slot:hover:not(.locked) { border-color: var(--active); }
+.party-slot-icon { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
+.party-slot-icon.pixel { width: 28px; height: 28px; }
+.party-slot.locked .party-slot-icon { opacity: 0.35; }
+.party-slot.locked { cursor: default; background: var(--slot-locked-bg); border-color: var(--slot-locked-border); }
+.party-slot:not(.alive):not(.locked) .party-slot-icon { filter: grayscale(0.8); opacity: 0.7; }
+.party-slot-count { position: absolute; right: 1px; bottom: -1px; font-size: 12px; font-weight: 700; color: var(--text); text-shadow: 1px 1px 0 var(--text-shadow), -1px -1px 0 var(--text-shadow); }
+
+/* idle-worker button (StarCraft II) */
+.idle-btn { position: absolute; padding: 2px 4px; align-items: center; gap: 2px; }
+.idle-btn.none { opacity: 0.45; }
+.idle-icon { width: 34px; height: 34px; image-rendering: pixelated; }
+.idle-count { font-size: 15px; font-weight: 700; min-width: 1.2ch; }
+
+/* bottom console (StarCraft): minimap, selection, portrait, command card on a strip */
+.console {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--console-h);
+  display: flex; align-items: stretch; gap: 8px; padding: 8px;
+  background: var(--console-bg); border-top: 3px solid var(--console-edge); box-shadow: inset 0 2px 0 var(--console-hi);
+}
+.minimap-box { padding: 4px; line-height: 0; flex: none; display: flex; align-items: center; }
+.minimap { width: 160px; height: 160px; image-rendering: pixelated; display: block; touch-action: none; }
+
+.selection { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; display: flex; align-items: center; }
+.sel-empty { color: var(--empty); width: 100%; text-align: center; }
+.portrait-box { flex: none; width: 174px; padding: 4px; display: flex; align-items: center; justify-content: center; background: var(--portrait-bg); overflow: hidden; }
+.portrait { width: 160px; height: 160px; image-rendering: pixelated; object-fit: contain; }
+.portrait.pixel { width: 96px; height: 96px; }
+.sel-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; }
+.sel-name { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sel-tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; letter-spacing: 0.5px; }
+.sel-tag.enemy { background: var(--hp-red); color: #fff; text-shadow: none; }
+.selection .hpbar { width: 260px; height: 14px; }
+.selection .hp-track { height: 8px; }
+.sel-sub, .sel-order { font-size: 13px; color: var(--label); }
+.sel-desc { font-size: 13px; line-height: 1.3; max-width: 520px; }
+.sel-slots { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; flex-wrap: wrap; }
+.slot-pill { display: inline-flex; gap: 5px; align-items: baseline; border: 2px solid var(--lock-border); border-radius: 4px; padding: 0 6px; background: var(--lock-bg); }
+.slots-label { font-size: 11px; color: var(--label); font-weight: 600; }
+.pips { display: flex; align-items: center; gap: 3px; }
+.pip { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--box-frame); background: var(--lock-bg); }
+.pip.on { background: var(--hp-green); }
+.pip-text { font-size: 12px; color: var(--label); margin-left: 4px; }
+.hpbar.stamina .hp-fill { background: #58a8f8; box-shadow: inset 0 -2px 0 #3070c0; }
+.hpbar.stamina .hp-label { color: #a8d8ff; }
+.build-bar { width: 260px; max-width: 100%; font-size: 12px; padding: 1px 6px; border: 2px solid var(--box-frame); border-radius: 4px;
+  background: repeating-linear-gradient(-45deg, var(--hp-yellow) 0 8px, var(--box-bg) 8px 16px); font-weight: 600; }
+.build-bar span { background: var(--box-bg); padding: 0 4px; }
+
+/* held item and passive: Warcraft III's inventory spot (shown by that layout) */
+.items-box { flex: none; flex-direction: column; gap: 6px; padding: 6px; width: 120px; justify-content: center; }
+.inv-cell { border: 2px solid var(--slot-border); border-radius: var(--slot-radius); background: var(--slot-bg); padding: 3px 6px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
+.inv-cell.empty { background: var(--slot-locked-bg); border-style: dashed; }
+.inv-label { font-size: 10px; color: var(--label); font-weight: 600; letter-spacing: 0.5px; }
+.inv-name { font-size: 13px; font-weight: 600; }
+
+/* battle HP bar: an 'HP' tag and a dark track */
+.hpbar { display: flex; align-items: center; width: 200px; max-width: 100%; height: 12px; background: var(--hp-bg); border-radius: var(--hp-radius); padding: 2px 3px 2px 2px; }
+.hp-label { font-size: 9px; font-weight: 700; color: var(--hp-label); padding: 0 4px; line-height: 8px; text-shadow: none; }
+.hp-track { flex: 1; height: 6px; background: var(--hp-track); border-radius: calc(var(--hp-radius) / 2); overflow: hidden; }
+.hp-fill { height: 100%; border-radius: calc(var(--hp-radius) / 2); }
+.hp-fill.green { background: var(--hp-green); box-shadow: inset 0 -2px 0 var(--hp-green-dk); }
+.hp-fill.yellow { background: var(--hp-yellow); box-shadow: inset 0 -2px 0 var(--hp-yellow-dk); }
+.hp-fill.red { background: var(--hp-red); box-shadow: inset 0 -2px 0 var(--hp-red-dk); }
+
+/* several squads: a party-screen grid */
+.party { display: grid; grid-template-columns: repeat(6, minmax(0, 72px)); gap: 4px; width: 100%; }
+.party-cell { position: relative; background: var(--party-bg); border: 2px solid var(--party-border); border-radius: 5px; padding: 2px 3px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.party-cell:hover { border-color: var(--active); }
+.party-icon { width: 40px; height: 40px; image-rendering: pixelated; }
+.party-count { position: absolute; right: 4px; top: 1px; font-size: 11px; font-weight: 600; }
+.party-cell .hpbar { width: 100%; height: 8px; padding: 1px 2px; }
+.party-cell .hp-track { height: 4px; }
+.party-more { align-self: center; font-size: 13px; color: var(--label); padding-left: 4px; }
+
+/* 4 × 3 command card (Warcraft III's grid) */
+.card { flex: none; display: grid; grid-template-columns: repeat(var(--card-cols), var(--slot)); grid-auto-rows: var(--slot); gap: 4px; padding: 6px; align-content: center; }
+.slot { position: relative; padding: 0; background: var(--slot-bg); border: 2px solid var(--slot-border); border-radius: var(--slot-radius); display: flex; align-items: center; justify-content: center; }
+.slot:hover:not(:disabled) { border-color: var(--active); }
+.slot.active { background: var(--slot-active-bg); border-color: var(--active); box-shadow: inset 0 0 0 2px var(--slot-active-ring); }
+.slot.empty { background: none; border-color: var(--slot-locked-border); border-style: dashed; opacity: 0.45; cursor: default; }
+.slot.unwired .slot-icon { opacity: 0.55; }
+.slot.locked { background: var(--slot-locked-bg); border-color: var(--slot-locked-border); }
+.slot.locked .slot-icon { opacity: 0.4; }
+.slot.has-sub::after { content: ''; position: absolute; right: 3px; top: 3px; border: 4px solid transparent; border-left-color: var(--key); border-top-color: var(--key); transform: rotate(135deg); }
+.slot.nope { animation: nope 0.25s; }
+@keyframes nope { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+.slot-icon { width: 36px; height: 36px; image-rendering: pixelated; }
+.slot-icon.portrait-icon { width: 40px; height: 40px; border-radius: 3px; }
+.slot-key { position: absolute; left: 3px; top: 0; font-size: 11px; font-weight: 700; color: var(--key); }
+.slot-name { display: none; }
+.slot .over-lock { right: 1px; bottom: 1px; width: 16px; height: 16px; }
+
+/* Warcraft III tooltip, above the command card */
+.tooltip { position: absolute; right: 8px; bottom: calc(var(--inset, 190px) + 8px); width: min(320px, calc(100vw - 16px)); font-size: 13px; line-height: 1.35; pointer-events: none; z-index: 5; }
+.tip-head { display: flex; gap: 6px; align-items: baseline; }
+.tip-name { font-weight: 600; font-size: 15px; }
+.tip-key { color: var(--active); font-weight: 600; }
+.tip-cost { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0; font-size: 12px; }
+.tip-cost-label { color: var(--label); font-weight: 600; }
+.tip-res { display: inline-flex; align-items: center; gap: 3px; }
+.tip-res-icon { width: 16px; height: 16px; image-rendering: pixelated; }
+.tip-text { margin-top: 2px; }
+.tip-lock { margin-top: 4px; color: var(--hp-red-dk); font-weight: 600; }
+.tip-soon { margin-top: 4px; color: var(--label); font-style: italic; }
+
+.deselect { position: absolute; right: 8px; bottom: calc(var(--inset, 190px) + 8px); display: none; font-size: 16px; font-weight: 600; padding: 10px 14px; }
+
+.select-box { position: fixed; display: none; border: 1px solid var(--select-border); background: var(--select-fill); pointer-events: none; z-index: 10; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  :root { --console-h: 124px; --slot: 34px; }
+  .console { gap: 4px; padding: 4px; }
+  .settings { font-size: 13px; padding: 8px 10px; }
+  .menu-btn { padding: 4px 8px; font-size: 12px; }
+  .debug-icon { width: 18px; height: 18px; }
+  .row { margin: 0; }
+  .label { min-width: 0; font-size: 10px; width: 100%; margin-top: 2px; }
+  .opt { padding: 5px 5px 5px 12px; }
+  .minimap { width: 100px; height: 100px; }
+  .resources { gap: 8px; font-size: 13px; padding: 2px 8px; }
+  .res.extra { display: none; }
+  .res-icon { width: 18px; height: 18px; }
+  .help { top: 46px; }
+  .selection { font-size: 12px; padding: 4px 6px; }
+  .portrait-box, .sel-slots, .sel-order, .sel-desc, .items-box, .pip-text { display: none !important; }
+  .selection .hpbar { width: 100%; max-width: 160px; height: 12px; }
+  .sel-name { font-size: 15px; }
+  .sel-sub { font-size: 11px; }
+  .pip { width: 8px; height: 8px; }
+  .build-bar { font-size: 10px; }
+  .party { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .party-cell:nth-child(n+9) { display: none; }
+  .party-icon { width: 24px; height: 24px; }
+  .card { padding: 3px; gap: 3px; }
+  .slot-icon { width: 24px; height: 24px; }
+  .slot-icon.portrait-icon { width: 28px; height: 28px; }
+  .slot-key { font-size: 9px; }
+  .slot .over-lock { width: 12px; height: 12px; }
+  .slot.has-sub::after { border-width: 3px; }
+  .tooltip { font-size: 12px; }
+  .hero-btn { width: 48px; }
+  .hero-name { display: none; }
+  .hero-icon { width: 26px; height: 26px; }
+  .party-slot { width: 34px; height: 34px; }
+  .party-slot-icon { width: 28px; height: 28px; }
+  .idle-icon { width: 26px; height: 26px; }
+}
+@media (max-width: 420px) {
+  .top-right { flex-direction: column-reverse; align-items: flex-end; }
+}
+
+/* layout picker: schematic thumbnails (lobby and Settings → Display) */
+.layout-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.lay-btn { background: none; border: 2px solid transparent; border-radius: 5px; padding: 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 84px; }
+.lay-btn:hover { background: var(--opt-hover); }
+.lay-btn.active { border-color: var(--active); }
+.lay-thumb { position: relative; width: 72px; height: 45px; background: #8cb060; border: 2px solid var(--box-frame); border-radius: 2px; overflow: hidden; }
+.lt { position: absolute; }
+.lt-strip { background: #3a4868; }
+.lt-map { background: #284028; outline: 1px solid #f8f8f0; }
+.lt-card { background: repeating-linear-gradient(90deg, #f8f8f0 0 3px, #8890a0 3px 4px); outline: 1px solid #303040; }
+.lt-panel { background: #f8f8f0; outline: 1px solid #303040; }
+.lt-bar { background: #f8f8f0; outline: 1px solid #303040; }
+.lt-icon { background: #f8d038; outline: 1px solid #303040; }
+.lay-name { font-size: 11px; font-weight: 600; text-align: center; line-height: 1.1; }
+.lay-btn.active .lay-name { color: var(--active); }
+@media (max-width: 700px), (max-height: 500px) {
+  .lay-btn { width: 64px; }
+  .lay-thumb { width: 56px; height: 35px; }
+  .lay-name { font-size: 10px; }
+}
+
+/* ---------- 2.2 parts: squad cards, production side bar, party rows, radial ring (hidden unless a layout uses them) ---------- */
+.squad-cards, .prod-panel, .sidebar-bg, .ctx-hint { display: none; }
+.party-slot-info { display: none; }
+/* squad cards (Company of Heroes / Dawn of War II, Total War) */
+.squad-cards { position: absolute; gap: 5px; align-items: flex-end; }
+.squad-card { position: relative; width: 96px; padding: 3px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
+.squad-card.sel { border-color: var(--active); box-shadow: var(--box-shadow), 0 0 0 2px var(--slot-active-ring); }
+.sc-portrait { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 3px; background: var(--portrait-bg); align-self: center; }
+.sc-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-name { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.squad-card .hpbar { width: 100%; height: 8px; padding: 1px 2px; }
+.squad-card .hp-track { height: 4px; }
+.squad-card .pip { width: 7px; height: 7px; border-width: 1px; }
+.sc-order { position: absolute; right: 3px; top: 2px; font-size: 9px; color: var(--label); }
+/* production side bar (Command & Conquer) */
+.prod-panel { flex-direction: column; gap: 4px; padding: 4px; min-height: 0; }
+.prod-tabs { display: flex; gap: 2px; }
+.prod-tab { flex: 1; background: var(--slot-locked-bg); border: 2px solid var(--slot-border); border-radius: 4px 4px 0 0; padding: 3px 2px; font-size: 11px; font-weight: 600; }
+.prod-tab.active { background: var(--slot-active-bg); border-color: var(--active); color: var(--active); }
+.prod-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 62px; gap: 3px; overflow-y: auto; min-height: 0; }
+.prod-btn { position: relative; padding: 2px; background: var(--slot-bg); border: 2px solid var(--slot-border); border-radius: var(--slot-radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.prod-btn:hover { border-color: var(--active); }
+.prod-btn.locked { background: var(--slot-locked-bg); }
+.prod-btn.locked .prod-icon { opacity: 0.45; }
+.prod-icon { width: 30px; height: 30px; image-rendering: pixelated; }
+.prod-icon.portrait-icon { width: 34px; height: 34px; border-radius: 3px; }
+.prod-name { font-size: 9.5px; line-height: 1.05; text-align: center; max-height: 2.1em; overflow: hidden; }
+/* party rows (Party Bar layout) */
+.party-slot-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.party-slot-kind { font-size: 10px; color: var(--label); }
+/* Halo Wars hint */
+.ctx-hint { position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }

@@ -1,0 +1,41 @@
+/* Squad Cards (Company of Heroes, with Dawn of War II's squad bar): every squad you own has a card on screen
+   at all times (portrait, HP, members, current order), in a row above the bottom-centre info panel; click a
+   card to select it, Shift-click to add, double-click to jump the camera. From the CoH screenshot: minimap
+   bottom-left with the resources stacked right next to it, the selected unit's portrait and info in the
+   centre, a big command grid bottom-right. Menu stays top-left. */
+body[data-layout="coh"] { --slot: 58px; }
+body[data-layout="coh"] .console { background: none !important; border: 0 !important; box-shadow: none !important; height: auto; align-items: flex-end; gap: 8px; pointer-events: none; }
+body[data-layout="coh"] .console > * { pointer-events: auto; }
+body[data-layout="coh"] .minimap-box { order: 0; }
+body[data-layout="coh"] .minimap { width: 150px; height: 150px; }
+/* resources leave the top bar and sit in a column beside the minimap, like CoH's manpower / munitions / fuel */
+body[data-layout="coh"] .resources { position: fixed; left: 176px; bottom: 8px; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 10px; font-size: 15px; }
+body[data-layout="coh"] .res.extra { border-left: 0; margin-left: 0; padding-left: 0; border-top: 2px solid var(--box-inner); padding-top: 3px; }
+body[data-layout="coh"] .portrait-box { order: 1; margin-left: 112px; width: 128px; height: 128px; }
+body[data-layout="coh"] .portrait { width: 116px; height: 116px; }
+body[data-layout="coh"] .portrait.pixel { width: 80px; height: 80px; }
+body[data-layout="coh"] .selection { order: 2; flex: 0 1 420px; height: 128px; }
+body[data-layout="coh"] .items-box { order: 3; }
+body[data-layout="coh"] .card { order: 4; margin-left: auto; }
+body[data-layout="coh"] .console[data-sel="none"] .portrait-box { display: none; }
+body[data-layout="coh"] .console[data-sel="none"] .selection { visibility: hidden; }
+/* the squad bar */
+body[data-layout="coh"] .squad-cards { display: flex; flex-wrap: wrap-reverse; left: 300px; right: 300px; bottom: 146px; max-height: 172px; overflow: hidden; }
+body[data-layout="coh"] .squad-card { width: 76px; }
+body[data-layout="coh"] .sc-portrait { width: 44px; height: 44px; }
+body[data-layout="coh"] .idle-btn { display: flex; left: 8px; bottom: 176px; }
+
+@media (max-width: 700px), (max-height: 500px) {
+  body[data-layout="coh"] { --slot: 34px; }
+  body[data-layout="coh"] .console { gap: 4px; }
+  body[data-layout="coh"] .minimap { width: 84px; height: 84px; }
+  body[data-layout="coh"] .resources { position: static; flex-direction: row; gap: 8px; padding: 2px 8px; font-size: 13px; }
+  body[data-layout="coh"] .selection { height: auto; align-self: stretch; flex: 1 1 auto; }
+  body[data-layout="coh"] .console[data-sel="none"] .selection { display: none; }
+  body[data-layout="coh"] .squad-cards { left: 4px; right: 4px; bottom: calc(var(--inset, 124px) + 4px); flex-wrap: nowrap; overflow-x: auto; max-height: none; }
+  body[data-layout="coh"] .squad-card { width: 50px; }
+  body[data-layout="coh"] .sc-portrait { width: 34px; height: 34px; }
+  body[data-layout="coh"] .sc-name, body[data-layout="coh"] .sc-order { display: none; }
+  body[data-layout="coh"] .idle-btn { bottom: calc(var(--inset, 124px) + 76px); }
+}
+body[data-layout="coh"] .console[data-sel="none"] .card { visibility: hidden; }

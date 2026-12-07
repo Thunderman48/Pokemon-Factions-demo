@@ -1,0 +1,50 @@
+/* PokeWar's own layout, built from the wiki's features: a Pokémon battle screen on RTS bones.
+   - Party strip, top-left: the 10 party slots (your party is your deck): worker, 7 free, sub-legendary,
+     legendary, each with its icon and how many squads are alive; click one to select all its squads.
+   - Top-right: Berries, Stones, Mega Stones, upkeep and captured points, then the CC tier and clock;
+     the minimap is a small corner panel under them.
+   - Bottom-left: the selection as a battle HP box (name, HP, member pips, item, passive, stamina).
+   - Bottom-right: the command card as the FIGHT menu: skills on top, orders below, names on the buttons. */
+body[data-layout="pokewar"] .party-strip { display: flex; position: absolute; left: 136px; top: 8px; }
+body[data-layout="pokewar"] .top-center { display: flex; position: absolute; right: 8px; top: 54px; padding: 3px 10px; font-size: 14px; }
+body[data-layout="pokewar"] .console {
+  background: none !important; border: 0 !important; box-shadow: none !important;
+  height: auto; align-items: flex-end; gap: 8px; pointer-events: none;
+}
+body[data-layout="pokewar"] .console > * { pointer-events: auto; }
+body[data-layout="pokewar"] .minimap-box { position: fixed; right: 8px; top: 94px; }
+body[data-layout="pokewar"] .minimap { width: 128px; height: 128px; }
+body[data-layout="pokewar"] .portrait-box { order: 0; width: 120px; height: 120px; border-radius: 50%; }
+body[data-layout="pokewar"] .portrait { width: 104px; height: 104px; }
+body[data-layout="pokewar"] .portrait.pixel { width: 72px; height: 72px; }
+/* the battle HP box: a wide box with a slanted right end */
+body[data-layout="pokewar"] .selection { order: 1; flex: 0 1 430px; min-height: 120px; border-radius: var(--box-radius) 28px var(--box-radius) var(--box-radius); }
+body[data-layout="pokewar"] .sel-name { font-size: 20px; }
+body[data-layout="pokewar"] .selection .hpbar { width: 100%; max-width: 300px; }
+body[data-layout="pokewar"] .card { order: 2; margin-left: auto; --card-cols: 4; grid-template-columns: repeat(4, 100px); grid-auto-rows: 42px; }
+body[data-layout="pokewar"] .slot { justify-content: flex-start; gap: 4px; padding: 0 4px; }
+body[data-layout="pokewar"] .slot-icon { width: 28px; height: 28px; flex: none; }
+body[data-layout="pokewar"] .slot-icon.portrait-icon { width: 30px; height: 30px; }
+body[data-layout="pokewar"] .slot-key { left: auto; right: 3px; top: auto; bottom: 0; }
+body[data-layout="pokewar"] .slot-name { display: block; font-size: 11px; line-height: 1.05; text-align: left; overflow: hidden; max-height: 2.2em; }
+body[data-layout="pokewar"] .slot.empty { visibility: hidden; }
+/* FIGHT menu: the squad's three skills on the top row, each in its own colour like move-type buttons */
+body[data-layout="pokewar"] .console:is([data-sel="squads"], [data-sel="many"]) .card:not(.sub-open) .slot:nth-child(n+9) { order: -1; }
+body[data-layout="pokewar"] .slot[data-cmd="skill1"] { background: linear-gradient(#fff8d8, #f8e090); }
+body[data-layout="pokewar"] .slot[data-cmd="skill2"] { background: linear-gradient(#e0f0ff, #a8d0f8); }
+body[data-layout="pokewar"] .slot[data-cmd="skill3"] { background: linear-gradient(#ffe8f4, #f8b8d8); }
+body[data-layout="pokewar"] .idle-btn { display: flex; left: 8px; bottom: calc(var(--inset, 190px) + 6px); }
+
+@media (max-width: 700px), (max-height: 500px) {
+  body[data-layout="pokewar"] .party-strip { left: 8px; top: 40px; padding: 2px 4px; }
+  body[data-layout="pokewar"] .party-slot:nth-child(n+5) { display: none; }
+  body[data-layout="pokewar"] .top-center { top: 76px; font-size: 12px; padding: 2px 6px; }
+  body[data-layout="pokewar"] .top-center .res-icon { display: none; }
+  body[data-layout="pokewar"] .minimap-box { top: 104px; }
+  body[data-layout="pokewar"] .minimap { width: 84px; height: 84px; }
+  body[data-layout="pokewar"] .selection { min-height: 0; align-self: stretch; }
+  body[data-layout="pokewar"] .card { grid-template-columns: repeat(4, var(--slot)); grid-auto-rows: var(--slot); }
+  body[data-layout="pokewar"] .slot { justify-content: center; padding: 0; }
+  body[data-layout="pokewar"] .slot-name { display: none; }
+  body[data-layout="pokewar"] .slot-icon { width: 24px; height: 24px; }
+}

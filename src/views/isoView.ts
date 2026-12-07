@@ -1,0 +1,847 @@
+// The isometric view, drawn with PixiJS. Static art (terrain, water, cliff occluders, props,
+// buildings) comes pre-baked from the art worker; units are pooled sprites sorted by depth every
+// frame; fog is drawn into a render texture and multiplied over the scene; runtime shaders animate
+// water and colour-grade the world per art pack.
+import {
+  Application, BufferImageSource, ColorMatrixFilter, Container, Matrix, Graphics, Mesh, MeshGeometry, Rectangle, RenderTexture, Sprite, Texture,
+} from 'pixi.js';
+import { CONFIG } from '../config';
+import { Projection, pmdRow } from '../geo/projection';
+import { makeCanvas } from '../art/pixel';
+import { fbm } from '../render/util';
+import { getPixelPack } from '../packs';
+import type { BakeResult } from '../render/bake';
+import { BakeClient } from '../render/client';
+import { makeProj, terrainPolys } from '../render/terrain';
+import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
+import type { Member, Squad } from '../sim/world';
+import type { Building } from '../sim/map';
+import { frameAnchor, frameAt } from '../sprites/pmd';
+import { GradeFilter, TiltShiftFilter, WaterFilter } from './filters';
+import { buildGpuScene, type GpuScene } from '../gpu/scene';
+import { PLAYER } from '../sim/scene';
+import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
+import { GPU_PACKS } from '../packs';
+import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
+import { drawHpBar } from './hpBars';
+import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
+import { Ambient } from './ambient';
+import { BuildingVfx } from './vfx';
+import { silhouetteTex, Xray } from './xray';
+import type { View, ViewCtx } from './View';
+
+const frameCache = new Map<string, Texture>();
+const sheetCache = new Map<HTMLImageElement, Texture>();
+const ringCache = new Map<string, { tex: Texture; ax: number; ay: number }>();
+
+function nearest(tex: Texture): Texture {
+  tex.source.scaleMode = 'nearest';
+  return tex;
+}
+
+function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): Texture {
+  const source = new BufferImageSource({
+    resource: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width: w, height: h, scaleMode: smooth ? 'linear' : 'nearest',
+  });
+  return new Texture({ source });
+}
+
+interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; member: Member }
+interface Sway { s: Sprite; phase: number; amp: number }
+interface Anim { s: Sprite; frames: Texture[]; phase: number }
+
+export class IsoView implements View {
+  readonly canvas: HTMLCanvasElement;
+  private proj!: Projection;
+  /** The view's stage node: `root` (world and fog, which the tilt-shift may blur) and the HP bars over it. */
+  private top = new Container();
+  private root = new Container();
+  private tilt = [new TiltShiftFilter([1, 0], false), new TiltShiftFilter([0, 1], true)];
+  private tiltOn = false;
+  private worldLayer = new Container();
+  private waterLayer = new Container();
+  private groundLayer = new Container();
+  private objects = new Container();
+  /** Damaged-building smoke and fire, drawn over the objects. */
+  private vfx = new BuildingVfx();
+  /** Chimney smoke, water sparkles, butterflies and birds. */
+  private ambient = new Ambient();
+  /** Outlines of units hidden behind buildings. */
+  private xray = new Xray();
+  private fogRoot = new Container();
+  private fogWorld = new Container();
+  private fogSprite!: Sprite;
+  private fogRT!: RenderTexture;
+  private fogCanvas: HTMLCanvasElement;
+  private fogTex: Texture;
+  private fogVersion = -1;
+  private fogWasEnabled: boolean | null = null;
+  private units = new Map<number, UnitSprites>();
+  /** HP bars, in screen space above the fog. */
+  private bars = new Graphics();
+  /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
+  private footSel = new Graphics();
+  /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
+  private pickList: { obj: Sprite | Mesh; key: number; id: number; data?: Uint8Array | Uint8ClampedArray; tw?: number; th?: number }[] = [];
+  private portraits = new Map<number, string>();
+  private markers: Sprite[] = [];
+  private staticTextures: Texture[] = [];
+  private staticSprites: Container[] = [];
+  private sway: Sway[] = [];
+  private anims: Anim[] = [];
+  private builtFor = '';
+  private cache = new Map<string, BakeResult>();
+  private client = new BakeClient();
+  private water = new WaterFilter();
+  // the grade draws at the resolution of its target, so the supersampled Retro pass stays sharp
+  private grade = Object.assign(new GradeFilter(), { resolution: 'inherit' as const });
+  private time = 0;
+  private cam = { x: 0, y: 0 }; // world px at screen centre
+  zoom = CONFIG.camera.startZoom;
+  private sw = 0;
+  // Retro pixelization: the world is drawn into a fine texture at the art resolution, averaged down
+  // into a coarse one, and shown with hard square pixels
+  private pixHolder = new Container();
+  private pixHi: RenderTexture | null = null;
+  private pixLo: RenderTexture | null = null;
+  private pixDown = new Sprite();
+  private pixSprite = new Sprite();
+  private sh = 0;
+  /** Last bake time in ms (shown for performance checks). */
+  lastBakeMs = 0;
+
+  constructor(private app: Application, private ctx: ViewCtx) {
+    this.canvas = app.canvas;
+    this.objects.sortableChildren = true;
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
+    this.root.addChild(this.worldLayer);
+    this.top.addChild(this.root);
+    for (const f of this.tilt) f.resolution = 'inherit';
+    this.fogRoot.addChild(this.fogWorld);
+    // big enough for the playable map plus its boundary ring; smaller scenes use the top-left part
+    const fr = (CONFIG.map.size + 2 * CONFIG.art.boundary.width) * CONFIG.art.fog.res;
+    this.fogCanvas = makeCanvas(fr, fr);
+    this.fogTex = Texture.from(this.fogCanvas);
+    this.fogTex.source.scaleMode = 'linear';
+    this.waterLayer.filters = [this.water];
+    this.proj = new Projection(ctx.tileSize);
+  }
+
+  async activate(progress?: (fraction: number, label: string) => void) {
+    this.app.stage.addChild(this.top);
+    await this.rebuild(progress);
+  }
+
+  deactivate() {
+    this.app.stage.removeChild(this.top);
+  }
+
+  private gpu: GpuScene | null = null;
+  private gpuSeason = '';
+
+  private artKey(): string {
+    const c = this.ctx;
+    if (GPU_PACKS.has(c.packId)) return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
+    return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
+  }
+
+  async rebuild(progress?: (fraction: number, label: string) => void) {
+    const key = this.artKey();
+    if (key === this.builtFor) return;
+    const center = this.builtFor ? this.getCenter() : null;
+    const map = this.ctx.world.map;
+    if (this.ctx.scene === 'map')
+      for (const b of map.buildings) {
+        if (b.kind === 'command' && b.team === PLAYER) b.tier = this.ctx.tier; // the enemy camp keeps its own tier
+        b.construction = this.ctx.construction;
+      }
+    if (GPU_PACKS.has(this.ctx.packId)) {
+      // the Retro, Toon and Painted styles are drawn live on the GPU: no pixel bake
+      progress?.(0.3, 'Building the scene');
+      await new Promise((r) => setTimeout(r, 0));
+      const t0 = performance.now();
+      this.clearStatic();
+      this.gpu = buildGpuScene(map, this.ctx.tileSize, this.ctx.season, gpuStyleOf(this.ctx.packId));
+      this.gpuSeason = this.ctx.season;
+      this.lastBakeMs = performance.now() - t0;
+      this.builtFor = key;
+      this.proj = new Projection(this.ctx.tileSize);
+      this.applyGpu(this.gpu);
+      this.vfx.setBuildings(map, this.proj);
+      this.ambient.setScene(map, this.proj, this.objects);
+      this.fogVersion = -1;
+      if (center) this.setCenter(center.x, center.y);
+      return;
+    }
+    let result = this.cache.get(key);
+    if (!result) {
+      result = await this.client.bake({ pack: this.ctx.packId, T: this.ctx.tileSize, map: map.toData() }, progress ?? (() => {}));
+      this.cache.set(key, result);
+      while (this.cache.size > 2) this.cache.delete(this.cache.keys().next().value!);
+    }
+    this.lastBakeMs = result.ms;
+    this.builtFor = key;
+    this.proj = new Projection(this.ctx.tileSize);
+    this.applyBake(result);
+    this.vfx.setBuildings(map, this.proj);
+    this.ambient.setScene(map, this.proj, this.objects);
+    this.fogVersion = -1;
+    if (center) this.setCenter(center.x, center.y);
+  }
+
+  // ---------------- static art ----------------
+
+  private clearStatic() {
+    this.xray.clear();
+    this.waterLayer.filters = [this.water];
+    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); }
+    this.units.clear();
+    for (const m of this.markers) m.destroy();
+    this.markers = [];
+    for (const s of this.staticSprites) s.destroy();
+    this.staticSprites = [];
+    this.waterLayer.removeChildren();
+    this.groundLayer.removeChildren();
+    this.objects.removeChildren();
+    for (const t of this.staticTextures) t.destroy(true);
+    this.staticTextures = [];
+    this.sway = [];
+    this.anims = [];
+    this.fogWorld.removeChildren().forEach((c) => c.destroy());
+    if (this.gpu) { this.gpu.destroy(); this.gpu = null; }
+  }
+
+  private applyBake(r: BakeResult) {
+    this.clearStatic();
+    const own = (t: Texture) => { this.staticTextures.push(t); return t; };
+    const add = (parent: Container, s: Sprite) => { parent.addChild(s); this.staticSprites.push(s); return s; };
+
+    for (const c of r.chunks) {
+      const g = add(this.groundLayer, new Sprite(own(bufTex(c.w, c.h, c.data))));
+      g.position.set(c.x, c.y);
+      if (c.water) {
+        const wsp = add(this.waterLayer, new Sprite(own(bufTex(c.w, c.h, c.water))));
+        wsp.position.set(c.x, c.y);
+      }
+    }
+    // atlas frames
+    const smooth = false;
+    const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data, smooth)));
+    const occPages = pageTex(r.occPages);
+    for (const o of r.occluders) {
+      const t = own(new Texture({ source: occPages[o.frame.page].source, frame: new Rectangle(o.frame.x, o.frame.y, o.frame.w, o.frame.h) }));
+      const s = add(this.objects, new Sprite(t));
+      s.position.set(o.x, o.y);
+      s.zIndex = o.key;
+    }
+    const propPages = pageTex(r.propPages);
+    const frameTex = r.propFrames.map((f) => own(new Texture({ source: propPages[f.page].source, frame: new Rectangle(f.x, f.y, f.w, f.h) })));
+    const pack = getPixelPack(this.ctx.packId);
+    for (const inst of r.instances) {
+      const f = r.propFrames[inst.frame];
+      const s = add(this.objects, new Sprite(frameTex[inst.frame]));
+      // pivot at the ground point so wind sway bends the top, not the base
+      s.anchor.set(inst.ax / f.w, inst.ay / f.h);
+      s.position.set(inst.px, inst.py);
+      s.scale.set(inst.scale);
+      s.zIndex = inst.key;
+      const phase = (inst.tile * 0.618) % (Math.PI * 2);
+      if (inst.kind === 'tree' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.035 * pack.wind });
+      if (inst.kind === 'grass' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.08 * pack.wind });
+      if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
+    }
+    const occ: { obj: Sprite; key: number; id: number }[] = [];
+    this.pickList = [];
+    this.portraits.clear();
+    for (const b of r.buildings) {
+      const s = add(this.objects, new Sprite(own(bufTex(b.w, b.h, b.data, smooth))));
+      s.position.set(b.x, b.y);
+      s.scale.set(b.scale);
+      s.zIndex = b.key;
+      occ.push({ obj: s, key: b.key, id: b.id });
+      this.pickList.push({ obj: s, key: b.key, id: b.id, data: b.data, tw: b.w, th: b.h });
+    }
+    this.xray.setBuildings(occ);
+    this.pendingFogBuildings = occ;
+    this.ctx.minimap = r.minimap;
+    this.grade.set(pack.grade);
+    this.worldLayer.filters = GradeFilter.neutral(pack.grade) ? null : [this.grade];
+    this.buildFogMesh();
+  }
+
+  private applyGpu(g: GpuScene) {
+    this.waterLayer.filters = null; // the water shader animates itself
+    for (const m of g.ground) { this.groundLayer.addChild(m); this.staticSprites.push(m); }
+    for (const m of g.water) { this.waterLayer.addChild(m); this.staticSprites.push(m); }
+    for (const o of g.objects) { o.mesh.zIndex = o.key; this.objects.addChild(o.mesh); this.staticSprites.push(o.mesh); }
+    this.xray.setBuildings(g.buildings.map((b) => ({ obj: b.mesh, key: b.key })));
+    this.pickList = g.buildings.map((b) => ({ obj: b.mesh, key: b.key, id: b.id }));
+    this.portraits.clear();
+    this.pendingFogBuildings = g.buildings.map((b) => ({ obj: b.mesh, id: b.id }));
+    this.ctx.minimap = g.minimap;
+    this.setGpuGrade();
+    this.buildFogMesh();
+  }
+
+  private setGpuGrade() {
+    const style = GPU_STYLES[gpuStyleOf(this.ctx.packId)];
+    this.grade.set(style.grade[this.ctx.season]);
+    this.worldLayer.filters = [this.grade];
+  }
+
+  /** Fog drawn over the same surfaces as the terrain, in painter order, coloured by the fog texture. */
+  private buildFogMesh() {
+    const map = this.ctx.world.map;
+    const n = map.n;
+    const T = this.ctx.tileSize;
+    const polys = terrainPolys(map, makeProj(T, T * CONFIG.cliffHeightTiles));
+    const keyOf = (q: (typeof polys)[number]) => {
+      const i = q.owner % n, j = Math.floor(q.owner / n);
+      const base = map.raised(i, j) ? i + j + map.topHeight(i, j) : -1000 + (q.face ? 1 : 0);
+      return base + (q.face ? -0.001 : 0);
+    };
+    polys.sort((a, b) => keyOf(a) - keyOf(b));
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const fogTiles = this.fogCanvas.width / CONFIG.art.fog.res;
+    for (const q of polys) {
+      const base = pos.length / 2;
+      const ci = (q.owner % n) + 0.5, cj = Math.floor(q.owner / n) + 0.5;
+      for (const v of q.pts) {
+        const [sx, sy] = this.proj.p(v[0], v[1], v[2]);
+        pos.push(sx, sy);
+        let ux = v[0], uy = v[1];
+        if (q.face) { ux += (ci - ux) * 0.3; uy += (cj - uy) * 0.3; }
+        uv.push(ux / fogTiles, uy / fogTiles);
+      }
+      for (let k = 1; k + 1 < q.pts.length; k++) idx.push(base, base + k, base + k + 1);
+    }
+    const geometry = new MeshGeometry({ positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(idx) });
+    this.fogWorld.addChild(new Mesh({ geometry, texture: this.fogTex }));
+    this.buildFogBuildings();
+  }
+
+  /**
+   * Fog per building, like Warcraft III: each building is drawn into the fog layer as one white silhouette
+   * (baked once per rebuild), tinted by the fog on its own footprint. Otherwise a tall building at the edge
+   * of vision is blacked out where it rises over unexplored tiles behind it.
+   */
+  private buildFogBuildings() {
+    const list = this.pendingFogBuildings;
+    this.pendingFogBuildings = [];
+    this.fogBuildings = [];
+    const white = new ColorMatrixFilter();
+    white.matrix = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0];
+    const byId = new Map(this.ctx.world.map.buildings.map((b) => [b.id, b]));
+    for (const { obj, id } of list) {
+      const b = byId.get(id);
+      if (!b) continue;
+      const copy = obj instanceof Sprite ? Object.assign(new Sprite(obj.texture), { position: obj.position, scale: obj.scale }) : (new Mesh({ geometry: obj.geometry, shader: obj.shader } as never) as unknown as Mesh);
+      const holder = new Container();
+      holder.addChild(copy);
+      holder.filters = [white];
+      const r = holder.getLocalBounds();
+      const x0 = Math.floor(r.minX), y0 = Math.floor(r.minY), w = Math.ceil(r.maxX) - x0, h = Math.ceil(r.maxY) - y0;
+      if (w <= 0 || h <= 0) { holder.destroy({ children: true }); continue; }
+      const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+      this.app.renderer.render({ container: holder, target: rt, clear: true, clearColor: [0, 0, 0, 0], transform: new Matrix().translate(-x0, -y0) });
+      holder.destroy({ children: true });
+      this.staticTextures.push(rt);
+      const s = new Sprite(rt);
+      s.position.set(x0, y0);
+      this.fogWorld.addChild(s);
+      this.fogBuildings.push({ s, b });
+    }
+    white.destroy();
+  }
+
+  // ---------------- per frame ----------------
+
+  private resizeIfNeeded() {
+    const w = this.app.screen.width, h = this.app.screen.height;
+    if (w === this.sw && h === this.sh && this.fogRT) return;
+    this.sw = w; this.sh = h;
+    this.fogRT?.destroy(true);
+    this.fogRT = RenderTexture.create({ width: w, height: h, resolution: this.app.renderer.resolution });
+    if (this.fogSprite) this.fogSprite.texture = this.fogRT;
+    else {
+      this.fogSprite = new Sprite(this.fogRT);
+      this.fogSprite.blendMode = 'multiply';
+    }
+    this.root.addChild(this.fogSprite);
+    this.top.addChild(this.bars); // HP bars stay above the fog and outside the tilt-shift
+  }
+
+  render(dt: number) {
+    this.resizeIfNeeded();
+    this.clampCamera();
+    this.time += dt;
+    const z = this.zoom;
+    const ox = Math.round(this.sw / 2 - this.cam.x * z), oy = Math.round(this.sh / 2 - this.cam.y * z);
+    if (this.ctx.packId === 'retro' && this.gpu && z >= 1) this.pixelize(z, ox, oy);
+    else {
+      this.unpixelize();
+      this.worldLayer.position.set(ox, oy);
+      this.worldLayer.scale.set(z);
+    }
+    this.fogWorld.position.set(ox, oy);
+    this.fogWorld.scale.set(z);
+    this.syncTilt();
+    const pack = getPixelPack(this.ctx.packId);
+    this.water.update(this.time, pack.waterAnim, z, ox, oy);
+    if (this.gpu) {
+      this.gpu.update(this.time);
+      if (this.gpuSeason !== this.ctx.season) {
+        this.gpuSeason = this.ctx.season;
+        this.gpu.setSeason(this.ctx.season);
+        this.ctx.minimap = this.gpu.minimap;
+        this.setGpuGrade();
+      }
+    }
+    for (const w of this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
+    for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
+
+    this.vfx.update(dt, this.ctx.damaged, this.ctx.tileSize);
+    this.ambient.update(dt);
+    this.syncUnits();
+    this.syncMarkers();
+    this.syncFog();
+    this.syncFootSel();
+    this.syncBars(ox, oy);
+  }
+
+  /** Miniature only, when the setting is on: blur the world and fog toward the top and bottom edges. */
+  private syncTilt() {
+    const on = !!this.gpu && this.ctx.packId === 'miniature' && this.ctx.tiltShift;
+    if (on !== this.tiltOn) {
+      this.tiltOn = on;
+      this.root.filters = on ? this.tilt : null;
+      this.root.filterArea = on ? this.app.screen : undefined;
+    }
+    if (on) {
+      const m = CONFIG.art.miniature;
+      const vis = this.sh ? (this.sh - this.ctx.viewInsetBottom) / this.sh : 1;
+      for (const f of this.tilt) f.set(m.tiltBand, m.tiltFalloff, m.maxBlur, m.tiltSaturation, vis);
+    }
+  }
+
+  private syncFootSel() {
+    const g = this.footSel;
+    g.clear();
+    const b = this.ctx.world.selectedBuilding;
+    if (!b) return;
+    const e = 0.12;
+    const pts = [[b.x - e, b.y - e], [b.x + b.w + e, b.y - e], [b.x + b.w + e, b.y + b.h + e], [b.x - e, b.y + b.h + e]]
+      .flatMap(([x, y]) => this.proj.p(x, y, b.level));
+    const color = TEAM_COLORS[b.team] ?? TEAM_COLORS[0];
+    const pulse = 0.75 + 0.25 * Math.sin(this.time * 4);
+    g.poly(pts).fill({ color, alpha: 0.22 * pulse }).stroke({ color: 0xffffff, width: 5 / this.zoom, alpha: 0.5 * pulse }).stroke({ color, width: 3 / this.zoom, alpha: pulse });
+  }
+
+  /** Draw the world at 1 px per art pixel (world-locked, so pixels don't crawl when panning), then scale up. */
+  private pixelize(z: number, ox: number, oy: number) {
+    const x0 = Math.floor(this.cam.x - this.sw / 2 / z) - 1, y0 = Math.floor(this.cam.y - this.sh / 2 / z) - 1;
+    const w = Math.ceil(this.sw / z) + 3, h = Math.ceil(this.sh / z) + 3;
+    const ss = RETRO.supersample;
+    if (!this.pixLo || this.pixLo.width !== w || this.pixLo.height !== h) {
+      this.pixHi?.destroy(true); this.pixLo?.destroy(true);
+      this.pixHi = RenderTexture.create({ width: w, height: h, resolution: ss, scaleMode: 'linear', antialias: false });
+      this.pixLo = RenderTexture.create({ width: w, height: h, resolution: 1, scaleMode: 'nearest', antialias: false });
+      this.pixDown.texture = this.pixHi;
+      this.pixSprite.texture = this.pixLo;
+    }
+    if (this.worldLayer.parent !== this.pixHolder) {
+      this.pixHolder.addChild(this.worldLayer);
+      this.root.addChildAt(this.pixSprite, 0);
+    }
+    this.worldLayer.position.set(-x0, -y0);
+    this.worldLayer.scale.set(1);
+    const r = this.app.renderer;
+    r.render({ container: this.pixHolder, target: this.pixHi!, clear: true, clearColor: [0, 0, 0, 0] });
+    r.render({ container: this.pixDown, target: this.pixLo!, clear: true, clearColor: [0, 0, 0, 0] });
+    this.pixSprite.position.set(ox + x0 * z, oy + y0 * z);
+    this.pixSprite.scale.set(z);
+  }
+
+  private unpixelize() {
+    if (this.worldLayer.parent === this.root) return;
+    this.root.removeChild(this.pixSprite);
+    this.root.addChildAt(this.worldLayer, 0);
+  }
+
+  private shadowTex(shadow: number) {
+    const key = `shadow:${shadow}`;
+    let r = ringCache.get(key);
+    if (!r) {
+      const c = shadowCanvas(shadow);
+      r = { tex: nearest(Texture.from(c.canvas)), ax: c.ax, ay: c.ay };
+      ringCache.set(key, r);
+    }
+    return r;
+  }
+
+  /** Squad HP bars (hovered, selected, or all while Alt is held), above the squad's highest head. */
+  private syncBars(ox: number, oy: number) {
+    const g = this.bars;
+    g.clear();
+    const { world, sprites } = this.ctx;
+    const z = this.zoom;
+    for (const sq of world.squads) {
+      if (!(this.ctx.showAllBars || world.selected.has(sq) || this.ctx.hover === sq)) continue;
+      let top = Infinity, cx = 0, cnt = 0;
+      const a = sprites[sq.species].anims.idle;
+      for (const m of sq.members) {
+        if (!memberShown(this.ctx, m)) continue;
+        const [sx, sy] = this.proj.p(m.x, m.y, m.z);
+        top = Math.min(top, sy - a.footY - a.fh * 0.3);
+        cx += sx; cnt++;
+      }
+      if (!cnt) continue;
+      drawHpBar(g, ox + (cx / cnt) * z, oy + top * z - 3, z, sq.hp);
+    }
+  }
+
+  private ringTex(shadow: number, selected: boolean) {
+    const key = `${shadow}:${selected}`;
+    let r = ringCache.get(key);
+    if (!r) {
+      const c = ringCanvas(shadow, selected);
+      r = { tex: nearest(Texture.from(c.canvas)), ax: c.ax, ay: c.ay };
+      ringCache.set(key, r);
+    }
+    return r;
+  }
+
+  private frameTex(species: string, anim: 'idle' | 'walk' | 'attack', row: number, frame: number): Texture {
+    const key = `${species}:${anim}:${row}:${frame}`;
+    let t = frameCache.get(key);
+    if (!t) {
+      const a = this.ctx.sprites[species].anims[anim];
+      let sheet = sheetCache.get(a.img);
+      if (!sheet) { sheet = nearest(Texture.from(a.img)); sheetCache.set(a.img, sheet); }
+      t = new Texture({ source: sheet.source, frame: new Rectangle(frame * a.fw, row * a.fh, a.fw, a.fh) });
+      frameCache.set(key, t);
+    }
+    return t;
+  }
+
+  private syncUnits() {
+    const { world, sprites } = this.ctx;
+    const seen = new Set<number>();
+    this.xray.begin();
+    for (const m of world.members) {
+      seen.add(m.id);
+      let u = this.units.get(m.id);
+      if (!u) {
+        u = { body: new Sprite(), ring: new Sprite(), shadow: new Sprite(), member: m };
+        this.objects.addChild(u.shadow, u.ring, u.body);
+        this.units.set(m.id, u);
+      }
+      const shown = memberShown(this.ctx, m);
+      u.body.visible = u.ring.visible = u.shadow.visible = shown;
+      if (!shown) continue;
+      const sp = sprites[m.squad.species];
+      const [sx, sy] = this.proj.p(m.x, m.y, m.z);
+      const [dx, dy] = this.proj.screenDir(m.fx, m.fy);
+      const a = sp.anims[m.anim];
+      const row = pmdRow(dx, dy), fr = frameAt(a, m.animTime);
+      u.body.texture = this.frameTex(m.squad.species, m.anim, row, fr);
+      const rx = Math.round(sx), ry = Math.round(sy);
+      // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
+      const [ax, ay] = frameAnchor(a, row, fr, m.anim === 'attack' ? CONFIG.units.attackLunge : 0);
+      // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
+      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
+      const key = this.proj.keyAt(m.x, m.y, m.z);
+      u.body.zIndex = key + 0.0005;
+      const sel = world.selected.has(m.squad);
+      const sil = silhouetteTex(`${m.squad.species}:${m.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
+      this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
+      const rt = this.ringTex(sp.shadow, sel);
+      u.ring.texture = rt.tex;
+      u.ring.position.set(rx - rt.ax, ry - rt.ay);
+      u.ring.tint = sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team];
+      u.ring.alpha = sel ? 1 : CONFIG.unitUi.ringAlpha;
+      u.ring.zIndex = key + 0.0002;
+      const st = this.shadowTex(sp.shadow);
+      u.shadow.texture = st.tex;
+      u.shadow.position.set(rx - st.ax, ry - st.ay);
+      u.shadow.zIndex = key + 0.0001;
+    }
+    this.xray.end();
+    if (seen.size !== this.units.size)
+      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); }
+  }
+
+  private syncMarkers() {
+    const ms = this.ctx.markers;
+    while (this.markers.length < ms.length) {
+      const s = new Sprite();
+      this.objects.addChild(s);
+      this.markers.push(s);
+    }
+    this.markers.forEach((s, k) => {
+      const m = ms[k];
+      s.visible = !!m;
+      if (!m) return;
+      const rt = this.ringTex(2, true);
+      const z = this.ctx.world.map.heightAt(m.x, m.y);
+      const [sx, sy] = this.proj.p(m.x, m.y, z);
+      const sc = 1 + m.age * 1.2;
+      s.texture = rt.tex;
+      s.scale.set(sc);
+      s.position.set(sx - rt.ax * sc, sy - rt.ay * sc);
+      s.tint = m.color;
+      s.alpha = Math.max(0, 1 - m.age / 0.6);
+      s.zIndex = this.proj.keyAt(m.x, m.y, z) - 0.001;
+    });
+  }
+
+  private syncFog() {
+    const fog = this.ctx.fog;
+    // the boundary ring fades to black even with fog off
+    const ring = this.ctx.world.map.hasBoundary;
+    this.fogSprite.visible = fog.enabled || ring;
+    if (!this.fogSprite.visible) return;
+    const ver = fog.enabled ? fog.version : -2; // -1 (set on rebuild) always redraws
+    if (ver !== this.fogVersion || this.fogWasEnabled !== fog.enabled) {
+      this.fogVersion = ver;
+      this.fogWasEnabled = fog.enabled;
+      this.drawFog();
+    }
+    // cleared to black: whatever isn't over terrain (tree tops past the map's back edges) is dark like the void
+    this.app.renderer.render({ container: this.fogRoot, target: this.fogRT, clear: true, clearColor: [0, 0, 0, 1] });
+  }
+
+  private fogWarp: Float32Array | null = null;
+  private pendingFogBuildings: { obj: Sprite | Mesh; id: number }[] = [];
+  private fogBuildings: { s: Sprite; b: { x: number; y: number; w: number; h: number } }[] = [];
+
+  /**
+   * Soft, organic fog edges: the per-tile fog levels are sampled at CONFIG.art.fog.res per tile with a
+   * world-locked noise bend, then blurred (StarCraft II / WC3-like soft fog instead of tile squares).
+   */
+  private drawFog() {
+    const fog = this.ctx.fog, n = fog.n, A = CONFIG.art.fog, R = A.res, W = n * R, CW = this.fogCanvas.width;
+    const f = CONFIG.fog, Bd = CONFIG.art.boundary;
+    const map = this.ctx.world.map;
+    const lv = new Float32Array(n * n);
+    const P = map.play;
+    for (let k = 0; k < n * n; k++) {
+      const s = fog.state[k];
+      lv[k] = !fog.enabled || s === VISIBLE ? f.visible : s === EXPLORED ? f.explored : f.unexplored;
+      const i = k % n, j = (k / n) | 0;
+      const d = map.outside(i + 0.5, j + 0.5);
+      if (d > 0) {
+        // the boundary ring shows once the nearest edge of the playable map has been explored...
+        const src = fog.state[Math.min(P.y1 - 1, Math.max(P.y0, j)) * n + Math.min(P.x1 - 1, Math.max(P.x0, i))];
+        if (fog.enabled && src === UNEXPLORED) lv[k] = f.unexplored;
+        // ...and fades to black toward the map's outer edge
+        const t = Math.max(0, Math.min(1, (d - Bd.fadeFrom) / (Bd.width - Bd.fadeFrom)));
+        lv[k] *= 1 - t * t * (3 - 2 * t);
+      }
+    }
+    // each building takes the brightest fog level on its footprint (see buildFogBuildings)
+    for (const { s, b } of this.fogBuildings) {
+      let m = 0;
+      for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) m = Math.max(m, lv[j * n + i]);
+      const g = Math.round(255 * m);
+      s.tint = (g << 16) | (g << 8) | g;
+    }
+    if (!this.fogWarp || this.fogWarp.length !== W * W * 2) {
+      this.fogWarp = new Float32Array(W * W * 2);
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        const wx = (x + 0.5) / R, wy = (y + 0.5) / R;
+        this.fogWarp[(y * W + x) * 2] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 71) - 0.5) * 2 * A.warp;
+        this.fogWarp[(y * W + x) * 2 + 1] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 93) - 0.5) * 2 * A.warp;
+      }
+    }
+    let a = new Float32Array(W * W), b = new Float32Array(W * W);
+    const at = (i: number, j: number) => lv[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const o = y * W + x;
+      const tx = (x + 0.5) / R - 0.5 + this.fogWarp[o * 2], ty = (y + 0.5) / R - 0.5 + this.fogWarp[o * 2 + 1];
+      const i = Math.floor(tx), j = Math.floor(ty), u = tx - i, v = ty - j;
+      a[o] = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    }
+    for (let p = 0; p < A.blur; p++) {
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(W - 1, Math.max(0, y + dy));
+          s += a[yy * W + xx];
+        }
+        b[y * W + x] = s / 9;
+      }
+      [a, b] = [b, a];
+    }
+    const c2 = this.fogCanvas.getContext('2d')!;
+    const img = c2.createImageData(CW, CW);
+    for (let y = 0; y < Math.min(W, CW); y++)
+      for (let x = 0; x < Math.min(W, CW); x++) {
+        const k = y * W + x, o = (y * CW + x) * 4;
+        const g = Math.round(255 * a[k]);
+        img.data[o] = img.data[o + 1] = img.data[o + 2] = g;
+      }
+    for (let k = 0; k < CW * CW; k++) img.data[k * 4 + 3] = 255;
+    c2.putImageData(img, 0, 0);
+    this.fogTex.source.update();
+  }
+
+  // ---------------- camera ----------------
+
+  getCenter() {
+    const [x, y] = this.proj.unproject(this.cam.x, this.cam.y, 0);
+    return { x, y };
+  }
+
+  setCenter(x: number, y: number) {
+    const [sx, sy] = this.proj.p(x, y, 0);
+    this.cam.x = sx; this.cam.y = sy;
+  }
+
+  setZoom(z: number) {
+    this.zoom = Math.max(CONFIG.camera.zoomMin, Math.min(CONFIG.camera.zoomMax, z));
+  }
+
+  panBy(dx: number, dy: number) {
+    this.cam.x += dx / this.zoom;
+    this.cam.y += dy / this.zoom;
+  }
+
+  zoomAt(factor: number, sx: number, sy: number) {
+    const before = this.toWorldPx(sx, sy);
+    this.setZoom(this.zoom * factor);
+    const after = this.toWorldPx(sx, sy);
+    this.cam.x += before[0] - after[0];
+    this.cam.y += before[1] - after[1];
+  }
+
+  private clampCamera() {
+    const p = this.ctx.world.map.play; // the camera stays over the playable area
+    const c = this.getCenter();
+    const x = Math.max(p.x0, Math.min(p.x1, c.x)), y = Math.max(p.y0, Math.min(p.y1, c.y));
+    if (x !== c.x || y !== c.y) this.setCenter(x, y);
+  }
+
+  private toWorldPx(sx: number, sy: number): [number, number] {
+    return [(sx - this.sw / 2) / this.zoom + this.cam.x, (sy - this.sh / 2) / this.zoom + this.cam.y];
+  }
+
+  private toScreen(wx: number, wy: number): [number, number] {
+    return [(wx - this.cam.x) * this.zoom + this.sw / 2, (wy - this.cam.y) * this.zoom + this.sh / 2];
+  }
+
+  // ---------------- picking ----------------
+
+  screenToGround(sx: number, sy: number) {
+    const map = this.ctx.world.map;
+    const [wx, wy] = this.toWorldPx(sx, sy);
+    for (const z of [2, 1, 0, -0.14]) {
+      const [x, y] = this.proj.unproject(wx, wy, z);
+      if (map.inside(Math.floor(x), Math.floor(y)) && Math.abs(map.heightAt(x, y) - z) < 0.01) return { x, y };
+    }
+    let z = 0.5;
+    for (let k = 0; k < 10; k++) {
+      const [x, y] = this.proj.unproject(wx, wy, z);
+      const nz = map.heightAt(x, y);
+      if (Math.abs(nz - z) < 0.01) return { x, y };
+      z = nz;
+    }
+    const [x, y] = this.proj.unproject(wx, wy, 0);
+    return { x, y };
+  }
+
+  private memberScreen = (m: Member): ScreenPos | null => {
+    const [wx, wy] = this.proj.p(m.x, m.y, m.z);
+    const [x, y] = this.toScreen(wx, wy);
+    return { x, y, scale: this.zoom, depth: this.proj.keyAt(m.x, m.y, m.z) };
+  };
+
+  pickSquad(sx: number, sy: number): Squad | null {
+    return pickSquad(this.ctx, this.memberScreen, sx, sy);
+  }
+
+  /** The front-most building drawn under a screen point: bounds, then the baked sprite's alpha (GPU meshes:
+   *  bounds only). Buildings on never-explored tiles can't be picked. */
+  pickBuilding(sx: number, sy: number): Building | null {
+    const map = this.ctx.world.map, fog = this.ctx.fog;
+    const byId = new Map(map.buildings.map((b) => [b.id, b]));
+    const [wx, wy] = this.toWorldPx(sx, sy);
+    let best: Building | null = null, bestKey = -Infinity;
+    for (const p of this.pickList) {
+      if (p.key <= bestKey) continue;
+      const b = byId.get(p.id);
+      if (!b) continue;
+      if (p.data && p.obj instanceof Sprite) {
+        const s = p.obj;
+        const lx = Math.floor((wx - s.x) / s.scale.x), ly = Math.floor((wy - s.y) / s.scale.y);
+        if (lx < 0 || ly < 0 || lx >= p.tw! || ly >= p.th!) continue;
+        if (p.data[(ly * p.tw! + lx) * 4 + 3] < 48) continue;
+      } else {
+        // GPU meshes: the footprint diamond raised to the top of the mesh (a prism silhouette)
+        const r = p.obj.getLocalBounds();
+        const ox = p.obj.x, oy = p.obj.y;
+        if (wx < r.minX + ox || wx > r.maxX + ox || wy < r.minY + oy || wy > r.maxY + oy) continue;
+        const c = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => this.proj.p(x, y, b.level));
+        const top = Math.min(...c.map((q) => q[1]));
+        const lift = Math.max(0, top - (r.minY + oy));
+        const xs = c.map((q) => q[0]);
+        const L = c[xs.indexOf(Math.min(...xs))], R = c[xs.indexOf(Math.max(...xs))];
+        const B = c.reduce((a, q) => (q[1] > a[1] ? q : a)), T = c.reduce((a, q) => (q[1] < a[1] ? q : a));
+        const poly = [L, B, R, [R[0], R[1] - lift], [T[0], T[1] - lift], [L[0], L[1] - lift]];
+        if (!inPoly(poly, wx, wy)) continue;
+      }
+      if (fog.enabled) {
+        let seen = false;
+        for (let j = b.y; j < b.y + b.h && !seen; j++) for (let i = b.x; i < b.x + b.w; i++) if (fog.state[j * map.n + i] !== UNEXPLORED) { seen = true; break; }
+        if (!seen) continue;
+      }
+      best = b;
+      bestKey = p.key;
+    }
+    return best;
+  }
+
+  /** A picture of one building in the current art style, for the HUD portrait (made once per rebuild). */
+  buildingPortrait(id: number): string | null {
+    const have = this.portraits.get(id);
+    if (have) return have;
+    const p = this.pickList.find((q) => q.id === id);
+    if (!p) return null;
+    const obj = p.obj;
+    const copy = obj instanceof Sprite ? Object.assign(new Sprite(obj.texture), { position: obj.position, scale: obj.scale }) : (new Mesh({ geometry: obj.geometry, shader: obj.shader } as never) as unknown as Mesh);
+    const holder = new Container();
+    holder.addChild(copy);
+    const r = holder.getLocalBounds();
+    const x0 = Math.floor(r.minX), y0 = Math.floor(r.minY), w = Math.ceil(r.maxX) - x0, h = Math.ceil(r.maxY) - y0;
+    if (w <= 0 || h <= 0) { holder.destroy(); return null; }
+    const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+    this.app.renderer.render({ container: holder, target: rt, clear: true, clearColor: [0, 0, 0, 0], transform: new Matrix().translate(-x0, -y0) });
+    const url = (this.app.renderer.extract.canvas(rt) as HTMLCanvasElement).toDataURL();
+    holder.destroy();
+    rt.destroy(true);
+    this.portraits.set(id, url);
+    return url;
+  }
+
+  squadsInRect(x0: number, y0: number, x1: number, y1: number, team: number): Squad[] {
+    return squadsInRect(this.ctx, this.memberScreen, x0, y0, x1, y1, team);
+  }
+
+  viewCorners() {
+    return [[0, 0], [this.sw, 0], [this.sw, this.sh], [0, this.sh]].map(([sx, sy]) => {
+      const [wx, wy] = this.toWorldPx(sx, sy);
+      const [x, y] = this.proj.unproject(wx, wy, 0);
+      return { x, y };
+    });
+  }
+}
+
+/** Point in polygon (even-odd rule). */
+function inPoly(poly: number[][], x: number, y: number) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
