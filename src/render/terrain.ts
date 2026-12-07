@@ -214,6 +214,9 @@ export interface BakeTerrainInput {
   occluderTiles: Set<number>;
   edges: EdgeField;
   ground: GroundDetail;
+  /** Optional speed-up: only these polygons / decor tiles can touch the chunk (ascending order, so overlaps draw the same). */
+  polyIds?: number[];
+  decorTiles?: number[];
 }
 
 export interface OccluderPiece {
@@ -241,7 +244,10 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
   const kz = proj.H / proj.T;
 
   // ---------- geometry pass ----------
-  for (let q = 0; q < polys.length; q++) {
+  const ids = inp.polyIds;
+  const count = ids ? ids.length : polys.length;
+  for (let qi = 0; qi < count; qi++) {
+    const q = ids ? ids[qi] : qi;
     const pl = polys[q];
     if (pl.bx1 < X0 || pl.bx0 > X0 + W || pl.by1 < Y0 || pl.by0 > Y0 + Hh) continue;
     const s = pl.pts.map((v) => { const [sx, sy] = proj.p(v[0], v[1], v[2]); return [sx - X0, sy - Y0]; });
@@ -439,9 +445,11 @@ export function bakeChunk(inp: BakeTerrainInput, cx: number, cy: number, cw: num
 function stampDecor(inp: BakeTerrainInput, X0: number, Y0: number, W: number, Hh: number, pidx: Int32Array, land: Uint8ClampedArray) {
   const { map, proj, polys } = inp;
   const n = map.n;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const k = map.idx(i, j);
+  const tiles = inp.decorTiles;
+  const count = tiles ? tiles.length : n * n;
+  for (let ti = 0; ti < count; ti++) {
+      const k = tiles ? tiles[ti] : ti;
+      const i = k % n, j = (k - i) / n;
       const d = map.decor[k];
       if (d === Decor.None) continue;
       const spr = inp.decor.get(`${d}:${map.variant[k] % 3}`);

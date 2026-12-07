@@ -33,11 +33,36 @@ export class ShadowGrids {
     const hl = Math.hypot(lx, ly);
     const dx = lx / hl, dy = ly / hl, slope = SUN[2] / hl;
     const raw = new Float32Array(sz * sz);
+    // Speed-up with the same result: the highest the ground can be anywhere the ray can reach from a tile.
+    // Ground is never above a tile's level or ramp top, or a neighbour's (cliff cuts borrow a diagonal
+    // neighbour's height), so where nothing ahead is higher than the first test point, there's no shadow.
+    const n = this.n, RAY = 5;
+    const top = new Float32Array(n * n);
+    for (let k = 0; k < n * n; k++) top[k] = map.ramp[k] >= 0 ? map.ramps[map.ramp[k]].high : map.level[k];
+    const ub = new Float32Array(n * n);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        let m = 0;
+        for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++)
+          for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) m = Math.max(m, top[b * n + a]);
+        ub[j * n + i] = m;
+      }
+    const ahead = new Float32Array(n * n);
+    const ex0 = Math.floor(Math.min(0, dx * RAY)), ex1 = Math.ceil(Math.max(0, dx * RAY)) + 1;
+    const ey0 = Math.floor(Math.min(0, dy * RAY)), ey1 = Math.ceil(Math.max(0, dy * RAY)) + 1;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        let m = 0;
+        for (let b = Math.max(0, j + ey0); b <= Math.min(n - 1, j + ey1); b++)
+          for (let a = Math.max(0, i + ex0); a <= Math.min(n - 1, i + ex1); a++) m = Math.max(m, ub[b * n + a]);
+        ahead[j * n + i] = m;
+      }
     for (let cy = 0; cy < sz; cy++)
       for (let cx = 0; cx < sz; cx++) {
         const x = (cx + 0.5) / R, y = (cy + 0.5) / R;
         const z = map.heightAt(x, y);
         let sh = 0;
+        if (ahead[Math.floor(y) * n + Math.floor(x)] <= z + 0.12 * slope + 0.02) { raw[cy * sz + cx] = 0; continue; }
         for (let s = 0.12; s < 5; s += 0.12) {
           const h = map.heightAt(x + dx * s, y + dy * s);
           if (h > z + s * slope + 0.02) { sh = 1; break; }

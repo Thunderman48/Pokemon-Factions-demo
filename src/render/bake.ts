@@ -215,12 +215,32 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   gx0 = Math.floor(gx0); gy0 = Math.floor(gy0); gx1 = Math.ceil(gx1); gy1 = Math.ceil(gy1);
   const chunks: Chunk[] = [];
   const cols = Math.ceil((gx1 - gx0) / CHUNK), rows = Math.ceil((gy1 - gy0) / CHUNK);
-  const inp = { map, pack, proj, polys, info, shadows, decor, occluderTiles, edges, ground: buildGroundDetail(map) };
+  // speed-up: which polygons and decor stamps can touch each chunk (1 px border; ascending order is kept)
+  const polyBuckets: number[][] = Array.from({ length: rows * cols }, () => []);
+  const bucketRange = (x0: number, y0: number, x1: number, y1: number, add: (b: number) => void) => {
+    const c0 = Math.max(0, Math.floor((x0 - gx0 - 2) / CHUNK)), c1 = Math.min(cols - 1, Math.floor((x1 - gx0 + 2) / CHUNK));
+    const r0 = Math.max(0, Math.floor((y0 - gy0 - 2) / CHUNK)), r1 = Math.min(rows - 1, Math.floor((y1 - gy0 + 2) / CHUNK));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) add(r * cols + c);
+  };
+  polys.forEach((q, qi) => bucketRange(q.bx0, q.by0, q.bx1, q.by1, (b) => polyBuckets[b].push(qi)));
+  const decorBuckets: number[][] = Array.from({ length: rows * cols }, () => []);
+  for (let k = 0; k < n * n; k++) {
+    const d = map.decor[k];
+    if (d === Decor.None) continue;
+    const spr = decor.get(`${d}:${map.variant[k] % 3}`);
+    if (!spr) continue;
+    const i = k % n, j = (k - i) / n;
+    const [sx, sy] = proj.p(i + 0.5, j + 0.5, map.heightAt(i + 0.5, j + 0.5));
+    const left = Math.round(sx - spr.ax), top = Math.round(sy - spr.ay);
+    bucketRange(left, top, left + spr.w, top + spr.h, (b) => decorBuckets[b].push(k));
+  }
+  const base = { map, pack, proj, polys, info, shadows, decor, occluderTiles, edges, ground: buildGroundDetail(map) };
   let done = 0;
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
       const cx = gx0 + c * CHUNK, cy = gy0 + r * CHUNK;
       const cw = Math.min(CHUNK, gx1 - cx), ch = Math.min(CHUNK, gy1 - cy);
+      const inp = { ...base, polyIds: polyBuckets[r * cols + c], decorTiles: decorBuckets[r * cols + c] };
       chunks.push(bakeChunk(inp, cx, cy, cw, ch, occ));
       done++;
       progress(0.2 + (0.75 * done) / (rows * cols), 'painting');
