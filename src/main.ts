@@ -12,6 +12,8 @@ import { Match } from './sim/match';
 import type { Cmd } from './sim/commands';
 import { Selection } from './client/selection';
 import { FixedLoop } from './client/loop';
+import { benchText, runBenchmark } from './client/benchmark';
+import { showBenchResults } from './ui/benchBox';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { Screens } from './ui/screens';
@@ -181,6 +183,7 @@ async function main() {
     setTiltShift: (on) => { ctx.tiltShift = on; saveTiltShift(on); hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
     spawn: () => issue({ t: 'spawnMany', count: DATA.stressSpawn.squadsPerPress }),
+    benchmark: () => { void benchmark(); },
     quitToTitle: () => {
       ctx.sel.clear();
       controls.setTargeting(null);
@@ -202,6 +205,12 @@ async function main() {
   };
   settings = makeSettings();
   let hud = makeHud(settings);
+  const benchmark = async () => {
+    const r = await runBenchmark(ctx, view, issue, (f) => hud.setStatus(TEXT.benchRunning(Math.round(f * 100))));
+    hud.setStatus(null);
+    showBenchResults(benchText(r, TEXT.benchLabels));
+    (window as unknown as { __bench?: unknown }).__bench = r;
+  };
   /** Switch the language: everything with text is rebuilt in place; the match keeps running. */
   const relanguage = (l: Lang) => {
     if (l === language()) return;

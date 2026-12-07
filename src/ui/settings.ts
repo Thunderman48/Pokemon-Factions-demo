@@ -22,6 +22,8 @@ export interface SettingsActions {
   setLanguage(l: Lang): void;
   toggleFog(): void;
   spawn(): void;
+  /** Run the big-map benchmark on the current map. */
+  benchmark(): void;
   /** Leave the match and go back to the title screen. */
   quitToTitle(): void;
   /** Called after any choice, so the rest of the page can update. */
@@ -186,6 +188,11 @@ export class Settings {
     const spawn = el('button', 'opt spawn', TEXT.spawn);
     spawn.addEventListener('click', () => a.spawn());
     rsp.appendChild(spawn);
+    const rbm = this.row(p, TEXT.benchmark);
+    const bench = el('button', 'opt spawn', TEXT.benchRun);
+    bench.title = TEXT.benchLong;
+    bench.addEventListener('click', () => { this.close(); a.benchmark(); });
+    rbm.appendChild(bench);
     p.appendChild(this.stats);
   }
 

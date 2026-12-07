@@ -299,3 +299,6 @@ body.targeting #game { cursor: crosshair; }
 .party-slot-info { display: none; }
 .party-slot-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .party-slot-kind { font-size: 10px; color: var(--label); }
+
+/* benchmark results (Settings → Test → BENCHMARK) */
+.bench-text { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; margin: 6px 0; max-height: 50vh; overflow: auto; }

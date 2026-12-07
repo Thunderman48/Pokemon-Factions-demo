@@ -9,9 +9,10 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 | Version | Where | State |
 | --- | --- | --- |
 | **art-prototype-1.0** | git commit `989b480` | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). Its build in `docs/1.0/` was removed on 2026-12-07. |
-| **2.4** (in progress) | `docs/` | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **Demo Phase 1** (in progress) | `docs/` | Foundations for the demo (`plans/Roadmap.md`): fixed-tick deterministic simulation with commands, game data in JSON, English and Korean text, Munchlax, the StarCraft and Party Bar layouts only, and big maps (generated test maps, compressed chunks streamed near the camera, a benchmark). See REPORT.md → Demo Phase 1. |
+| **2.4** | git history | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
-Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokemon-factions`), `?ui=` picks a UI style (`gen4`, `gen5`), and `?art=` picks an art style (`classic`, `pixel`, `retro`, `toon`, `painted`, `miniature`). For example `?layout=halo&ui=gen5&play`. Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once. The rename to Pokémon Factions (2026-12-07) reset every browser's saved layout, UI style and tilt-shift choice once.
+Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `party`), `?ui=` picks a UI style (`gen4`, `gen5`), `?art=` picks an art style (`classic`, `pixel`, `retro`, `toon`, `painted`, `miniature`), and `?lang=` picks the language (`en`, `ko`). For example `?layout=party&ui=gen5&lang=ko&play`. Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once. The rename to Pokémon Factions (2026-12-07) reset every browser's saved layout, UI style and tilt-shift choice once.
 
 ## Start screen, main menu and lobby (2.1)
 
@@ -29,8 +30,8 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 
 | Tab | Rows |
 | --- | --- |
-| **Display** | LAYOUT (five schematic thumbnails) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
-| **Test** | CC TIER 1–6 · BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · FOG on/off · +100 squads stress test · FPS and counts |
+| **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
+| **Test** | CC TIER 1–6 · BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · FPS and counts |
 | **About** | Version, credits note |
 
 In the game, the window also has **QUIT TO TITLE**. The small wrench button next to MENU opens just the Test tab, so the art-test controls stay one click away.
@@ -46,21 +47,14 @@ The owner kept two of the six 2.0 styles (2026-12-04); Mystery Dungeon, Gen 3, C
 
 Everything is drawn with CSS; no game graphics or fonts are copied. Fonts are free (OFL) Google Fonts: Pixelify Sans (Gen 4, title) and Jersey 15 (Gen 5). The HP bars over units on the map follow the style too (`MAP_BARS` in `src/ui/uiStyles.ts`).
 
-## Layouts (2.1, 2.2)
+## Layouts
 
-The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. Each copies where a real game puts things. In 2.2 the owner dropped Warcraft III and Age of Empires II and asked for more different, easier layouts that fit the game's features; the new ones are marked ★. In 2.3 the owner removed Touch Buttons (Pokémon Unite) and made StarCraft the default.
+The HUD builds every part once; a layout only places, shows or hides the parts. Pick one in the lobby or in Settings → Display. On 2026-12-07 the owner kept two: **StarCraft** as the main layout and **Party Bar** as the second option (StarCraft II, Squad Cards, Unit Row, Side Bar, Minimal, Radial Menu and the Pokémon Factions layout were removed).
 
 | Layout | Reference | Placement |
 | --- | --- | --- |
 | **StarCraft** (`sc1`, default) | StarCraft's in-game console ([Wikipedia: Zerg colony](https://en.wikipedia.org/wiki/File:Zerg_colony_(StarCraft).png)) | One full-width console at the bottom: minimap, selection, portrait, command card. Resources top-right, MENU top-left. |
-| **StarCraft II** (`sc2`) | From memory of the Wings of Liberty / Legacy of the Void HUD (no screenshot of it was found to keep) | No strip, so more of the map shows. Three floating panels: minimap bottom-left, selection and portrait bottom-centre, command card bottom-right. Idle-worker button and clock above the minimap. MENU top-left, resources top-right. |
-| ★ **Squad Cards** (`coh`) | Company of Heroes ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:Company_Of_Heroes_MWSnap013.jpg)) with Dawn of War II's squad bar (from memory) | A card for **every squad you own, always on screen**: portrait, HP, member pips and current order. Click a card to select, Shift-click to add, double-click to jump the camera. Minimap bottom-left with the resources stacked beside it (CoH's manpower / munitions / fuel column), portrait and info bottom-centre, a big command grid bottom-right. Made for Pokémon Factions' squads: you see at a glance which squads are hurt or idle. |
-| ★ **Unit Row** (`tw`) | Total War's battle HUD (from memory: the Shogun 2 screenshot found shows no HUD) | A row of **large squad cards** along the bottom centre, the selected squad's orders in **one bar** above the row, a small minimap bottom-left. The info panel only appears for a building; squads show their details on their cards. |
-| ★ **Side Bar** (`cnc`) | Command & Conquer: Red Alert ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:RedAlertScreenshot.jpg)) | Everything in one bar down the right edge: resources on top, then the radar (minimap), the selection and its orders, then **POKéMON / BUILD / RESEARCH tabs** that show what you can train, place and research **without clicking a building first** (scrolls like C&C's build column). The rest of the screen is map. |
-| ★ **Minimal** (`northgard`) | Northgard (from memory: no screenshot found) | A thin bar on top (MENU left, resources centre, tier and clock right) and a small minimap bottom-right. The selection panel and its orders **only appear while something is selected**, so almost all of the screen is map. |
-| ★ **Radial Menu** (`halo`) | Halo Wars, made for a gamepad (from memory: the screenshot found shows no HUD) | No fixed command card. **Right click your own squad or building** (on touch: tap it, then tap it again) and its orders open as a **ring of round buttons around it**. Sub-cards (Evolve, research lines) open in the same ring; Esc goes back, and a click elsewhere closes it. Small info panel bottom-left, minimap bottom-right. |
-| ★ **Party Bar** (`party`) | Pikmin's squad counter and the Pokémon party screen (from memory) | A column down the left edge with **one row per party slot**: icon, name, slot type, squads alive and an HP bar for that species. Click a row to select all its squads. Empty and locked slots keep their row (room for unlocks). Minimap top-right; selection and command card at the bottom. |
-| **Pokémon Factions** (`pokemon-factions`) | My own, from the wiki's features: a Pokémon battle screen on RTS bones | **Party strip** top-left: the 10 party slots (worker, 7 free, sub-legendary, legendary) with icons and squads alive; click one to select all its squads. Top-right: resources, upkeep, captured points, CC tier, clock, and a small minimap. Bottom-left: the selection as a battle HP box. Bottom-right: the command card as the FIGHT menu (skills on top, orders below, names on the buttons). |
+| **Party Bar** (`party`) | Pikmin's squad counter and the Pokémon party screen (from memory) | A column down the left edge with **one row per party slot**: icon, name, slot type, squads alive and an HP bar for that species. Click a row to select all its squads. Empty and locked slots keep their row (room for unlocks). Minimap top-right; selection and command card at the bottom. |
 
 Every layout has a phone version: compact strip or floating panels, no horizontal scroll.
 
@@ -104,7 +98,7 @@ Every layout has a phone version: compact strip or floating panels, no horizonta
 
 ## The map
 
-The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau. The player has Eevee, Zigzagoon, Snorlax and a Bidoof worker squad. A small enemy camp (red) sits in the east, hidden by fog until scouted. **Gallery** (Settings → Test → Scene) shows every building, all tiers, construction stages, every prop and terrain type.
+The map has three height levels with ramps and stone stairs, and a river with walkable shallows, sand banks and a bridge. It also has ruins on a hilltop, tall grass that hides Pokémon, flower fields, and round, pine and autumn forests. All 11 wiki buildings sit in the player base, with the Mega Stone Mine on the middle plateau. The player has Eevee, Zigzagoon, Munchlax and a Bidoof worker squad (squad sizes follow the wiki's placeholder numbers: 4 for first-stage Pokémon, 2 for Kangaskhan). A small enemy camp (red) sits in the east, hidden by fog until scouted. **Gallery** (Settings → Test → Scene) shows every building, all tiers, construction stages, every prop and terrain type.
 
 ## Controls
 
@@ -114,8 +108,7 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Right click on the ground: move. Right click on an enemy: attack.
 - Command card or hotkeys: **M** then click = move, **A** then click an enemy = attack, **S** = stop. Esc closes a sub-card, then cancels targeting.
 - **F10** or MENU: Settings. The wrench: test options.
-- Radial Menu layout: **right click** your own squad or building to open its ring of orders; Esc steps back, then closes it.
-- Squad Cards, Unit Row: click a squad card to select it, Shift-click to add, double-click to jump the camera. Party Bar: click a row to select every squad of that Pokémon.
+- Party Bar: click a row to select every squad of that Pokémon.
 - Hold **Alt** to show every HP bar (otherwise bars show on hover and selection, like Warcraft III).
 - Pan with the screen edge, the arrow keys, or a middle-mouse drag. Zoom with the mouse wheel.
 
@@ -124,7 +117,6 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Drag on the map: pan. Pinch: zoom.
 - Hold a finger still for about half a second, then drag: box select.
 - Command card: tap a button (its tooltip shows), then the map for Move or Attack.
-- Radial Menu layout: tap your squad or building to select it, then tap it again to open its ring.
 
 Tap or click the minimap to jump the camera. Clicks on the HUD never reach the map.
 
@@ -134,6 +126,7 @@ Tap or click the minimap to jump the camera. Clicks on the HUD never reach the m
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # static files in docs/ (what GitHub Pages serves)
+npm test           # determinism, data, text, map and painting checks (Vitest)
 npm run sprites    # re-download the PMD sprites and regenerate CREDITS.md
 ```
 
@@ -152,17 +145,18 @@ All terrain, building and prop art is drawn by code; there are no image files ex
    - The pixel then gets sun light and shadows (from cliffs and from objects), ambient occlusion, rims and outlines.
    - Last, the art pack's terrain shader picks its colour (`src/render/terrain.ts`).
 2. **Props and buildings** are 3D models made of simple shapes. Each sprite pixel shoots one ray, so lighting, self-shadowing and outlines match the terrain (`src/render/trace.ts`).
-3. **Output:** 1024 px terrain chunks, plus "occluder" cut-outs of cliffs so Pokémon walking behind them are hidden.
-4. **Runtime shaders:** animated water, wind sway on trees and tall grass, and a colour grade per pack.
+3. **Output:** 1024 px terrain chunks, plus "occluder" cut-outs of cliffs so Pokémon walking behind them are hidden. Occluders are packed per chunk.
+4. **Compressed, streamed near the camera (Phase 1):** the worker then stores every chunk and occluder page as a lossless PNG. The view (`src/views/chunkStream.ts`) unpacks only the chunks near the screen, nearest first and with a margin, together with their occluders, trees, rocks and tall grass, and frees chunks far away. The chunks on screen are unpacked before new art is shown. On a 256 × 256 map this keeps about 6 chunks on the GPU instead of 45, and the page's memory at about 75 MB instead of 550 MB.
+5. **Runtime shaders:** animated water, wind sway on trees and tall grass, and a colour grade per pack.
 
-Classic and Pixel work this way.
+Classic and Pixel work this way. Two speed-ups in Phase 1 keep the pictures identical (checked by `tests/bakeStable.test.ts`): terrain shadows skip the sun ray where nothing ahead can be taller, and each chunk only visits the shapes and decor that can touch it.
 
 ### Shared look rules (all styles)
 
 - **Organic edges** (`src/render/edges.ts`): water, paving, paths and tall grass use smooth fields blurred from the tile grid and bent by noise, so borders curve instead of stepping tile by tile (Warcraft III blends ground types at tile corners the same way).
 - **Rock cliffs:** cliff outlines are cut diagonally where they step, natural rock everywhere except the ruin hilltop, which keeps the cut-stone wall.
 - **Ground detail** (`src/sim/groundDetail.ts`): darker floor and leaf litter in forests, worn earth around buildings and along paths, scree under cliffs, reeds and lily pads at calm shores, logs, stumps, clover. Placed by rules, not by hand.
-- **Boundary** (`src/sim/boundary.ts`): the 64 × 64 map is embedded in an 80 × 80 map. The 8-tile ring continues the edge tiles (the river runs out under it), rises into hills with rock cliffs, and is filled with forest and boulders. It is never walkable or on the minimap, and the fog draws it fading to black.
+- **Boundary** (`src/sim/boundary.ts`): every map is embedded in a map 16 tiles bigger (the 64 × 64 test map in an 80 × 80 one). The 8-tile ring continues the edge tiles (the river runs out under it), rises into hills with rock cliffs, and is filled with forest and boulders. It is never walkable or on the minimap, and the fog draws it fading to black.
 - **Taller buildings:** models are stretched 1.6× above 0.7 tiles (`stretchUp` in `src/models/parts.ts`); doors, crates, decals and lamps keep their shape.
 - **Units:** a soft ground shadow per Pokémon, a thin team ring (green when selected), one Pokémon-style HP bar per squad (`src/views/hpBars.ts`); each frame stands on the ground marker from its PMD Shadow sheet. Units behind a building show as a team-coloured outline over it, like StarCraft II (`src/views/xray.ts`).
 - **Team colours:** flags, banners, awnings and tents use blue or red cloth per owner.
@@ -205,15 +199,19 @@ The owner asked for a "3D clay-like small miniature" look, with a toy-town refer
 
 | Path | What |
 | --- | --- |
-| `src/config.ts` | Every number: tile size (16 px), cliff height, camera speeds and zoom limits, unit speeds and squad sizes, vision, fog, touch timings, spawn count |
-| `src/sim/` | Renderer-free logic: map (`map.ts`), the test map and gallery (`scene.ts`), the boundary ring (`boundary.ts`), ground detail and decor rules (`groundDetail.ts`), A* pathfinding, squads and orders, fog of war |
+| `src/data/*.json` | All game data and gameplay numbers: species (the whole Normal roster), the wiki's placeholder combat numbers (`combat.json`), movement-feel numbers (`engine.json`), test party, buildings, research, plates, held items. Checked at start-up (`src/data/index.ts`) |
+| `src/config.ts` | Look, camera and input numbers: tile size (16 px), cliff height, camera speeds and zoom limits, fog look, touch timings |
+| `src/sim/` | The deterministic simulation (no drawing, runs in Node for tests): the world on a fixed 20-tick clock (`world.ts`), commands (`commands.ts`), a match = world + commands by tick (`match.ts`), state hash and diff for desync checks (`hash.ts`), safe math (`fmath.ts`), seeded random (`rng.ts`), map (`map.ts`), the test map and gallery (`scene.ts`), generated test maps (`testMapGen.ts`), the boundary ring, ground detail, A* pathfinding, fog of war (view state, per team) |
+| `src/client/` | Local-player state: selection (`selection.ts`), the fixed-step loop (`loop.ts`), the benchmark (`benchmark.ts`) |
+| `src/i18n/` | All display text: `en.ts` and `ko.ts` (same keys, checked by a test). `src/ui/strings.ts` picks the language |
+| `tests/` | Vitest: determinism, the banned-math guard, data, text keys, map fingerprints, generated maps, painting fingerprints |
+| `scripts/checks/` | Browser checks with Playwright: play, mouse orders, language switch, big maps, benchmark |
 | `src/models/` | Building parts library (`parts.ts`) and all building designs (`buildings.ts`) |
 | `src/packs/` | Pixel styles: `classic.ts`, `pixel.ts`, `retro.ts`; shared prop models and stamps (`common.ts`); building material patterns and base colours (`materials.ts`) |
 | `src/render/` | The art bake: terrain G-buffer and shading, ray-traced sprites, shadows, atlas packing, the worker |
 | `src/gpu/` | The Toon, Painted and Miniature styles: palettes, style settings, model → triangle meshes (with Toon outlines), shaders, scene builder |
-| `src/views/` | The isometric view (camera, picking, units, fog), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`), hidden-unit outlines (`xray.ts`) |
-| `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting. HUD (`hud.ts`), command cards from the wiki (`commandCards.ts`), tooltips, Settings window (`settings.ts`), title / menu / lobby (`screens.ts`, wordmark in `wordmark.ts`), minimap, pixel icons drawn in code (`icons.ts`), all display text (`strings.ts`). UI styles: `uiStyles.ts`, skins in `skins/*.css`, the Gen 4 default and the StarCraft layout in `src/style.css`. Layouts: `layouts.ts` and `layouts/*.css` |
-| `src/data/kits.ts` | The test Pokémon's class, passive, skills and evolutions from the wiki's Normal kit pages, and the test party (10 slots) |
+| `src/views/` | The isometric view (camera, picking, units drawn between ticks, fog redrawn only where it changed), Classic/Pixel chunk streaming (`chunkStream.ts`), runtime shaders, unit rings and shadows (`rings.ts`), HP bars (`hpBars.ts`), damage VFX (`vfx.ts`), ambient life (`ambient.ts`), hidden-unit outlines (`xray.ts`) |
+| `src/input/`, `src/ui/` | Mouse, keyboard, touch and command-card targeting. HUD (`hud.ts`), command cards from the wiki (`commandCards.ts`), tooltips, Settings window (`settings.ts`), title / menu / lobby (`screens.ts`, wordmark in `wordmark.ts`), minimap, pixel icons drawn in code (`icons.ts`), the current language's text (`strings.ts`). UI styles: `uiStyles.ts`, skins in `skins/*.css`, the Gen 4 default and the StarCraft layout in `src/style.css`. Layouts: `layouts.ts` and `layouts/*.css` |
 | `public/sprites/` | PMD Collab sprite sheets and portraits (see `CREDITS.md`) |
 
 ### Adding or changing an art style

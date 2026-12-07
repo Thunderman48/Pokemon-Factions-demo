@@ -116,6 +116,8 @@ export class IsoView implements View {
   private sh = 0;
   /** Last bake time in ms (shown for performance checks). */
   lastBakeMs = 0;
+  /** Last art load in ms: painting, compressing and unpacking the chunks on screen (Classic / Pixel). */
+  lastLoadMs = 0;
 
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
@@ -169,6 +171,7 @@ export class IsoView implements View {
   async rebuild(progress?: (fraction: number, label: string) => void, target?: { x: number; y: number }) {
     const key = this.artKey();
     if (key === this.builtFor) return;
+    const tLoad = performance.now();
     const center = this.builtFor ? this.getCenter() : null;
     const map = this.ctx.world.map;
     this.ensureFogCanvas(map.n);
@@ -213,6 +216,7 @@ export class IsoView implements View {
     // the chunks on screen are unpacked before the new art is shown, so it never appears with holes
     this.resizeIfNeeded();
     await this.stream?.loadNow(this.viewRect());
+    this.lastLoadMs = performance.now() - tLoad;
   }
 
   /** The world px (zoom 1) the screen shows now. */
