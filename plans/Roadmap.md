@@ -10,14 +10,14 @@ The plan for turning the art prototype into the public demo: close to the full g
 - Next to the build work runs a **planning track** (owner and planning Claude): the numbers and missing design each phase needs. A phase starts only when its planning inputs are in the wiki. Claude Code never invents them.
 - **Decisions** marked ⚑ are the owner's. Claude Code proposes options; the owner picks.
 
-## Decisions needed before Phase 1
+## Decisions made before Phase 1 (2026-12-07)
 
-| | Decision | Recommendation |
+| | Decision | Owner's answer |
 | --- | --- | --- |
-| ⚑ D1 | **Tech stack.** CLAUDE.md still says it isn't chosen, but the prototype already uses Vite + TypeScript + PixiJS | Keep it and record it as decided |
-| ⚑ D2 | **Multiplayer model.** Deterministic lockstep (both browsers run the same simulation and only send commands, like StarCraft and Warcraft III) or a host that sends the game state to the other player | Lockstep: tiny network traffic, and replays come almost free. It needs a fixed-tick, deterministic simulation from Phase 1, which is why this is decided first |
-| ⚑ D3 | **Target devices and map size.** Which phones must run a full match smoothly, and how big a 1v1 map is (the test map is 64 × 64) | Pick one mid-range phone as the bar; Claude Code measures Classic on it in Phase 1 and proposes a size |
-| ⚑ D4 | **Factions in the demo.** Fire and Bug have no roster yet | Normal only: every match is Normal vs Normal. Fire and Bug come after the demo |
+| D1 | **Tech stack** | Vite + TypeScript + PixiJS, as the prototype already uses |
+| D2 | **Multiplayer model** | Deterministic lockstep: both browsers run the same simulation and only send commands, like StarCraft and Warcraft III. This needs a fixed-tick, deterministic simulation from Phase 1 |
+| D3 | **Target device** | An iPad (Safari). The bar is "playable": a full match on the biggest map, with big armies, plays smoothly enough on an iPad. Phones still work, but the iPad is the performance target. Claude Code measures Classic on an iPad in Phase 1 and proposes the map size |
+| D4 | **Factions in the demo** | Normal only: every match is Normal vs Normal. Fire and Bug come after the demo |
 
 ## Phase 1: foundations
 
@@ -28,7 +28,7 @@ Nothing new to play, but everything later depends on it.
 - **Determinism:** one seeded random generator for the whole match, no `Math.random` in game logic, and no `Math.sin`, `cos`, `atan2`, `hypot`, `pow` or `exp` in game logic, because browsers may round them differently (use tables or own versions). An automatic test runs the same commands twice and compares a hash of the game state.
 - **Data files:** one place for every species, skill, item, building and research entry, with stats derived from base stats as `wiki/Combat.md` says. Loaded, not hard-coded.
 - **Text:** every display string goes through the localization files (Korean and English).
-- **Classic on big maps:** load only the art near the camera, or cull off-screen chunks, so loading time and memory stay flat as maps grow. Measure on the D3 phone.
+- **Classic on big maps:** load only the art near the camera, or cull off-screen chunks, so loading time and memory stay flat as maps grow. Measure on an iPad (D3).
 - **Fixes:** the test party starts with Munchlax, not Snorlax.
 
 **Done when:** the test map plays as before, on the fixed tick, and the determinism test passes.
@@ -70,7 +70,7 @@ A rough, early version of multiplayer on top of the Phase 2 sandbox, so desyncs 
 
 ## Phase 5: the match loop
 
-- At least one real 1v1 map at the D3 size, with resources placed by terrain and fair starting areas.
+- At least one real 1v1 map at the size proposed in Phase 1, with resources placed by terrain and fair starting areas.
 - Captured points: stand on a point, build a Mega Stone Mine, workers bring out Mega Stones.
 - Fog of war per team for gameplay (it's only visual today), and Prospecting later.
 - Command Center tiers 1 to 6.
@@ -131,7 +131,7 @@ Lobby flow with a room or connection code, choosing parties, latency handling, p
 - **How to play:** a short tutorial or guide for new players.
 - **Audio** (⚑ D8): music and sound effects. The wiki has no audio design yet, and Pokémon cries and music are copyrighted, so they need to be original or free to use.
 - **Languages** (⚑ D9): which languages ship.
-- **Phones:** a full pass on touch controls and performance on the D3 phone.
+- **iPad and phones:** a full pass on touch controls, and performance on the iPad (D3).
 - **Credits and legal:** the PMD Collab credits, a fan-project notice, non-commercial.
 - **Balance playtests** with the owner, then tuning in the data files.
 - **Error reports:** an easy way for players to send a bug.
@@ -143,5 +143,5 @@ Lobby flow with a room or connection code, choosing parties, latency handling, p
 - **Determinism** is the hardest part of lockstep multiplayer. That's why it's in Phase 1 and the multiplayer spike is Phase 3.
 - **Missing numbers** block every phase from 2 on. The planning track has to stay one phase ahead.
 - **Arceus and the heroes** are the biggest single piece of content (18 Plates, 18 Judgment effects).
-- **Phones:** big maps, many squads and VFX on mid-range phones. Measure from Phase 1.
+- **iPad performance:** big maps, many squads and VFX on an iPad. Measure from Phase 1.
 - **Scope:** "close to the full game" is large. If it needs trimming, the first candidates are the AI difficulties, the GPU art styles and some held items, not the core loop.

@@ -42,8 +42,10 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 - Modes: solo vs AI, multiplayer between two computers, and a sandbox mode for testing.
 - Multiplayer uses peer-to-peer WebRTC (decided), because GitHub Pages only hosts static files.
 - The demo is public and close to the full game: sandbox, solo vs AI and multiplayer.
-- The tech stack isn't chosen yet. Propose one to the owner and wait for a yes before starting.
-- Normal is the first faction, built first as the base for the rest of the game. Fire and Bug come later; don't build them until the owner says so.
+- Tech stack (decided): Vite + TypeScript + PixiJS.
+- Multiplayer model (decided): deterministic lockstep. The simulation runs on a fixed tick, all input goes through commands, and game logic must give the same result in every browser (see `plans/Roadmap.md`, Phase 1).
+- Performance target (decided): playable on an iPad (Safari). Phones are supported, but the iPad is the bar.
+- Normal is the first faction, built first as the base for the rest of the game. The demo is Normal vs Normal only (decided). Fire and Bug come later; don't build them until the owner says so.
 - Leave room in the UI for unlocks (locked Pokémon, skills and passives), even though unlocks come later.
 
 ## Working with the owner
