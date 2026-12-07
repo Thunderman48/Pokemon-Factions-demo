@@ -42,7 +42,7 @@ Nothing new to play, but everything later depends on it.
 - RTS basics: control groups, select all of a type (double-click), Alt to show HP bars.
 - **Sandbox mode** (public): spawn any Pokémon for either side, set resources, set the tier, turn fog on and off, reset. It grows with every phase and doubles as the balance test bench.
 
-**Planning inputs:** squad sizes, move speeds, attack ranges, attack speeds, vision ranges and projectile speeds for the first Pokémon.
+**Planning inputs:** ready. Phase 2 uses the placeholder numbers in `wiki/Combat.md` (the same simple stats for every Pokémon). The real stats come later, after the economy and buildings rework (owner's choice, 2026-12-07).
 **Done when:** two armies fight in the sandbox and the owner can test match-ups.
 
 ## Phase 3: multiplayer spike
@@ -65,7 +65,7 @@ A rough, early version of multiplayer on top of the Phase 2 sandbox, so desyncs 
 - Command Center (trains workers, rally point, free reinforcing nearby), Storehouse, Training Ground (trains fighters from the party), Campfire, Pokémon Center.
 - Training queues, upkeep paid over time, starting resources.
 
-**Planning inputs:** every economy number: costs, train and build times, gather rates, load sizes, stamina, upkeep curve, building HP, footprints and wood needs, starting resources, regrowth rates.
+**Planning inputs:** first, the owner's **economy and buildings rework** of the design; then the **real stats** for every Pokémon, and every economy number: costs, train and build times, gather rates, load sizes, stamina, upkeep curve, building HP, footprints and wood needs, starting resources, regrowth rates.
 **Done when:** a player can build a base and an army from nothing in the sandbox.
 
 ## Phase 5: the match loop
@@ -141,7 +141,7 @@ Lobby flow with a room or connection code, choosing parties, latency handling, p
 ## Risks
 
 - **Determinism** is the hardest part of lockstep multiplayer. That's why it's in Phase 1 and the multiplayer spike is Phase 3.
-- **Missing numbers** block every phase from 2 on. The planning track has to stay one phase ahead.
+- **Missing numbers** block every phase from 4 on (Phase 2 runs on placeholders). The economy and buildings rework, then the real stats, have to be ready before Phase 4.
 - **Arceus and the heroes** are the biggest single piece of content (18 Plates, 18 Judgment effects).
 - **iPad performance:** big maps, many squads and VFX on an iPad. Measure from Phase 1.
 - **Scope:** "close to the full game" is large. If it needs trimming, the first candidates are the AI difficulties, the GPU art styles and some held items, not the core loop.
