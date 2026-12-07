@@ -10,6 +10,7 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 
 ## Working rules
 
+- **No guessing, no assumptions, no speculation (owner's rule, 2026-12-07).** Anything you would have to guess, assume or speculate about must be asked to the owner for clarification first, and you wait for the answer before building it. This covers everything: design, numbers, UI, art, code structure, tools, names and scope. If you find you already guessed something, stop, tell the owner what you guessed, and ask. Never fill a gap with a "reasonable default" and list it afterwards as a guess.
 - **Ask before guessing**, even for small details: battles, economy, factions, Pokémon, UI and art.
 - **Use references.** For RTS systems (economy, units, battles, buildings, upgrades), follow StarCraft and Warcraft III. For UI and visuals, follow the actual pixel Pokémon games. Find real references before designing any UI; don't invent layouts.
 - **Don't use your own default UI style.** The UI should be easy to use, structured like a real RTS, and in a pixel Pokémon style.
