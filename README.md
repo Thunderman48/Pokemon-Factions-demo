@@ -4,6 +4,7 @@ A competitive real-time strategy web game with small squads of Pokémon, for PC 
 
 - Game design: [wiki/Home.md](wiki/Home.md)
 - Instructions for Claude Code: [CLAUDE.md](CLAUDE.md)
+- Demo road map: [plans/Roadmap.md](plans/Roadmap.md)
 - The playable view/art prototype (Vite + TypeScript + PixiJS): the game source is in `src/`, sprites in `public/sprites/`, and the GitHub Pages build in `docs/`.
   - Prototype notes: [PROTOTYPE.md](PROTOTYPE.md)
   - Report on view styles: [REPORT.md](REPORT.md)

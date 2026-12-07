@@ -14,3 +14,23 @@ Melee units fight up close, ranged units fight at range, and units attack and us
 ```latex
 \text{Damage taken} = \text{Damage} \times \frac{100}{100 + \text{Defense}}
 ```
+
+## Placeholder numbers (for testing only)
+
+The real stats (from base stats, as above) are made **after the economy and buildings are reworked**. Until then, every Pokémon uses the same simple numbers, so combat can be built and tested. They aren't balance; nobody should tune them.
+
+| Number | Placeholder |
+| --- | --- |
+| HP per member | 100 |
+| Attack | 50, so a normal attack does 10 (Attack ÷ 5) |
+| Defense | 25, so a normal attack lands for 8 (10 × 100 / 125) |
+| Attack speed | 1 attack per second |
+| Attack range | Melee 1 tile; ranged 5 tiles (melee or ranged as the kit pages say) |
+| Projectile speed | 10 tiles per second |
+| Move speed | 3 tiles per second, workers included |
+| Vision | 8 tiles |
+| Squad size | First stage 4, middle stage 3, final stage 2, Pokémon that don't evolve 2 |
+| Critical hits | ×1.5 damage; base chance 0, so crits appear only when something gives a chance (the sandbox can, for testing) |
+| Reinforcing | One member every 5 s; free until there's an economy |
+
+With these, two identical full squads of 4 take about 12 seconds to finish a fight.
