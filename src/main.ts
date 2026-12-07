@@ -205,7 +205,7 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as { pokewar: unknown }).pokewar = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
+  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
 }
 
 main().catch((e) => {

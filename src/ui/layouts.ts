@@ -9,21 +9,18 @@ import './layouts/cnc.css';
 import './layouts/northgard.css';
 import './layouts/halo.css';
 import './layouts/party.css';
-import './layouts/pokewar.css';
+import './layouts/pokemon-factions.css';
 
-export const LAYOUTS = ['sc1', 'sc2', 'coh', 'tw', 'cnc', 'northgard', 'halo', 'party', 'pokewar'] as const;
+export const LAYOUTS = ['sc1', 'sc2', 'coh', 'tw', 'cnc', 'northgard', 'halo', 'party', 'pokemon-factions'] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
-// v2 (2.3): StarCraft became the default, so picks saved before that are dropped once and everyone starts on it
-const KEY = 'pokewar.layout.v2';
-const OLD_KEY = 'pokewar.layout';
+const KEY = 'pokemon-factions.layout';
 const isLayout = (s: string | null | undefined): s is Layout => !!s && (LAYOUTS as readonly string[]).includes(s);
 
 export function initialLayout(): Layout {
   const q = new URLSearchParams(location.search).get('layout');
   if (isLayout(q)) return q;
   try {
-    localStorage.removeItem(OLD_KEY);
     const s = localStorage.getItem(KEY);
     if (isLayout(s)) return s;
   } catch { /* storage blocked */ }
@@ -51,7 +48,7 @@ const THUMBS: Record<Layout, [number, number, number, number, Part][]> = {
   northgard: [[0, 0, 100, 9, 'strip'], [30, 1, 40, 7, 'bar'], [2, 1, 12, 7, 'bar'], [80, 76, 18, 21, 'map'], [30, 80, 40, 17, 'panel']],
   halo: [[2, 3, 16, 8, 'bar'], [68, 3, 30, 8, 'bar'], [2, 76, 30, 21, 'panel'], [82, 74, 16, 23, 'map'], [44, 30, 8, 9, 'icon'], [56, 36, 8, 9, 'icon'], [56, 50, 8, 9, 'icon'], [44, 56, 8, 9, 'icon'], [32, 50, 8, 9, 'icon'], [32, 36, 8, 9, 'icon']],
   party: [[0, 0, 20, 100, 'strip'], [2, 4, 16, 8, 'icon'], [2, 14, 16, 8, 'icon'], [2, 24, 16, 8, 'icon'], [2, 34, 16, 8, 'icon'], [2, 44, 16, 8, 'icon'], [80, 15, 18, 22, 'map'], [68, 3, 30, 8, 'bar'], [30, 76, 36, 21, 'panel'], [70, 72, 28, 25, 'card']],
-  pokewar: [[2, 3, 14, 8, 'bar'], [19, 3, 42, 9, 'icon'], [72, 3, 26, 8, 'bar'], [80, 15, 18, 22, 'map'], [2, 72, 42, 25, 'panel'], [60, 72, 38, 25, 'card']],
+  'pokemon-factions': [[2, 3, 14, 8, 'bar'], [19, 3, 42, 9, 'icon'], [72, 3, 26, 8, 'bar'], [80, 15, 18, 22, 'map'], [2, 72, 42, 25, 'panel'], [60, 72, 38, 25, 'card']],
 };
 
 /** The layout picker for the lobby and Settings → Display: one button per layout with a schematic. */

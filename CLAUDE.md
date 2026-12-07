@@ -1,6 +1,6 @@
-# PokeWar: instructions for Claude Code
+# Pokémon Factions: instructions for Claude Code
 
-You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner makes every design decision. A separate planning Claude helps the owner with balancing, planning and keeping the design organized.
+You are the coder for Pokémon Factions, a Pokémon real-time strategy web game. The owner makes every design decision. A separate planning Claude helps the owner with balancing, planning and keeping the design organized.
 
 ## Where the design lives
 

@@ -97,7 +97,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt.active::before { content: '▶'; position: absolute; left: 2px; font-size: 10px; top: 50%; transform: translateY(-50%); color: var(--cursor); }
 .spawn { margin-left: 8px; border: 2px solid var(--box-frame); background: var(--box-bg); padding: 2px 8px; }
 .spawn:active { background: var(--box-inner); }
-.version-link { color: var(--active); text-decoration: underline; font-size: 13px; padding: 3px 6px; }
 .stats { font-size: 12px; color: var(--label); margin-top: 8px; white-space: nowrap; }
 
 /* resource bar, top-right (Warcraft III's top bar) */

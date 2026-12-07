@@ -1,4 +1,4 @@
-// The PokeWar title wordmark, drawn in code as pixel art (an original logo, not the Pokémon logo):
+// The Pokémon Factions title wordmark, drawn in code as pixel art (an original logo, not the Pokémon logo):
 // the text is drawn small with the pixel font, snapped to hard pixels, given a dark outline, a red
 // outer rim and a drop shadow, then shown scaled up with nearest-neighbour filtering.
 const FILL_TOP = [248, 248, 240], FILL_BOT = [176, 200, 232];

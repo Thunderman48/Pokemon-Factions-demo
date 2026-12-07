@@ -1,7 +1,7 @@
 // All display text for the test page (English only for now; the real game will use per-language files).
 export const TEXT = {
   // title, main menu, lobby
-  gameName: 'PokeWar',
+  gameName: 'Pokémon Factions',
   pressStart: 'PRESS START',
   tapToStart: 'TAP TO START',
   titleSub: 'Pokémon real-time strategy · art and UI prototype 2.1',
@@ -88,7 +88,7 @@ export const TEXT = {
   tiltShiftNote: 'Miniature style only: soft blur at the top and bottom of the screen, like a photo of a tiny model',
   stress: 'STRESS',
   aboutLines: [
-    'PokeWar view test: a Pokémon real-time strategy prototype (art and UI only).',
+    'Pokémon Factions view test: a Pokémon real-time strategy prototype (art and UI only).',
     'Pokémon sprites and portraits: PMD Collab artists (see Credits).',
     'Fan project, not for sale. Pokémon belongs to Nintendo, Game Freak and Creatures.',
   ],
@@ -102,7 +102,7 @@ export const TEXT = {
   layout: 'LAYOUT',
   layouts: {
     sc1: 'StarCraft', sc2: 'StarCraft II', coh: 'Squad Cards', tw: 'Unit Row', cnc: 'Side Bar',
-    northgard: 'Minimal', halo: 'Radial Menu', party: 'Party Bar', pokewar: 'PokeWar',
+    northgard: 'Minimal', halo: 'Radial Menu', party: 'Party Bar', 'pokemon-factions': 'Pokémon Factions',
   } as Record<string, string>,
   layoutsLong: {
     sc1: 'StarCraft: one full-width console at the bottom (minimap, selection, portrait, command card); resources top-right',
@@ -113,14 +113,13 @@ export const TEXT = {
     northgard: 'Minimal (Northgard): a thin top bar and a small panel that only appears when something is selected; shows the most map',
     halo: 'Radial Menu (Halo Wars): right click your squad or building (on touch: tap it again) to open a ring of orders around it',
     party: 'Party Bar: your 10 party slots as big rows down the left side, like the Pokémon party screen; click one to select its squads',
-    pokewar: 'PokeWar: party strip on top, a battle HP box for the selection, and the command card as a FIGHT menu with the skills on top',
+    'pokemon-factions': 'Pokémon Factions: party strip on top, a battle HP box for the selection, and the command card as a FIGHT menu with the skills on top',
   } as Record<string, string>,
   prodTabs: { pokemon: 'POKéMON', buildings: 'BUILD', research: 'RESEARCH' } as Record<string, string>,
   radialHint: 'Right click your squad or building for its orders',
   radialHintTouch: 'Tap your selected squad or building again for its orders',
   version: 'VERSION',
   versionNow: '2.4 (Miniature art style)',
-  open10: 'open 1.0',
   // ---------- HUD parts used by the layouts ----------
   tierBadge: (t: number) => `TIER ${t}`,
   tierLong: 'Command Center tier (1–6): each tier unlocks the next evolution stage and heroes',

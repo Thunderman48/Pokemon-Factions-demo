@@ -1,6 +1,6 @@
 # Glossary
 
-Words that have a specific meaning in PokeWar.
+Words that have a specific meaning in Pokémon Factions.
 
 ## Units
 

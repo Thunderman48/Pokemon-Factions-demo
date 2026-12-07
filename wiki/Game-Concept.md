@@ -1,6 +1,6 @@
 # Game concept
 
-PokeWar is a competitive PvP real-time strategy game with small squads. Each player commands one Pokémon type as a faction, builds a party before the match, and fights over captured points for Mega Stones, which power upgrades and elite Pokémon.
+Pokémon Factions is a competitive PvP real-time strategy game with small squads. Each player commands one Pokémon type as a faction, builds a party before the match, and fights over captured points for Mega Stones, which power upgrades and elite Pokémon.
 
 **Game concept.** A game with lots of diversity and builds through many customizable Pokémon. Heroes are strong and unique in the Warcraft III style, with multiple builds as players want. Fights are about tactical positioning, not overwhelming firepower as in Dawn of War. Units are a bit less tanky than in Dawn of War: some assassination is possible, but not too strong.
 

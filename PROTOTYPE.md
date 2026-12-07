@@ -1,6 +1,6 @@
-# PokeWar view test
+# Pokémon Factions view test
 
-A test page for PokeWar's look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with six switchable **art styles** (2.4 added **Miniature**, a clay toy diorama), every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
+A test page for Pokémon Factions' look: an **isometric view with height** (chosen on 2026-12-02; see `REPORT.md` for the original comparison of view styles) on a 64 × 64 test map, with six switchable **art styles** (2.4 added **Miniature**, a clay toy diorama), every wiki building in a rustic fantasy village style (stone and timber, round towers, domes, thatch), shrines copied from the games, and a **gallery** to review designs side by side.
 
 The map sits inside a Warcraft III-style boundary of hills, rock cliffs and forest that fades to black. The page opens on a **title screen**, then a **main menu** and a **lobby**. In the game, the HUD can use nine whole-screen **layouts** copied from real RTS and Pokémon games, in two Pokémon **UI styles**. Squads and buildings can be clicked, and each shows its own panel and command card.
 
@@ -8,18 +8,16 @@ The map sits inside a Warcraft III-style boundary of hills, rock cliffs and fore
 
 | Version | Where | State |
 | --- | --- | --- |
-| **art-prototype-1.0** | [thunderman48.github.io/pokewar-art-test/1.0/](https://thunderman48.github.io/pokewar-art-test/1.0/) · git tag `art-prototype-1.0` (commit `989b480`) | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). |
-| **2.4** (in progress) | [thunderman48.github.io/pokewar-art-test/](https://thunderman48.github.io/pokewar-art-test/) | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
+| **art-prototype-1.0** | git commit `989b480` | Frozen: the finished art prototype (five art styles, the RTS polish pass, 8 × 8 altars). Its build in `docs/1.0/` was removed on 2026-12-07. |
+| **2.4** (in progress) | `docs/` | 2.4 added the **Miniature** art style (clay models, flocked scenery, resin water, tilt-shift). Before that: title screen, main menu and lobby; Settings window; nine HUD layouts, StarCraft by default (2.2 replaced Warcraft III and Age of Empires II with seven new ones; 2.3 removed Touch Buttons); building and unit panels with wiki command cards; UI styles Gen 4 and Gen 5. |
 
-`docs/1.0/` is a clean build of the 1.0 tag; later builds never touch it.
-
-Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokewar`), `?ui=` picks a UI style (`gen4`, `gen5`), and `?art=` picks an art style (`classic`, `pixel`, `retro`, `toon`, `painted`, `miniature`). For example [`?layout=halo&ui=gen5&play`](https://thunderman48.github.io/pokewar-art-test/?layout=halo&ui=gen5&play). Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once.
+Links can skip or preset things (handy for testing): `?play` goes straight into the game, `?layout=` picks a layout (`sc1`, `sc2`, `coh`, `tw`, `cnc`, `northgard`, `halo`, `party`, `pokemon-factions`), `?ui=` picks a UI style (`gen4`, `gen5`), and `?art=` picks an art style (`classic`, `pixel`, `retro`, `toon`, `painted`, `miniature`). For example `?layout=halo&ui=gen5&play`. Choices made in the page are remembered in this browser. The layout starts on StarCraft; 2.3 reset every browser to it once. The rename to Pokémon Factions (2026-12-07) reset every browser's saved layout, UI style and tilt-shift choice once.
 
 ## Start screen, main menu and lobby (2.1)
 
 | Screen | Reference | What's in it |
 | --- | --- | --- |
-| **Title** | FireRed / Diamond / Black title screens: logo, blinking PRESS START, a scene behind | An original "PokeWar" pixel wordmark drawn in code (not the Pokémon logo) over the test map, which pans slowly. Loading runs underneath and shows its progress. "TAP TO START" on touch screens. |
+| **Title** | FireRed / Diamond / Black title screens: logo, blinking PRESS START, a scene behind | An original "Pokémon Factions" pixel wordmark drawn in code (not the Pokémon logo) over the test map, which pans slowly. Loading runs underneath and shows its progress. "TAP TO START" on touch screens. |
 | **Main menu** | The Pokémon start-menu list (▶ cursor) with StarCraft / Warcraft III's menu items | SOLO VS AI · MULTIPLAYER · SANDBOX · SETTINGS · CREDITS, with a help line for the chosen item. Arrow keys, Enter and Esc work. Credits lists the PMD Collab artists from `CREDITS.md`. |
 | **Lobby** | Warcraft III / StarCraft II custom-game lobbies: player slots on the left, map preview on the right, Start at the bottom | You: faction Normal (Fire and Bug shown locked), team colour. Player 2: Computer with a difficulty choice ("AI not built yet"), Open in Multiplayer, none in Sandbox. Map preview and description. Layout, UI style and art style choices. PARTY (locked: the party menu comes later). START. |
 
@@ -33,7 +31,7 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 | --- | --- |
 | **Display** | LAYOUT (five schematic thumbnails) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
 | **Test** | CC TIER 1–6 · BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · FOG on/off · +100 squads stress test · FPS and counts |
-| **About** | Version, a link that opens the frozen 1.0, credits note |
+| **About** | Version, credits note |
 
 In the game, the window also has **QUIT TO TITLE**. The small wrench button next to MENU opens just the Test tab, so the art-test controls stay one click away.
 
@@ -56,13 +54,13 @@ The HUD builds every part once; a layout only places, shows or hides the parts. 
 | --- | --- | --- |
 | **StarCraft** (`sc1`, default) | StarCraft's in-game console ([Wikipedia: Zerg colony](https://en.wikipedia.org/wiki/File:Zerg_colony_(StarCraft).png)) | One full-width console at the bottom: minimap, selection, portrait, command card. Resources top-right, MENU top-left. |
 | **StarCraft II** (`sc2`) | From memory of the Wings of Liberty / Legacy of the Void HUD (no screenshot of it was found to keep) | No strip, so more of the map shows. Three floating panels: minimap bottom-left, selection and portrait bottom-centre, command card bottom-right. Idle-worker button and clock above the minimap. MENU top-left, resources top-right. |
-| ★ **Squad Cards** (`coh`) | Company of Heroes ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:Company_Of_Heroes_MWSnap013.jpg)) with Dawn of War II's squad bar (from memory) | A card for **every squad you own, always on screen**: portrait, HP, member pips and current order. Click a card to select, Shift-click to add, double-click to jump the camera. Minimap bottom-left with the resources stacked beside it (CoH's manpower / munitions / fuel column), portrait and info bottom-centre, a big command grid bottom-right. Made for PokeWar's squads: you see at a glance which squads are hurt or idle. |
+| ★ **Squad Cards** (`coh`) | Company of Heroes ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:Company_Of_Heroes_MWSnap013.jpg)) with Dawn of War II's squad bar (from memory) | A card for **every squad you own, always on screen**: portrait, HP, member pips and current order. Click a card to select, Shift-click to add, double-click to jump the camera. Minimap bottom-left with the resources stacked beside it (CoH's manpower / munitions / fuel column), portrait and info bottom-centre, a big command grid bottom-right. Made for Pokémon Factions' squads: you see at a glance which squads are hurt or idle. |
 | ★ **Unit Row** (`tw`) | Total War's battle HUD (from memory: the Shogun 2 screenshot found shows no HUD) | A row of **large squad cards** along the bottom centre, the selected squad's orders in **one bar** above the row, a small minimap bottom-left. The info panel only appears for a building; squads show their details on their cards. |
 | ★ **Side Bar** (`cnc`) | Command & Conquer: Red Alert ([Wikipedia screenshot](https://en.wikipedia.org/wiki/File:RedAlertScreenshot.jpg)) | Everything in one bar down the right edge: resources on top, then the radar (minimap), the selection and its orders, then **POKéMON / BUILD / RESEARCH tabs** that show what you can train, place and research **without clicking a building first** (scrolls like C&C's build column). The rest of the screen is map. |
 | ★ **Minimal** (`northgard`) | Northgard (from memory: no screenshot found) | A thin bar on top (MENU left, resources centre, tier and clock right) and a small minimap bottom-right. The selection panel and its orders **only appear while something is selected**, so almost all of the screen is map. |
 | ★ **Radial Menu** (`halo`) | Halo Wars, made for a gamepad (from memory: the screenshot found shows no HUD) | No fixed command card. **Right click your own squad or building** (on touch: tap it, then tap it again) and its orders open as a **ring of round buttons around it**. Sub-cards (Evolve, research lines) open in the same ring; Esc goes back, and a click elsewhere closes it. Small info panel bottom-left, minimap bottom-right. |
 | ★ **Party Bar** (`party`) | Pikmin's squad counter and the Pokémon party screen (from memory) | A column down the left edge with **one row per party slot**: icon, name, slot type, squads alive and an HP bar for that species. Click a row to select all its squads. Empty and locked slots keep their row (room for unlocks). Minimap top-right; selection and command card at the bottom. |
-| **PokeWar** (`pokewar`) | My own, from the wiki's features: a Pokémon battle screen on RTS bones | **Party strip** top-left: the 10 party slots (worker, 7 free, sub-legendary, legendary) with icons and squads alive; click one to select all its squads. Top-right: resources, upkeep, captured points, CC tier, clock, and a small minimap. Bottom-left: the selection as a battle HP box. Bottom-right: the command card as the FIGHT menu (skills on top, orders below, names on the buttons). |
+| **Pokémon Factions** (`pokemon-factions`) | My own, from the wiki's features: a Pokémon battle screen on RTS bones | **Party strip** top-left: the 10 party slots (worker, 7 free, sub-legendary, legendary) with icons and squads alive; click one to select all its squads. Top-right: resources, upkeep, captured points, CC tier, clock, and a small minimap. Bottom-left: the selection as a battle HP box. Bottom-right: the command card as the FIGHT menu (skills on top, orders below, names on the buttons). |
 
 Every layout has a phone version: compact strip or floating panels, no horizontal scroll.
 
@@ -141,7 +139,7 @@ npm run sprites    # re-download the PMD sprites and regenerate CREDITS.md
 
 ## Hosting (GitHub Pages)
 
-GitHub Pages serves the built page from the `docs/` folder on `main` ("Deploy from a branch"). Set it up once: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs`**. The page is at `https://thunderman48.github.io/pokewar-art-test/`. If Pages is set to the root folder instead, the page forwards to `docs/` itself.
+GitHub Pages serves the built page from the `docs/` folder on `main` ("Deploy from a branch"). Set it up once: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs`**. If Pages is set to the root folder instead, the page forwards to `docs/` itself.
 
 After changing code, run `npm run build` and commit the updated `docs/` folder along with the source. Old build files are kept, so a browser that cached the previous page can still load it.
 

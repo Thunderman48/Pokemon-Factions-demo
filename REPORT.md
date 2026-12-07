@@ -65,11 +65,11 @@ Checked:
 
 ## 2.2: seven new layouts (2026-12-04)
 
-The owner asked to remove the Warcraft III and Age of Empires II layouts and add more layouts that are **more different from each other and easier to use, built around the game's features**. From the candidates I offered, the owner picked all seven. StarCraft, StarCraft II and PokeWar stay, so there are now ten. README → Layouts has each one with its reference.
+The owner asked to remove the Warcraft III and Age of Empires II layouts and add more layouts that are **more different from each other and easier to use, built around the game's features**. From the candidates I offered, the owner picked all seven. StarCraft, StarCraft II and Pokémon Factions stay, so there are now ten. README → Layouts has each one with its reference.
 
 | Layout | Main idea | Which game feature it serves |
 | --- | --- | --- |
-| Squad Cards (CoH / DoW II) | A card for every squad, always on screen | PokeWar is squad-based: HP, members and orders of every squad at a glance, select without finding them on the map |
+| Squad Cards (CoH / DoW II) | A card for every squad, always on screen | Pokémon Factions is squad-based: HP, members and orders of every squad at a glance, select without finding them on the map |
 | Unit Row (Total War) | Big squad cards in a row, orders in one bar above | Same, with larger cards and a single line of orders |
 | Side Bar (C&C) | One right-hand bar with POKéMON / BUILD / RESEARCH tabs | Train, place and research from anywhere, without clicking the Training Ground or Lab first |
 | Minimal (Northgard) | Thin top bar; panels only while something is selected | The most map on screen |
@@ -95,7 +95,7 @@ The owner asked to remove the Warcraft III and Age of Empires II layouts and add
   Company of Heroes, Red Alert and Pokémon Unite were placed from real screenshots.
 - **Side Bar tabs.**
   - POKéMON lists Train Worker plus one Train button per party slot. BUILD has the worker's 11 buildings. RESEARCH has the Lab's four lines in one list.
-  - They are shortcuts. In C&C anything is built from the bar; whether PokeWar should allow that, or still need a building or worker, is your call.
+  - They are shortcuts. In C&C anything is built from the bar; whether Pokémon Factions should allow that, or still need a building or worker, is your call.
   - The map isn't narrowed for the bar: units can walk behind it.
 - **Touch Buttons** (removed in 2.3).
   - Attack (Gather for workers) is the big corner button.
@@ -118,7 +118,7 @@ The owner kept the Gen 4 and Gen 5 UI styles and asked for more specific UI, the
 | 1 | Kept Gen 4 and Gen 5; removed Mystery Dungeon, Gen 3, Conquest, Ruins and their fonts |
 | 2 | Settings window (Display / Test / About) opened by MENU or F10; the wrench button opens just the Test tab |
 | 3 | Title screen with an original pixel wordmark, main menu, lobby (Solo, Multiplayer, Sandbox), credits |
-| 4 | Five layouts (StarCraft, Warcraft III, StarCraft II, Age of Empires II, PokeWar) and the 4 × 3 command card with tooltips and sub-cards |
+| 4 | Five layouts (StarCraft, Warcraft III, StarCraft II, Age of Empires II, Pokémon Factions) and the 4 × 3 command card with tooltips and sub-cards |
 | 5 | Click a building: team-coloured footprint outline, building panel with a picture in the current art style, its command card |
 | 6 | A player Bidoof worker squad; unit panels (class, member pips, stamina, item, passive); worker card with the Build menu |
 
@@ -130,7 +130,7 @@ The owner kept the Gen 4 and Gen 5 UI styles and asked for more specific UI, the
 - Sub-cards open and close with Back and Esc.
 - Move, Stop and Attack still work from the card and the hotkeys. Clicks on the HUD never reach the map.
 - `?play`, `?layout=` and `?ui=` work, and the choices are remembered.
-- FPS is the same as 1.0: about 11–12 on the software GPU in a headless browser, 1280 × 800, for 1.0, the StarCraft layout and the PokeWar layout.
+- FPS is the same as 1.0: about 11–12 on the software GPU in a headless browser, 1280 × 800, for 1.0, the StarCraft layout and the Pokémon Factions layout.
 
 **Guesses (please confirm or change)**
 - **Test party.** The party menu isn't built yet, so I picked one:
@@ -144,7 +144,7 @@ The owner kept the Gen 4 and Gen 5 UI styles and asked for more specific UI, the
 - **Hero icons.** In the Warcraft III layout, Regigigas and Arceus get hero icons down the left edge, locked until tier 4 and tier 5. They use a crown icon, because the test has no sprites for them.
 - **AI difficulty.** Easy / Normal / Hard are placeholders; the AI isn't built.
 - **Resource bar.** Upkeep and captured points are shown as counters next to Berries, Stones and Mega Stones, all 0.
-- **The PokeWar layout is my own design**, built from the wiki's features: party strip, battle HP box, FIGHT-menu card.
+- **The Pokémon Factions layout is my own design**, built from the wiki's features: party strip, battle HP box, FIGHT-menu card.
 - **Age of Empires II minimap.** It stays square. AoE II's is a diamond, but turning the canvas would break minimap clicks.
 - **StarCraft II** is placed from memory: I found no screenshot of its HUD that could be kept as a reference.
 - **Building HP** always shows full, because there is no building damage yet.

@@ -24,7 +24,7 @@ export interface SettingsActions {
   changed(): void;
 }
 
-const TILT_KEY = 'pokewar.tiltShift';
+const TILT_KEY = 'pokemon-factions.tiltShift';
 /** The Tilt-shift choice is remembered on this device (default on). */
 export function loadTiltShift(): boolean {
   try { return localStorage.getItem(TILT_KEY) !== 'off'; } catch { return true; }
@@ -174,10 +174,6 @@ export class Settings {
     const p = this.pages.get('about')!;
     const rv = this.row(p, TEXT.version);
     rv.appendChild(el('span', 'opt plain', TEXT.versionNow));
-    const v1 = el('a', 'version-link', TEXT.open10);
-    v1.href = './1.0/';
-    v1.target = '_blank';
-    rv.appendChild(v1);
     for (const line of TEXT.aboutLines) p.appendChild(el('div', 'about-line', line));
   }
 

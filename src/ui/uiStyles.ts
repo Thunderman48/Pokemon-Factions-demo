@@ -16,7 +16,7 @@ const MAP_BARS: Record<UiStyle, MapBarLook> = {
   gen5: { rim: 0xf8f8f8, frame: 0x202020, empty: 0x404040, green: [0x80f890, 0x30c050], yellow: [0xf8e860, 0xe0b000], red: [0xf87060, 0xe02020] },
 };
 
-const KEY = 'pokewar.uiStyle';
+const KEY = 'pokemon-factions.uiStyle';
 const isStyle = (s: string | null | undefined): s is UiStyle => !!s && (UI_STYLES as readonly string[]).includes(s);
 
 /** ?ui= in the link, else the remembered choice, else Gen 4 (the 1.0 look). */

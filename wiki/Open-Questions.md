@@ -9,4 +9,4 @@ These decisions are still open. Each one is the owner's call; ask, don't fill th
 
 ## Note on Pokémon IP
 
-Nintendo often takes down public Pokémon fan games. Real Pokémon are fine for a personal project. To release or sell PokeWar, plan to swap in original creatures.
+Nintendo often takes down public Pokémon fan games. Real Pokémon are fine for a personal project. To release or sell Pokémon Factions, plan to swap in original creatures.
