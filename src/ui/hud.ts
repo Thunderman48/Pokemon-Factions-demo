@@ -2,8 +2,8 @@
 // places, shows or hides the parts, the way each reference RTS arranges them (README → "Layouts and menus"):
 // - menu bar: MENU (Warcraft III's F10 menu) and the debug button, which open the Settings window;
 // - resources: Berries, Stones, Mega Stones, upkeep and captured points (wiki Economy);
-// - tier badge and match clock; hero icons (Warcraft III); party strip (own layout); idle-worker button (StarCraft II);
-// - console: minimap, selection panel, portrait, held item and passive, and the 4 × 3 command card.
+// - tier badge and match clock; party strip (Party Bar layout); idle-worker button (StarCraft II);
+// - console: minimap, selection panel, portrait and the 4 × 3 command card.
 // Skin: Pokémon menu boxes and the battle HP bar (src/style.css, src/ui/skins/). Icons are pixel art drawn in code.
 import { KITS, TEST_PARTY } from '../data/kits';
 import { CONFIG } from '../config';
@@ -12,27 +12,13 @@ import type { Building } from '../sim/map';
 import { PLAYER } from '../sim/scene';
 import type { Squad } from '../sim/world';
 import type { View, ViewCtx } from '../views/View';
-import { CARD_SLOTS, cardFor, PROD_TABS, productionTab, type Card, type Cmd, type ProdTab, type Selection } from './commandCards';
-import { layout } from './layouts';
+import { CARD_SLOTS, cardFor, type Card, type Cmd, type Selection } from './commandCards';
 import { el, hpBar, img, shield } from './dom';
 import { icon } from './icons';
 import { Minimap } from './minimap';
 import type { Settings } from './settings';
 import { TEXT } from './strings';
 import { Tooltip } from './tooltip';
-
-/** Offsets for the Halo Wars ring: the card's buttons spaced evenly around the click, starting at the top. */
-function ringPositions(card: Card) {
-  const shown = card.map((c, i) => (c ? i : -1)).filter((i) => i >= 0);
-  const out: ({ rx: number; ry: number } | null)[] = card.map(() => null);
-  const n = shown.length;
-  const R = n <= 8 ? 92 : 118;
-  shown.forEach((i, k) => {
-    const a = (-90 + (k * 360) / n) * (Math.PI / 180);
-    out[i] = { rx: Math.cos(a) * R, ry: Math.sin(a) * R };
-  });
-  return out;
-}
 
 const buildingKey = (b: Building) => (b.kind === 'altar' ? `altar${b.variant}` : b.kind);
 
@@ -44,7 +30,6 @@ export class Hud {
   private console: HTMLDivElement;
   private selPanel: HTMLDivElement;
   private portraitBox: HTMLDivElement;
-  private itemsBox: HTMLDivElement;
   private cardEl: HTMLDivElement;
   private slots: HTMLButtonElement[] = [];
   private tooltip = new Tooltip();
@@ -54,22 +39,10 @@ export class Hud {
   private status: HTMLDivElement;
   private tierEl: HTMLSpanElement;
   private clockEl: HTMLSpanElement;
-  private heroBtns: { btn: HTMLButtonElement; tier: number; name: string }[] = [];
   private partyCells: { btn: HTMLButtonElement; species: string | null; tier: number; count: HTMLSpanElement }[] = [];
   private idleBtn: HTMLButtonElement;
   private idleCount: HTMLSpanElement;
   private idleNext = 0;
-  // squad cards (Company of Heroes / Total War): one card per player squad
-  private squadCards: HTMLDivElement;
-  private cardsSig = '';
-  // Command & Conquer side bar: production tabs
-  private prodTabs = new Map<ProdTab, HTMLButtonElement>();
-  private prodGrid: HTMLDivElement;
-  private prodTab: ProdTab = 'pokemon';
-  private prodSig = '';
-  // Halo Wars radial menu
-  private radialAt: { x: number; y: number; t: number } | null = null;
-  private ctxHint: HTMLDivElement;
 
   private card: Card = [];
   private subs: string[] = [];
@@ -82,9 +55,6 @@ export class Hud {
   private slowAcc = 1;
 
   constructor(root: HTMLElement, private ctx: ViewCtx, private settings: Settings, private controls: Controls, private getView: () => View | null) {
-    // decorative strip behind the top parts (Warcraft III and Age of Empires II top bars)
-    root.appendChild(el('div', 'topbar'));
-
     // ---------- menu bar ----------
     const topLeft = el('div', 'top-left');
     const menuBtn = el('button', 'box menu-btn', TEXT.menu);
@@ -136,16 +106,6 @@ export class Hud {
     const topRight = el('div', 'top-right');
     topRight.append(res, helpBtn);
 
-    // ---------- hero icons (Warcraft III, top-left column) ----------
-    const heroes = el('div', 'heroes');
-    for (const p of TEST_PARTY.filter((q) => q.kind === 'sub' || q.kind === 'legend')) {
-      const name = TEXT.pokeNames[p.species!] ?? p.species!;
-      const b = el('button', 'box hero-btn');
-      b.append(img(icon('hero'), 'hero-icon'), el('span', 'hero-name', name), img(icon('lock'), 'over-lock'));
-      this.heroBtns.push({ btn: b, tier: p.tier, name });
-      heroes.appendChild(b);
-    }
-
     // ---------- party strip (own layout): the 10 party slots ----------
     const party = el('div', 'box party-strip');
     for (const p of TEST_PARTY) {
@@ -178,24 +138,6 @@ export class Hud {
     this.hint = el('div', 'box target-hint');
     this.hint.style.display = 'none';
 
-    // ---------- squad cards (Company of Heroes / Dawn of War II, Total War) ----------
-    this.squadCards = el('div', 'squad-cards');
-
-    // ---------- production side bar (Command & Conquer) ----------
-    const prod = el('div', 'box prod-panel');
-    const tabs = el('div', 'prod-tabs');
-    for (const t of PROD_TABS) {
-      const b = el('button', 'prod-tab', TEXT.prodTabs[t]);
-      b.addEventListener('click', () => { this.prodTab = t; this.prodSig = ''; });
-      this.prodTabs.set(t, b);
-      tabs.appendChild(b);
-    }
-    this.prodGrid = el('div', 'prod-grid');
-    this.prodGrid.addEventListener('wheel', (e) => e.stopPropagation());
-    prod.append(tabs, this.prodGrid);
-    const sidebarBg = el('div', 'sidebar-bg');
-    this.ctxHint = el('div', 'box ctx-hint');
-
     // ---------- console ----------
     this.console = el('div', 'console');
     this.console.dataset.inset = '';
@@ -204,42 +146,34 @@ export class Hud {
     mm.appendChild(this.minimap.el);
     this.selPanel = el('div', 'box selection');
     this.portraitBox = el('div', 'box portrait-box');
-    this.itemsBox = el('div', 'box items-box');
     this.cardEl = el('div', 'box card');
     for (let i = 0; i < CARD_SLOTS; i++) {
       const b = el('button', 'slot');
-      // the tap that opened the radial ring can land on a ring button once the ring is moved onto the screen
-      b.addEventListener('click', () => { if (this.radialAt && performance.now() - this.radialAt.t < 350) return; this.press(i); });
+      b.addEventListener('click', () => this.press(i));
       b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && this.card[i]) this.showTip(this.card[i]!, false); });
       b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.tooltip.hide(); });
       this.slots.push(b);
       this.cardEl.appendChild(b);
     }
-    this.console.append(mm, this.selPanel, this.portraitBox, this.itemsBox, this.cardEl);
+    this.console.append(mm, this.selPanel, this.portraitBox, this.cardEl);
 
     this.deselect = el('button', 'box deselect', TEXT.deselect);
     this.deselect.addEventListener('click', () => this.clearSelection());
 
-    root.append(sidebarBg, topLeft, topCenter, topRight, this.help, heroes, party, this.idleBtn, this.status, this.hint, this.squadCards, prod, this.console, this.ctxHint, this.tooltip.el, this.deselect);
-    shield(sidebarBg, topLeft, topCenter, topRight, this.help, heroes, party, this.idleBtn, this.squadCards, prod, this.console, this.tooltip.el, this.deselect);
+    root.append(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.status, this.hint, this.console, this.tooltip.el, this.deselect);
+    shield(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.console, this.tooltip.el, this.deselect);
 
     // keep the camera centred on the part of the screen the layout's bottom block leaves free
     const inset = () => this.measureInset();
     const ro = new ResizeObserver(inset);
     ro.observe(this.console);
-    ro.observe(this.squadCards);
-    window.addEventListener('layoutchange', () => { this.cardSig = ''; this.closeRadial(); requestAnimationFrame(inset); });
-    // Halo Wars: right click (or a second tap) on your own squad or building opens the ring of orders
-    controls.onContext = (sx, sy, touch) => this.contextAt(sx, sy, touch);
-    // a click on the map closes the ring
-    window.addEventListener('pointerdown', (e) => { if (this.radialAt && !this.cardEl.contains(e.target as Node)) this.closeRadial(); }, true);
+    window.addEventListener('layoutchange', () => { this.cardSig = ''; requestAnimationFrame(inset); });
     window.addEventListener('resize', inset);
     inset();
 
     // Esc closes an open sub-card first (StarCraft's Build menu), before it cancels targeting
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || document.body.dataset.screen !== 'game') return;
-      if (this.radialAt && !this.subs.length) { this.closeRadial(); e.stopImmediatePropagation(); return; }
       if (!this.subs.length) return;
       this.subs.pop();
       this.tooltip.hide();
@@ -248,10 +182,10 @@ export class Hud {
   }
 
   private measureInset() {
-    // the bottom block: every visible HUD part that sits on the bottom edge (strip, floating panels or cards)
+    // the bottom block: every visible HUD part that sits on the bottom edge (strip or floating panels)
     let h = 0;
     const H = window.innerHeight, W = window.innerWidth;
-    for (const e of document.querySelectorAll<HTMLElement>('#hud .console, #hud .console > *, #hud .squad-cards')) {
+    for (const e of document.querySelectorAll<HTMLElement>('#hud .console, #hud .console > *')) {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom < H - 24 || r.width > W * 0.9 && e !== this.console) continue;
       if (r.height > H * 0.6) continue; // side bars are not a bottom block
@@ -326,8 +260,8 @@ export class Hud {
     if (c.lock) { this.showTip(c, true); return; }
     if (c.id === 'back') { this.subs.pop(); this.tooltip.hide(); return; }
     if (c.sub) { this.subs.push(c.sub); this.tooltip.hide(); return; }
-    if (c.wired === 'stop') { this.controls.stopSelected(); this.closeRadial(); return; }
-    if (c.wired) { this.controls.setTargeting(this.controls.targeting === c.wired ? null : c.wired); this.closeRadial(); return; }
+    if (c.wired === 'stop') { this.controls.stopSelected(); return; }
+    if (c.wired) { this.controls.setTargeting(this.controls.targeting === c.wired ? null : c.wired); return; }
     // not built yet: say so (on touch there is no hover, so the tap shows the tooltip)
     this.showTip(c, true);
     if (!touch) this.slots[i].classList.add('nope');
@@ -335,11 +269,7 @@ export class Hud {
   }
 
   private drawCard() {
-    const pos = ringPositions(this.card);
     this.card.forEach((c, i) => {
-      // ring offsets (Halo Wars); the other layouts ignore them
-      const p = pos[i];
-      if (p) { this.slots[i].style.setProperty('--rx-o', `${p.rx}px`); this.slots[i].style.setProperty('--ry-o', `${p.ry}px`); }
       const b = this.slots[i];
       b.innerHTML = '';
       b.className = 'slot';
@@ -400,111 +330,7 @@ export class Hud {
       this.slowAcc = 0;
       this.drawPanel(sel);
       this.updateTop();
-      this.drawSquadCards();
-      this.drawProd();
     }
-    if (this.radialAt && sel.kind === 'none') this.closeRadial();
-  }
-
-  // ---------------- squad cards ----------------
-
-  private drawSquadCards() {
-    const box = this.squadCards;
-    if (box.offsetParent === null && getComputedStyle(box).display === 'none') return;
-    const w = this.ctx.world;
-    const mine = w.squads.filter((s) => s.team === PLAYER);
-    const max = 24;
-    const sig = mine.slice(0, max).map((s) => `${s.id}:${s.hp}:${s.members.length}:${w.selected.has(s) ? 1 : 0}:${s.order?.type ?? ''}`).join('|');
-    if (sig === this.cardsSig) return;
-    this.cardsSig = sig;
-    box.innerHTML = '';
-    for (const s of mine.slice(0, max)) {
-      const sp = this.ctx.sprites[s.species];
-      const kit = KITS[s.species];
-      const card = el('button', `box squad-card${w.selected.has(s) ? ' sel' : ''}`);
-      card.title = `${sp.name} · ${TEXT.classes[kit?.cls ?? 'none']} · ${TEXT.squadInfo(s.members.length)}`;
-      if (sp.portrait) card.appendChild(img(sp.portrait, 'sc-portrait'));
-      const info = el('div', 'sc-info');
-      info.append(el('span', 'sc-name', sp.name), hpBar(s.hp, false));
-      const max2 = CONFIG.units.squadSize[s.species] ?? s.members.length;
-      const pips = el('div', 'pips');
-      for (let k = 0; k < max2; k++) pips.appendChild(el('span', k < s.members.length ? 'pip on' : 'pip'));
-      info.appendChild(pips);
-      card.appendChild(info);
-      if (s.order) card.appendChild(el('span', 'sc-order', TEXT.orders[s.order.type] ?? ''));
-      // Company of Heroes: click selects the squad, Shift+click adds, double click centres the camera on it
-      card.addEventListener('click', (e) => {
-        w.selectedBuilding = null;
-        if (e.shiftKey) { if (w.selected.has(s)) w.selected.delete(s); else w.selected.add(s); }
-        else { w.selected.clear(); w.selected.add(s); }
-        this.cardsSig = '';
-      });
-      card.addEventListener('dblclick', () => this.getView()?.setCenter(s.x, s.y));
-      box.appendChild(card);
-    }
-    if (mine.length > max) box.appendChild(el('div', 'party-more', TEXT.more(mine.length - max)));
-  }
-
-  // ---------------- Command & Conquer production side bar ----------------
-
-  private drawProd() {
-    const sig = `${this.prodTab}|${this.ctx.tier}`;
-    if (sig === this.prodSig) return;
-    this.prodSig = sig;
-    for (const [t, b] of this.prodTabs) b.classList.toggle('active', t === this.prodTab);
-    this.prodGrid.innerHTML = '';
-    for (const c of productionTab(this.prodTab, this.ctx.tier)) {
-      const b = el('button', `prod-btn${c.lock ? ' locked' : ''}`);
-      const poke = c.icon.startsWith('poke:') ? this.ctx.sprites[c.icon.slice(5)]?.portrait : null;
-      b.append(img(poke ?? icon(c.icon), poke ? 'prod-icon portrait-icon' : 'prod-icon'), el('span', 'prod-name', c.name));
-      if (c.lock) b.appendChild(img(icon('lock'), 'over-lock'));
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showTip(c, false); });
-      b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.tooltip.hide(); });
-      b.addEventListener('click', () => this.showTip(c, true));
-      this.prodGrid.appendChild(b);
-    }
-  }
-
-  // ---------------- Halo Wars radial menu ----------------
-
-  /** Right click / second tap on your own squad or building: open the ring there (Halo Wars layout only). */
-  private contextAt(sx: number, sy: number, touch: boolean): boolean {
-    if (layout() !== 'halo') return false;
-    const v = this.getView();
-    if (!v) return false;
-    const w = this.ctx.world;
-    const sq = v.pickSquad(sx, sy);
-    if (sq && sq.team === PLAYER) {
-      if (touch && !w.selected.has(sq)) return false; // first tap selects
-      if (!w.selected.has(sq)) { w.selectedBuilding = null; w.selected.clear(); w.selected.add(sq); }
-      this.openRadial(sx, sy);
-      return true;
-    }
-    if (sq) return false;
-    const b = v.pickBuilding(sx, sy);
-    if (b && b.team === PLAYER && (!touch || w.selectedBuilding === b) && !w.selected.size) {
-      w.selectedBuilding = b;
-      this.openRadial(sx, sy);
-      return true;
-    }
-    return false;
-  }
-
-  private openRadial(x: number, y: number) {
-    this.radialAt = { x, y, t: performance.now() };
-    this.subs = [];
-    const m = 110; // keep the ring on screen
-    const cx = Math.max(m, Math.min(window.innerWidth - m, x)), cy = Math.max(m, Math.min(window.innerHeight - m, y));
-    this.cardEl.style.setProperty('--rx', `${cx}px`);
-    this.cardEl.style.setProperty('--ry', `${cy}px`);
-    document.body.classList.add('radial-open');
-  }
-
-  private closeRadial() {
-    if (!this.radialAt) return;
-    this.radialAt = null;
-    document.body.classList.remove('radial-open');
-    this.tooltip.hide();
   }
 
   private updateTop() {
@@ -512,11 +338,6 @@ export class Hud {
     this.tierEl.textContent = TEXT.tierBadge(tier);
     const s = Math.floor(this.clock);
     this.clockEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    for (const h of this.heroBtns) {
-      const locked = tier < h.tier;
-      h.btn.classList.toggle('locked', locked);
-      h.btn.title = locked ? TEXT.heroLocked(h.name, h.tier) : TEXT.heroUntrained(h.name);
-    }
     const mine = this.ctx.world.squads.filter((q) => q.team === PLAYER);
     for (const p of this.partyCells) {
       const n = p.species ? mine.filter((q) => q.species === p.species).length : 0;
@@ -530,13 +351,12 @@ export class Hud {
       const kind = TEXT.partySlot[TEST_PARTY[this.partyCells.indexOf(p)].kind];
       p.btn.title = !p.species ? `${kind}: ${TEXT.partyEmpty}` : tier < p.tier ? `${kind}: ${TEXT.heroLocked(name, p.tier)}` : `${kind}: ${name}. ${TEXT.partyAlive(n)}`;
     }
-    this.ctxHint.textContent = this.controls.touchUsed ? TEXT.radialHintTouch : TEXT.radialHint;
     const idle = this.idleWorkers().length;
     this.idleCount.textContent = `${idle}`;
     this.idleBtn.classList.toggle('none', idle === 0);
   }
 
-  // ---------------- selection panel, portrait, item and passive ----------------
+  // ---------------- selection panel and portrait ----------------
 
   private drawPanel(sel: Selection) {
     const sig = sel.kind === 'squads'
@@ -548,7 +368,6 @@ export class Hud {
     p.innerHTML = '';
     p.className = 'box selection';
     this.portraitBox.innerHTML = '';
-    this.itemsBox.innerHTML = '';
     this.console.dataset.sel = sel.kind === 'squads' && sel.squads.length > 1 ? 'many' : sel.kind;
     if (sel.kind === 'none') { p.appendChild(el('div', 'sel-empty', TEXT.noSelection)); return; }
     if (sel.kind === 'building') { this.drawBuilding(sel.building, sel.player); return; }
@@ -599,7 +418,7 @@ export class Hud {
       info.appendChild(st);
     }
     info.appendChild(el('div', 'sel-order', TEXT.orders[s.order?.type ?? 'idle']));
-    // held item and passive: a row in the panel, and Warcraft III's inventory spot in that layout
+    // held item and passive
     const passive = kit ? TEXT.passiveNames[kit.passive] : null;
     const row = el('div', 'sel-slots');
     const itemL = el('span', 'slot-pill');
@@ -614,14 +433,6 @@ export class Hud {
     }
     info.appendChild(row);
     this.selPanel.appendChild(info);
-
-    const item = el('div', 'inv-cell empty');
-    item.title = `${TEXT.item}: ${TEXT.itemNone}. ${TEXT.itemLong}`;
-    item.appendChild(el('span', 'inv-label', TEXT.item));
-    const pas = el('div', 'inv-cell');
-    pas.title = passive ? `${passive[0]}: ${passive[1]}` : '';
-    pas.append(el('span', 'inv-label', TEXT.passive), el('span', 'inv-name', passive?.[0] ?? '—'));
-    this.itemsBox.append(item, pas);
   }
 
   private drawBuilding(b: Building, player: boolean) {

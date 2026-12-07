@@ -22,7 +22,6 @@ export class Controls {
   /** Set when the page is being used with touch, so the HUD can show touch help and the Deselect button. */
   touchUsed = false;
   /** Set by the HUD: right click (or a tap) that opens a context menu instead of giving an order. Returns true if it did. */
-  onContext: ((sx: number, sy: number, touch: boolean) => boolean) | null = null;
   /** Command card targeting (StarCraft): the next click or tap on the map gives this order; Esc or right click cancels. */
   targeting: 'move' | 'attack' | null = null;
   /** Off while the title, menu or lobby is shown. */
@@ -106,7 +105,7 @@ export class Controls {
     if (e.button === 0 && this.targeting) { this.command(e.clientX, e.clientY, this.targeting); this.setTargeting(null); return; }
     if (e.button === 0) this.leftDown = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
     else if (e.button === 1) { this.midDrag = { x: e.clientX, y: e.clientY }; e.preventDefault(); }
-    else if (e.button === 2) { if (this.targeting) this.setTargeting(null); else if (!this.onContext?.(e.clientX, e.clientY, false)) this.command(e.clientX, e.clientY); }
+    else if (e.button === 2) { if (this.targeting) this.setTargeting(null); else this.command(e.clientX, e.clientY); }
   };
 
   private onMove = (e: PointerEvent) => {
@@ -267,7 +266,6 @@ export class Controls {
     const v = this.getView();
     if (!v) return;
     if (this.targeting) { this.command(sx, sy, this.targeting); this.setTargeting(null); return; }
-    if (this.onContext?.(sx, sy, true)) return;
     const w = this.ctx.world;
     const sq = v.pickSquad(sx, sy);
     if (sq && sq.team === PLAYER) {
