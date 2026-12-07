@@ -3,7 +3,7 @@
 A Mega is a unique troop, like a legendary elite troop, and only one Mega can be on the field at a time, which makes choosing it a big trade-off.
 
 - **Permanent hero troop:** once a Pokémon Mega Evolves, it stays Mega. It's a unique hero, like a legendary elite troop.
-- **Held item required:** a Pokémon can only Mega Evolve with its own Mega item equipped as its held item, e.g. Kangaskhanite (칥카나이트) for Kangaskhan.
+- **Held item required:** a Pokémon can only Mega Evolve with its own Mega item equipped as its held item, e.g. Kangaskhanite (캥카나이트) for Kangaskhan.
 - **Several holders, one Mega:** several Pokémon in the party may hold Mega items. During the match, the player chooses one of them to Mega Evolve. Like the real games, where some players carry more than one Mega item but most bring one Mega and give the rest normal items.
 - **Merge:** Mega Evolving fuses the whole squad into one Mega, like two StarCraft High Templar merging into an Archon. A squad of any size can merge, even a single Pokémon.
 - **Legendaries can Mega Evolve too,** at tier 6. By then the match is mostly decided, but a Mega legendary is a super weapon that wins the game if a player gets one. Arceus has no Mega, so Normal has no tier 6 step for now.

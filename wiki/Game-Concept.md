@@ -18,6 +18,8 @@ PokeWar is a competitive PvP real-time strategy game with small squads. Each pla
 | Topic | Decision |
 | --- | --- |
 | Mode | Web game on GitHub Pages, for PC and mobile. Modes: solo vs AI, multiplayer (two computers), and a sandbox mode for testing |
+| Multiplayer | Peer-to-peer WebRTC between the two players' browsers |
+| Demo | Public. Close to the full game, with sandbox, solo vs AI and multiplayer |
 | Army size | No population cap. A maintenance cost (upkeep) stops armies from growing too big while leaving players free to build what they want |
 | Factions (first version) | Fire, Bug, Normal. Steel may become a 4th faction (not decided); the base game currently focuses on Normal |
 | Type rule | Each Pokémon belongs to one faction. Dual types go in the one faction the owner thinks fits best; evolutions that change type stay in their faction |
