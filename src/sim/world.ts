@@ -1,12 +1,18 @@
-// Squads, members, orders and movement. Renderer-free: views read this state every frame.
+// Squads, members, orders and movement: the deterministic game simulation. It runs on a fixed tick
+// (TICK_RATE) and only changes through commands (src/sim/commands.ts). Renderer-free; views read this
+// state and smooth between the previous and current tick (px/py/pz). Orders and targets hold ids, never
+// object references, and everything is iterated in id order, so every browser gets the same result.
 import { CONFIG } from '../config';
-import type { Building, GameMap } from './map';
-import { findPath, nearestReachable, reachable } from './path';
-import { mulberry32 } from './rng';
-import { ENEMY, PLAYER, type SceneDef } from './scene';
 import { cos, dist2, len, sin, TAU } from './fmath';
+import type { GameMap } from './map';
+import { findPath, nearestReachable, reachable } from './path';
+import { Rng } from './rng';
+import { ENEMY, PLAYER, type SceneDef } from './scene';
 
-export type AnimName = 'idle' | 'walk' | 'attack';
+/** Ticks per second. */
+export const TICK_RATE = 20;
+/** Seconds per tick. */
+export const DT = 1 / TICK_RATE;
 
 export interface Member {
   id: number;
@@ -14,18 +20,23 @@ export interface Member {
   x: number;
   y: number;
   z: number; // ground height (levels)
+  /** Position at the previous tick (the view draws between the two). */
+  px: number;
+  py: number;
+  pz: number;
   ox: number; // cluster offset from the squad centre
   oy: number;
   fx: number; // facing direction (world space)
   fy: number;
-  anim: AnimName;
-  animTime: number; // seconds into the current animation
-  target: Member | null;
+  /** Attacking right now (the view plays the attack animation). */
+  attacking: boolean;
+  /** Id of the enemy member this one is going for, or 0. */
+  targetId: number;
 }
 
 export type Order =
   | { type: 'move'; x: number; y: number }
-  | { type: 'attack'; target: Squad };
+  | { type: 'attack'; target: number };
 
 export interface Squad {
   id: number;
@@ -43,19 +54,21 @@ export interface Squad {
 
 export class World {
   readonly map: GameMap;
+  /** In id order (new squads get higher ids and are appended). */
   readonly squads: Squad[] = [];
+  /** In id order. */
   readonly members: Member[] = [];
-  readonly selected = new Set<Squad>();
-  /** A selected building (StarCraft: one at a time, never together with squads). */
-  selectedBuilding: Building | null = null;
-  private nextId = 1;
-  private rnd = mulberry32(99);
+  readonly squadById = new Map<number, Squad>();
+  readonly memberById = new Map<number, Member>();
+  /** Ticks run so far. */
+  tick = 0;
+  nextId = 1;
+  readonly rng: Rng;
   private enemyCount = 0;
-  /** Incremented when squads are added, so views can rebuild sprite pools. */
-  version = 0;
 
-  constructor(scene: SceneDef) {
+  constructor(scene: SceneDef, seed: number) {
     this.map = scene.map;
+    this.rng = new Rng(seed);
     for (const s of scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
 
@@ -69,30 +82,33 @@ export class World {
     const r = CONFIG.units.clusterRadius;
     for (let k = 0; k < count; k++) {
       // spread members evenly around the centre, with a little jitter (loose cluster)
-      const a = (k / count) * TAU + this.rnd() * 0.8;
-      const d = count === 1 ? 0 : r * (0.55 + this.rnd() * 0.45);
+      const a = (k / count) * TAU + this.rng.next() * 0.8;
+      const d = count === 1 ? 0 : r * (0.55 + this.rng.next() * 0.45);
       const m: Member = {
         id: this.nextId++, squad: sq,
-        x: x + cos(a) * d, y: y + sin(a) * d, z: 0,
+        x: x + cos(a) * d, y: y + sin(a) * d, z: 0, px: 0, py: 0, pz: 0,
         ox: cos(a) * d, oy: sin(a) * d,
-        fx: 0, fy: 1, anim: 'idle', animTime: this.rnd() * 2, target: null,
+        fx: 0, fy: 1, attacking: false, targetId: 0,
       };
       if (!this.map.walkable(Math.floor(m.x), Math.floor(m.y))) { m.x = x; m.y = y; }
       m.z = this.map.heightAt(m.x, m.y);
+      m.px = m.x; m.py = m.y; m.pz = m.z;
       sq.members.push(m);
       this.members.push(m);
+      this.memberById.set(m.id, m);
     }
     this.squads.push(sq);
-    this.version++;
+    this.squadById.set(sq.id, sq);
     return sq;
   }
 
-  // ---------- orders ----------
+  // ---------- orders (called by applyCommand only) ----------
 
   /** Move several squads to a point; each gets its own nearby free tile. */
   orderMove(squads: Squad[], x: number, y: number) {
     const used = new Set<number>();
-    const sorted = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y));
+    // nearest squad first; ties by id
+    const sorted = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y) || a.id - b.id);
     const masks = new Map<number, Uint8Array>();
     for (const sq of sorted) {
       const si = Math.floor(sq.x), sj = Math.floor(sq.y);
@@ -108,14 +124,16 @@ export class World {
       if (dest.i === Math.floor(x) && dest.j === Math.floor(y) && path.length) path[path.length - 1] = { x, y };
       sq.path = path;
       sq.order = { type: 'move', x: dest.i + 0.5, y: dest.j + 0.5 };
-      for (const m of sq.members) m.target = null;
+      for (const m of sq.members) m.targetId = 0;
     }
   }
 
-  orderAttack(squads: Squad[], target: Squad) {
+  orderAttack(squads: Squad[], targetId: number) {
+    const target = this.squadById.get(targetId);
+    if (!target) return;
     for (const sq of squads) {
       if (sq.team === target.team) continue;
-      sq.order = { type: 'attack', target };
+      sq.order = { type: 'attack', target: targetId };
       this.repathToTarget(sq, target);
     }
   }
@@ -128,12 +146,12 @@ export class World {
   }
 
   stop(squads: Squad[]) {
-    for (const sq of squads) { sq.order = null; sq.path = []; for (const m of sq.members) m.target = null; }
+    for (const sq of squads) { sq.order = null; sq.path = []; for (const m of sq.members) m.targetId = 0; }
   }
 
   // ---------- spawning ----------
 
-  /** Adds `count` squads: half yours near the south-west, half enemy in the east. */
+  /** Adds `count` squads: half for the player near the south-west, half enemy in the east (stress test). */
   spawnMany(count: number) {
     const mine = ['eevee', 'zigzagoon', 'snorlax'];
     const theirs = ['rattata', 'bidoof', 'kangaskhan'];
@@ -144,23 +162,24 @@ export class World {
     for (let k = 0; k < count; k++) {
       const team = k % 2 === 0 ? PLAYER : ENEMY;
       const list = team === PLAYER ? mine : theirs;
-      const species = list[Math.floor(this.rnd() * list.length)];
+      const species = list[this.rng.int(list.length)];
       const cx = ox + (team === PLAYER ? 20 : 50);
       const cy = oy + (team === PLAYER ? 48 : 50);
-      const spot = nearestReachable(this.map, baseMask, cx + (this.rnd() - 0.5) * 6, cy + (this.rnd() - 0.5) * 6, occupied);
+      const spot = nearestReachable(this.map, baseMask, cx + (this.rng.next() - 0.5) * 6, cy + (this.rng.next() - 0.5) * 6, occupied);
       if (!spot) break;
       occupied.add(spot.j * this.map.n + spot.i);
       this.addSquad(species, team, spot.i + 0.5, spot.j + 0.5);
     }
   }
 
-  // ---------- update ----------
+  // ---------- one tick ----------
 
   private grid = new Map<number, Member[]>();
 
-  update(dt: number) {
-    dt = Math.min(dt, 0.1);
-    // spatial grid for separation
+  /** Advances the world by one tick (commands for this tick must already be applied). */
+  step() {
+    for (const m of this.members) { m.px = m.x; m.py = m.y; m.pz = m.z; }
+    // spatial grid for separation (cells filled in member id order)
     this.grid.clear();
     const n = this.map.n;
     for (const m of this.members) {
@@ -169,21 +188,22 @@ export class World {
       if (!cell) this.grid.set(k, (cell = []));
       cell.push(m);
     }
-    for (const sq of this.squads) this.updateSquad(sq, dt);
-    for (const m of this.members) this.updateMember(m, dt);
+    for (const sq of this.squads) this.stepSquad(sq);
+    for (const m of this.members) this.stepMember(m);
+    this.tick++;
   }
 
-  private updateSquad(sq: Squad, dt: number) {
+  private stepSquad(sq: Squad) {
     if (sq.order?.type === 'attack') {
-      const t = sq.order.target;
-      const d = len(t.x - sq.x, t.y - sq.y);
-      if (d < 1.6) sq.path = [];
+      const t = this.squadById.get(sq.order.target);
+      if (!t) { sq.order = null; sq.path = []; }
+      else if (len(t.x - sq.x, t.y - sq.y) < 1.6) sq.path = [];
     }
     if (!sq.path.length) {
       if (sq.order?.type === 'move') sq.order = null;
       return;
     }
-    let step = sq.speed * dt;
+    let step = sq.speed * DT;
     while (step > 0 && sq.path.length) {
       const p = sq.path[0];
       const dx = p.x - sq.x, dy = p.y - sq.y;
@@ -193,36 +213,40 @@ export class World {
     }
   }
 
-  private updateMember(m: Member, dt: number) {
+  private stepMember(m: Member) {
     const sq = m.squad;
     const map = this.map;
     let tx: number, ty: number;
     let attacking = false;
     const order = sq.order;
+    const targetSquad = order?.type === 'attack' ? this.squadById.get(order.target) : undefined;
 
-    if (order?.type === 'attack' && !sq.path.length) {
-      // pick the nearest member of the target squad
-      if (!m.target || m.target.squad !== order.target) {
-        let best: Member | null = null, bd = Infinity;
-        for (const e of order.target.members) {
-          const d = dist2(m.x, m.y, e.x, e.y);
-          if (d < bd) { bd = d; best = e; }
+    if (targetSquad && !sq.path.length) {
+      // pick the nearest member of the target squad (ties: lowest id, because members are in id order)
+      let e = this.memberById.get(m.targetId);
+      if (!e || e.squad !== targetSquad) {
+        let best: Member | undefined, bd = Infinity;
+        for (const c of targetSquad.members) {
+          const d = dist2(m.x, m.y, c.x, c.y);
+          if (d < bd) { bd = d; best = c; }
         }
-        m.target = best;
+        e = best;
+        m.targetId = best ? best.id : 0;
       }
-      const e = m.target!;
-      const dx = e.x - m.x, dy = e.y - m.y;
-      const d = len(dx, dy);
-      if (d <= CONFIG.units.attackRange) {
-        attacking = true;
-        m.fx = dx; m.fy = dy;
-        tx = m.x; ty = m.y;
-        // the dummy turns to face its attacker
-        e.fx = -dx; e.fy = -dy;
-      } else {
-        tx = e.x - (dx / d) * CONFIG.units.attackRange * 0.8;
-        ty = e.y - (dy / d) * CONFIG.units.attackRange * 0.8;
-      }
+      if (e) {
+        const dx = e.x - m.x, dy = e.y - m.y;
+        const d = len(dx, dy);
+        if (d <= CONFIG.units.attackRange) {
+          attacking = true;
+          m.fx = dx; m.fy = dy;
+          tx = m.x; ty = m.y;
+          // the dummy turns to face its attacker
+          e.fx = -dx; e.fy = -dy;
+        } else {
+          tx = e.x - (dx / d) * CONFIG.units.attackRange * 0.8;
+          ty = e.y - (dy / d) * CONFIG.units.attackRange * 0.8;
+        }
+      } else { tx = m.x; ty = m.y; }
     } else {
       tx = sq.x + m.ox;
       ty = sq.y + m.oy;
@@ -237,7 +261,7 @@ export class World {
     const dist = len(dx, dy);
     const speed = sq.speed * CONFIG.units.catchUpFactor;
     if (dist > 0.03) {
-      const s = Math.min(dist, speed * dt);
+      const s = Math.min(dist, speed * DT);
       mx = (dx / dist) * s;
       my = (dy / dist) * s;
     }
@@ -264,19 +288,15 @@ export class World {
       }
     const pushLen = len(px, py);
     if (pushLen > 0) {
-      const ps = Math.min(pushLen, 1) * 1.6 * dt;
+      const ps = Math.min(pushLen, 1) * 1.6 * DT;
       mx += (px / pushLen) * ps;
       my += (py / pushLen) * ps;
     }
 
     const moved = this.tryMove(m, mx, my);
-    const movedDist = len(moved.x, moved.y);
-    if (!attacking && dist > 0.03 && movedDist > 0.0005) { m.fx = dx; m.fy = dy; }
+    if (!attacking && dist > 0.03 && len(moved.x, moved.y) > 0.0005) { m.fx = dx; m.fy = dy; }
     m.z = map.heightAt(m.x, m.y);
-
-    const next: AnimName = attacking ? 'attack' : movedDist > sq.speed * dt * 0.25 ? 'walk' : 'idle';
-    if (next !== m.anim) { m.anim = next; m.animTime = 0; }
-    else m.animTime += dt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
+    m.attacking = attacking;
   }
 
   /** Move with sliding along walls and cliffs. Returns the movement actually made. */

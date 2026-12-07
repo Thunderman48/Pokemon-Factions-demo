@@ -4,8 +4,11 @@ import './style.css';
 import { CONFIG } from './config';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
-import { buildGallery, buildScene, type SceneDef } from './sim/scene';
-import { World } from './sim/world';
+import { buildGallery, buildScene, PLAYER, type SceneDef } from './sim/scene';
+import { Match } from './sim/match';
+import type { Cmd } from './sim/commands';
+import { Selection } from './client/selection';
+import { FixedLoop } from './client/loop';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { Screens } from './ui/screens';
@@ -67,23 +70,30 @@ async function main() {
   step('Loading sprites');
   const sprites = await loadSprites('sprites/', (done, total) => step(`Loading sprites (${done}/${total})`));
   step('Building the scene');
-  // the 64×64 map and the building gallery each keep their own world state
-  const scenes = new Map<'map' | 'gallery', { def: SceneDef; world: World; fog: Fog; center?: { x: number; y: number } }>();
+  // the 64×64 map and the building gallery each keep their own match
+  const newSeed = () => (Math.random() * 0x100000000) >>> 0; // a new seed per match (outside the simulation)
+  const scenes = new Map<'map' | 'gallery', { def: SceneDef; match: Match; fog: Fog; center?: { x: number; y: number } }>();
+  const newMatch = (def: SceneDef, gallery: boolean) => {
+    const match = new Match(def, newSeed());
+    const fog = new Fog(match.world, PLAYER);
+    if (gallery) fog.enabled = false;
+    return { match, fog };
+  };
   const sceneState = (name: 'map' | 'gallery') => {
     let st = scenes.get(name);
     if (!st) {
       const def = name === 'map' ? buildScene() : buildGallery();
-      const world = new World(def);
-      const fog = new Fog(world);
-      if (name === 'gallery') fog.enabled = false;
-      st = { def, world, fog };
+      st = { def, ...newMatch(def, name === 'gallery') };
       scenes.set(name, st);
     }
     return st;
   };
   const first = sceneState('map');
+  let match = first.match;
+  let seq = 0;
+  const issue = (c: Cmd) => match.schedule({ tick: match.tick, player: ctx.localTeam, seq: seq++, c });
   const ctx: ViewCtx = {
-    world: first.world, fog: first.fog, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
+    world: first.match.world, fog: first.fog, sel: new Selection(), localTeam: PLAYER, issue, alpha: 1, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
     tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false,
   };
   gameCtx = ctx;
@@ -105,6 +115,7 @@ async function main() {
   host.appendChild(app.canvas);
 
   const view = new IsoView(app, ctx);
+  const loop = new FixedLoop();
   const controls = new Controls(host, ctx, () => view);
 
   // art rebuilds run one at a time; clicks during a bake queue one more rebuild
@@ -133,8 +144,11 @@ async function main() {
     scenes.get(ctx.scene)!.center = view.getCenter();
     const st = sceneState(name);
     ctx.scene = name;
-    ctx.world = st.world;
+    match = st.match;
+    ctx.world = st.match.world;
     ctx.fog = st.fog;
+    ctx.sel.clear();
+    loop.reset();
     ctx.markers.length = 0;
     const c = st.center ?? st.def.start;
     void applyArt().then(() => view.setCenter(c.x, c.y));
@@ -148,10 +162,9 @@ async function main() {
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
     setTiltShift: (on) => { ctx.tiltShift = on; saveTiltShift(on); hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
-    spawn: () => { ctx.world.spawnMany(CONFIG.spawn.count); ctx.fog.recalc(); },
+    spawn: () => issue({ t: 'spawnMany', count: CONFIG.spawn.count }),
     quitToTitle: () => {
-      ctx.world.selected.clear();
-      ctx.world.selectedBuilding = null;
+      ctx.sel.clear();
       controls.setTargeting(null);
       screens.show('title');
     },
@@ -171,6 +184,17 @@ async function main() {
   setPackHook = (p) => { ctx.packId = p; void applyArt(); };
   const start = first.def.start;
   startGame = () => {
+    // every match starts fresh, with a new seed
+    if (ctx.scene === 'map') {
+      const st = scenes.get('map')!;
+      Object.assign(st, newMatch(st.def, false));
+      match = st.match;
+      ctx.world = match.world;
+      ctx.fog = st.fog;
+    }
+    ctx.sel.clear();
+    ctx.markers.length = 0;
+    loop.reset();
     screens.show('game');
     view.setZoom(CONFIG.camera.startZoom);
     view.setCenter(start.x, start.y);
@@ -183,13 +207,17 @@ async function main() {
   let last = performance.now();
   let drift = 0;
   const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
-    ctx.world.update(dt);
-    ctx.fog.update(dt);
+    const inGame = screens.current === 'game';
+    // the match only runs during play; behind the title and menus it stands still
+    if (inGame) {
+      loop.frame(dt, () => { match.step(); ctx.fog.onTick(); return true; });
+      ctx.alpha = loop.alpha;
+      ctx.sel.prune(ctx.world);
+    } else ctx.alpha = 1;
     for (const m of ctx.markers) m.age += dt;
     while (ctx.markers.length && ctx.markers[0].age > 0.6) ctx.markers.shift();
-    const inGame = screens.current === 'game';
     controls.enabled = inGame;
     if (inGame) controls.update(dt);
     else {
@@ -205,7 +233,7 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
+  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get match() { return match; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
 }
 
 main().catch((e) => {

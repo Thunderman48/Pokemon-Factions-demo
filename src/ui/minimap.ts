@@ -1,7 +1,6 @@
 // Small minimap in the corner: terrain, fog, squads, buildings and the camera's view. Click/tap to jump.
 import { CONFIG } from '../config';
 import { EXPLORED, VISIBLE } from '../sim/fog';
-import { PLAYER } from '../sim/scene';
 import { SELECTED_COLOR, TEAM_COLORS } from '../views/rings';
 import type { View, ViewCtx } from '../views/View';
 
@@ -72,13 +71,13 @@ export class Minimap {
     }
     for (const b of world.map.buildings) {
       // enemy buildings show once any of their tiles has been explored
-      if (b.team !== PLAYER && fog.enabled && !anyExplored(fog.state, n, b.x, b.y, b.w, b.h)) continue;
+      if (b.team !== this.ctx.localTeam && fog.enabled && !anyExplored(fog.state, n, b.x, b.y, b.w, b.h)) continue;
       g.fillStyle = hex(TEAM_COLORS[b.team] ?? TEAM_COLORS[0]);
       g.fillRect(X(b.x), Y(b.y), b.w * s, b.h * s);
     }
     for (const sq of world.squads) {
-      if (sq.team !== PLAYER && !fog.visibleAt(sq.x, sq.y)) continue;
-      g.fillStyle = world.selected.has(sq) ? hex(SELECTED_COLOR) : hex(TEAM_COLORS[sq.team] ?? TEAM_COLORS[0]);
+      if (sq.team !== this.ctx.localTeam && !fog.visibleAt(sq.x, sq.y)) continue;
+      g.fillStyle = this.ctx.sel.has(sq) ? hex(SELECTED_COLOR) : hex(TEAM_COLORS[sq.team] ?? TEAM_COLORS[0]);
       g.fillRect(X(sq.x) - 1.5, Y(sq.y) - 1.5, 3, 3);
     }
     const v = this.getView();

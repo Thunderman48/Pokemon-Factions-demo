@@ -1,7 +1,9 @@
 // Loads PMD Collab sprite sheets (see public/sprites/manifest.json, made by scripts/fetch-sprites.mjs).
 // Each sheet has 8 rows (directions) and one column per frame; frames are centred on the Pokémon.
 import { CONFIG } from '../config';
-import type { AnimName } from '../sim/world';
+
+/** The PMD animations the game uses. */
+export type AnimName = 'idle' | 'walk' | 'attack';
 
 export interface AnimInfo {
   img: HTMLImageElement;

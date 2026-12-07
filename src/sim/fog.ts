@@ -1,8 +1,8 @@
 // Fog of war, StarCraft style: unexplored (black), explored (dark, no enemy units), visible.
 // High ground: a viewer only sees tiles whose vision level is at or below its own.
+// This is what one player sees (view state): each player has their own, and it never changes the simulation.
 import { CONFIG } from '../config';
-import { PLAYER } from './scene';
-import type { World } from './world';
+import { DT, type World } from './world';
 
 export const UNEXPLORED = 0;
 export const EXPLORED = 1;
@@ -14,9 +14,9 @@ export class Fog {
   enabled = CONFIG.fog.enabledAtStart;
   /** Incremented every recalculation so views know when to refresh fog textures. */
   version = 0;
-  private acc = 0;
+  private ticks = 0;
 
-  constructor(private world: World) {
+  constructor(private world: World, readonly team: number) {
     this.n = world.map.n;
     this.state = new Uint8Array(this.n * this.n);
     // the decorative boundary ring is always shown as explored ground
@@ -25,9 +25,9 @@ export class Fog {
     this.recalc();
   }
 
-  update(dt: number) {
-    this.acc += dt * 1000;
-    if (this.acc >= CONFIG.vision.tickMs) { this.acc = 0; this.recalc(); }
+  /** Called after every simulation tick; recalculates every few ticks (CONFIG.vision.tickMs). */
+  onTick() {
+    if (++this.ticks * DT * 1000 >= CONFIG.vision.tickMs) { this.ticks = 0; this.recalc(); }
   }
 
   /** Is this tile visible right now (always true with fog off)? */
@@ -62,8 +62,8 @@ export class Fog {
           s[j * n + i] = VISIBLE;
         }
     };
-    for (const sq of this.world.squads) if (sq.team === PLAYER) reveal(sq.x, sq.y, CONFIG.vision.unit);
-    for (const b of map.buildings) if (b.team === PLAYER) reveal(b.x + b.w / 2, b.y + b.h / 2, CONFIG.vision.building);
+    for (const sq of this.world.squads) if (sq.team === this.team) reveal(sq.x, sq.y, CONFIG.vision.unit);
+    for (const b of map.buildings) if (b.team === this.team) reveal(b.x + b.w / 2, b.y + b.h / 2, CONFIG.vision.building);
     this.version++;
   }
 }

@@ -2,7 +2,7 @@
 // PC: left click / drag select, right click move or attack, edge / arrows / middle-drag pan, wheel zoom.
 // Touch: drag pan, pinch zoom, hold-then-drag box select, tap select / move / attack.
 import { CONFIG } from '../config';
-import { PLAYER } from '../sim/scene';
+import { quant } from '../sim/commands';
 import type { Squad } from '../sim/world';
 import type { View, ViewCtx } from '../views/View';
 
@@ -21,7 +21,6 @@ export class Controls {
   private boxEl: HTMLDivElement;
   /** Set when the page is being used with touch, so the HUD can show touch help and the Deselect button. */
   touchUsed = false;
-  /** Set by the HUD: right click (or a tap) that opens a context menu instead of giving an order. Returns true if it did. */
   /** Command card targeting (StarCraft): the next click or tap on the map gives this order; Esc or right click cancels. */
   targeting: 'move' | 'attack' | null = null;
   /** Off while the title, menu or lobby is shown. */
@@ -51,7 +50,7 @@ export class Controls {
       if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
       if (e.key === 'Escape') this.setTargeting(null);
       // command card hotkeys (StarCraft: M move, S stop, A attack)
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && this.ctx.world.selected.size) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && this.ctx.sel.size) {
         const k = e.key.toLowerCase();
         if (k === 'm') this.setTargeting('move');
         else if (k === 'a') this.setTargeting('attack');
@@ -65,13 +64,14 @@ export class Controls {
   }
 
   setTargeting(t: 'move' | 'attack' | null) {
-    this.targeting = t && this.ctx.world.selected.size ? t : null;
+    this.targeting = t && this.ctx.sel.size ? t : null;
     document.body.classList.toggle('targeting', !!this.targeting);
   }
 
   stopSelected() {
     this.setTargeting(null);
-    this.ctx.world.stop(this.selection());
+    const sel = this.selection();
+    if (sel.length) this.ctx.issue({ t: 'stop', squads: sel.map((s) => s.id) });
   }
 
   /** Arrow keys and screen-edge panning. */
@@ -211,36 +211,31 @@ export class Controls {
   // ---------------- actions ----------------
 
   private selection(): Squad[] {
-    return [...this.ctx.world.selected];
+    return this.ctx.sel.squads(this.ctx.world);
   }
 
   private clickSelect(sx: number, sy: number, additive: boolean) {
     const v = this.getView();
     if (!v) return;
-    const w = this.ctx.world;
     const sq = v.pickSquad(sx, sy);
-    const sel = w.selected;
-    if (sq && sq.team === PLAYER) {
-      w.selectedBuilding = null;
-      if (additive) { if (sel.has(sq)) sel.delete(sq); else sel.add(sq); }
-      else { sel.clear(); sel.add(sq); }
+    const sel = this.ctx.sel;
+    if (sq && sq.team === this.ctx.localTeam) {
+      if (additive) sel.toggle(sq);
+      else sel.set([sq]);
       return;
     }
     if (additive) return;
     // units win over buildings; a building is selected on its own (StarCraft)
-    const b = sq ? null : v.pickBuilding(sx, sy);
-    sel.clear();
-    w.selectedBuilding = b;
+    sel.selectBuilding(sq ? null : v.pickBuilding(sx, sy));
   }
 
   private boxSelect(x0: number, y0: number, x1: number, y1: number, additive: boolean) {
     const v = this.getView();
     if (!v) return;
-    const found = v.squadsInRect(x0, y0, x1, y1, PLAYER);
-    const w = this.ctx.world;
-    if (!additive || found.length) w.selectedBuilding = null;
-    if (!additive) w.selected.clear();
-    for (const s of found) w.selected.add(s);
+    const found = v.squadsInRect(x0, y0, x1, y1, this.ctx.localTeam);
+    const sel = this.ctx.sel;
+    if (!additive) sel.clear();
+    for (const s of found) sel.add(s);
   }
 
   /** Right click (PC), tap (touch) or a command card order. 'move' ignores enemies under the cursor;
@@ -251,14 +246,15 @@ export class Controls {
     const sel = this.selection();
     if (!sel.length) return;
     const target = kind === 'move' ? null : v.pickSquad(sx, sy);
-    if (target && target.team !== PLAYER) {
-      this.ctx.world.orderAttack(sel, target);
+    const ids = sel.map((s) => s.id);
+    if (target && target.team !== this.ctx.localTeam) {
+      this.ctx.issue({ t: 'attack', squads: ids, target: target.id });
       this.ctx.markers.push({ x: target.x, y: target.y, age: 0, color: 0xf04848 });
       return;
     }
     const g = v.screenToGround(sx, sy);
     if (!g) return;
-    this.ctx.world.orderMove(sel, g.x, g.y);
+    this.ctx.issue({ t: 'move', squads: ids, x: quant(g.x), y: quant(g.y) });
     this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0x78f858 });
   }
 
@@ -266,22 +262,17 @@ export class Controls {
     const v = this.getView();
     if (!v) return;
     if (this.targeting) { this.command(sx, sy, this.targeting); this.setTargeting(null); return; }
-    const w = this.ctx.world;
+    const sel = this.ctx.sel;
     const sq = v.pickSquad(sx, sy);
-    if (sq && sq.team === PLAYER) {
-      w.selectedBuilding = null;
-      w.selected.clear();
-      w.selected.add(sq);
-      return;
-    }
+    if (sq && sq.team === this.ctx.localTeam) { sel.set([sq]); return; }
     // with squads selected a tap is an order; otherwise it selects the building under it (or clears)
-    if (w.selected.size) { this.command(sx, sy); return; }
-    w.selectedBuilding = sq ? null : v.pickBuilding(sx, sy);
+    if (sel.size) { this.command(sx, sy); return; }
+    sel.selectBuilding(sq ? null : v.pickBuilding(sx, sy));
   }
 
   private tapSelectOnly(sx: number, sy: number) {
     const sq = this.getView()?.pickSquad(sx, sy);
-    if (sq && sq.team === PLAYER) { this.ctx.world.selectedBuilding = null; this.ctx.world.selected.clear(); this.ctx.world.selected.add(sq); }
+    if (sq && sq.team === this.ctx.localTeam) this.ctx.sel.set([sq]);
   }
 
   private showBox(x0: number, y0: number, x1: number, y1: number) {

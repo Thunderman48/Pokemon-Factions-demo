@@ -11,7 +11,13 @@ export interface ScreenPos {
 }
 
 export function memberShown(ctx: ViewCtx, m: Member): boolean {
-  return m.squad.team === 0 || ctx.fog.visibleAt(m.x, m.y);
+  return m.squad.team === ctx.localTeam || ctx.fog.visibleAt(m.x, m.y);
+}
+
+/** Where to draw a member this frame: between its previous and current tick position. */
+export function drawPos(ctx: ViewCtx, m: Member): [number, number, number] {
+  const a = ctx.alpha;
+  return [m.px + (m.x - m.px) * a, m.py + (m.y - m.py) * a, m.pz + (m.z - m.pz) * a];
 }
 
 /** The squad whose member sprite is under the point; the front-most one wins. */

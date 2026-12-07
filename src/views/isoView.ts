@@ -14,15 +14,17 @@ import type { BakeResult } from '../render/bake';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
-import type { Member, Squad } from '../sim/world';
+import { DT, type Member, type Squad } from '../sim/world';
+import { len } from '../sim/fmath';
 import type { Building } from '../sim/map';
-import { frameAnchor, frameAt } from '../sprites/pmd';
+import { frameAnchor, frameAt, type AnimName } from '../sprites/pmd';
+import { hash2 } from '../render/util';
 import { GradeFilter, TiltShiftFilter, WaterFilter } from './filters';
 import { buildGpuScene, type GpuScene } from '../gpu/scene';
 import { PLAYER } from '../sim/scene';
 import { GPU_STYLES, gpuStyleOf, RETRO } from '../gpu/styles';
 import { GPU_PACKS } from '../packs';
-import { memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
+import { drawPos, memberShown, pickSquad, squadsInRect, type ScreenPos } from './picking';
 import { drawHpBar } from './hpBars';
 import { ringCanvas, SELECTED_COLOR, shadowCanvas, TEAM_COLORS } from './rings';
 import { Ambient } from './ambient';
@@ -77,6 +79,9 @@ export class IsoView implements View {
   private fogVersion = -1;
   private fogWasEnabled: boolean | null = null;
   private units = new Map<number, UnitSprites>();
+  /** Animation state per member (drawing only: the simulation doesn't know about animations). */
+  private unitAnims = new Map<number, { anim: AnimName; t: number }>();
+  private frameDt = 0;
   /** HP bars, in screen space above the fog. */
   private bars = new Graphics();
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
@@ -375,6 +380,7 @@ export class IsoView implements View {
     this.resizeIfNeeded();
     this.clampCamera();
     this.time += dt;
+    this.frameDt = dt;
     const z = this.zoom;
     const ox = Math.round(this.sw / 2 - this.cam.x * z), oy = Math.round(this.sh / 2 - this.cam.y * z);
     if (this.ctx.packId === 'retro' && this.gpu && z >= 1) this.pixelize(z, ox, oy);
@@ -427,7 +433,7 @@ export class IsoView implements View {
   private syncFootSel() {
     const g = this.footSel;
     g.clear();
-    const b = this.ctx.world.selectedBuilding;
+    const b = this.ctx.sel.building;
     if (!b) return;
     const e = 0.12;
     const pts = [[b.x - e, b.y - e], [b.x + b.w + e, b.y - e], [b.x + b.w + e, b.y + b.h + e], [b.x - e, b.y + b.h + e]]
@@ -486,12 +492,12 @@ export class IsoView implements View {
     const { world, sprites } = this.ctx;
     const z = this.zoom;
     for (const sq of world.squads) {
-      if (!(this.ctx.showAllBars || world.selected.has(sq) || this.ctx.hover === sq)) continue;
+      if (!(this.ctx.showAllBars || this.ctx.sel.has(sq) || this.ctx.hover === sq)) continue;
       let top = Infinity, cx = 0, cnt = 0;
       const a = sprites[sq.species].anims.idle;
       for (const m of sq.members) {
         if (!memberShown(this.ctx, m)) continue;
-        const [sx, sy] = this.proj.p(m.x, m.y, m.z);
+        const [sx, sy] = this.proj.p(...drawPos(this.ctx, m));
         top = Math.min(top, sy - a.footY - a.fh * 0.3);
         cx += sx; cnt++;
       }
@@ -540,20 +546,22 @@ export class IsoView implements View {
       u.body.visible = u.ring.visible = u.shadow.visible = shown;
       if (!shown) continue;
       const sp = sprites[m.squad.species];
-      const [sx, sy] = this.proj.p(m.x, m.y, m.z);
+      const [wx, wy, wz] = drawPos(this.ctx, m);
+      const [sx, sy] = this.proj.p(wx, wy, wz);
       const [dx, dy] = this.proj.screenDir(m.fx, m.fy);
-      const a = sp.anims[m.anim];
-      const row = pmdRow(dx, dy), fr = frameAt(a, m.animTime);
-      u.body.texture = this.frameTex(m.squad.species, m.anim, row, fr);
+      const st = this.animate(m);
+      const a = sp.anims[st.anim];
+      const row = pmdRow(dx, dy), fr = frameAt(a, st.t);
+      u.body.texture = this.frameTex(m.squad.species, st.anim, row, fr);
       const rx = Math.round(sx), ry = Math.round(sy);
       // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
-      const [ax, ay] = frameAnchor(a, row, fr, m.anim === 'attack' ? CONFIG.units.attackLunge : 0);
+      const [ax, ay] = frameAnchor(a, row, fr, st.anim === 'attack' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
       u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
-      const key = this.proj.keyAt(m.x, m.y, m.z);
+      const key = this.proj.keyAt(wx, wy, wz);
       u.body.zIndex = key + 0.0005;
-      const sel = world.selected.has(m.squad);
-      const sil = silhouetteTex(`${m.squad.species}:${m.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
+      const sel = this.ctx.sel.has(m.squad);
+      const sil = silhouetteTex(`${m.squad.species}:${st.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
       this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
       const rt = this.ringTex(sp.shadow, sel);
       u.ring.texture = rt.tex;
@@ -561,14 +569,26 @@ export class IsoView implements View {
       u.ring.tint = sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team];
       u.ring.alpha = sel ? 1 : CONFIG.unitUi.ringAlpha;
       u.ring.zIndex = key + 0.0002;
-      const st = this.shadowTex(sp.shadow);
-      u.shadow.texture = st.tex;
-      u.shadow.position.set(rx - st.ax, ry - st.ay);
+      const sh = this.shadowTex(sp.shadow);
+      u.shadow.texture = sh.tex;
+      u.shadow.position.set(rx - sh.ax, ry - sh.ay);
       u.shadow.zIndex = key + 0.0001;
     }
     this.xray.end();
     if (seen.size !== this.units.size)
-      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); }
+      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); this.unitAnims.delete(id); }
+  }
+
+  /** Picks and advances a member's animation from what the simulation did: attacking, walking or standing. */
+  private animate(m: Member): { anim: AnimName; t: number } {
+    let st = this.unitAnims.get(m.id);
+    // start idles at different points so a squad doesn't breathe in step
+    if (!st) { st = { anim: 'idle', t: hash2(m.id, 0, 11) * 2 }; this.unitAnims.set(m.id, st); }
+    const sq = m.squad;
+    const next: AnimName = m.attacking ? 'attack' : len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25 ? 'walk' : 'idle';
+    if (next !== st.anim) { st.anim = next; st.t = 0; }
+    else st.t += this.frameDt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
+    return st;
   }
 
   private syncMarkers() {
@@ -751,9 +771,10 @@ export class IsoView implements View {
   }
 
   private memberScreen = (m: Member): ScreenPos | null => {
-    const [wx, wy] = this.proj.p(m.x, m.y, m.z);
+    const [mx, my, mz] = drawPos(this.ctx, m);
+    const [wx, wy] = this.proj.p(mx, my, mz);
     const [x, y] = this.toScreen(wx, wy);
-    return { x, y, scale: this.zoom, depth: this.proj.keyAt(m.x, m.y, m.z) };
+    return { x, y, scale: this.zoom, depth: this.proj.keyAt(mx, my, mz) };
   };
 
   pickSquad(sx: number, sy: number): Squad | null {

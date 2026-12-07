@@ -3,6 +3,8 @@
 import type { PackId } from '../packs/types';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
+import type { Cmd } from '../sim/commands';
+import type { Selection } from '../client/selection';
 import type { Building } from '../sim/map';
 import type { SpeciesSprites } from '../sprites/pmd';
 
@@ -11,8 +13,18 @@ export interface Marker { x: number; y: number; age: number; color: number }
 
 /** Shared state handed to the view. */
 export interface ViewCtx {
+  /** The running simulation (read only: change it with `issue`). */
   world: World;
+  /** Fog of war seen by the local player (view state, not game state). */
   fog: Fog;
+  /** The local player's selection (client state). */
+  sel: Selection;
+  /** The local player's team. */
+  localTeam: number;
+  /** Give an order: it becomes a command applied on a coming tick. */
+  issue: (c: Cmd) => void;
+  /** 0..1: how far between the previous and the current tick to draw. */
+  alpha: number;
   sprites: Record<string, SpeciesSprites>;
   /** Which test scene is shown: the 64×64 map or the building gallery. */
   scene: 'map' | 'gallery';

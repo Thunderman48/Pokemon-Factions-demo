@@ -9,7 +9,6 @@ import { KITS, TEST_PARTY } from '../data/kits';
 import { CONFIG } from '../config';
 import type { Controls } from '../input/controls';
 import type { Building } from '../sim/map';
-import { PLAYER } from '../sim/scene';
 import type { Squad } from '../sim/world';
 import type { View, ViewCtx } from '../views/View';
 import { CARD_SLOTS, cardFor, type Card, type Cmd, type Selection } from './commandCards';
@@ -211,39 +210,32 @@ export class Hud {
   }
 
   private selection(): Selection {
-    const w = this.ctx.world;
-    const b = w.selectedBuilding;
-    if (b) return { kind: 'building', building: b, player: b.team === PLAYER };
-    const squads = [...w.selected];
+    const sel = this.ctx.sel;
+    const b = sel.building;
+    if (b) return { kind: 'building', building: b, player: b.team === this.ctx.localTeam };
+    const squads = sel.squads(this.ctx.world);
     return squads.length ? { kind: 'squads', squads } : { kind: 'none' };
   }
 
   private clearSelection() {
-    this.ctx.world.selected.clear();
-    this.ctx.world.selectedBuilding = null;
+    this.ctx.sel.clear();
   }
 
   private selectSpecies(species: string) {
-    const w = this.ctx.world;
-    const mine = w.squads.filter((s) => s.team === PLAYER && s.species === species);
+    const mine = this.ctx.world.squads.filter((s) => s.team === this.ctx.localTeam && s.species === species);
     if (!mine.length) return;
-    w.selectedBuilding = null;
-    w.selected.clear();
-    for (const s of mine) w.selected.add(s);
+    this.ctx.sel.set(mine);
   }
 
   private idleWorkers(): Squad[] {
-    return this.ctx.world.squads.filter((s) => s.team === PLAYER && KITS[s.species]?.cls === 'worker' && !s.order);
+    return this.ctx.world.squads.filter((s) => s.team === this.ctx.localTeam && KITS[s.species]?.cls === 'worker' && !s.order);
   }
 
   private selectIdleWorker() {
     const idle = this.idleWorkers();
     if (!idle.length) return;
     const s = idle[this.idleNext++ % idle.length];
-    const w = this.ctx.world;
-    w.selectedBuilding = null;
-    w.selected.clear();
-    w.selected.add(s);
+    this.ctx.sel.set([s]);
     this.getView()?.setCenter(s.x, s.y);
   }
 
@@ -338,7 +330,7 @@ export class Hud {
     this.tierEl.textContent = TEXT.tierBadge(tier);
     const s = Math.floor(this.clock);
     this.clockEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    const mine = this.ctx.world.squads.filter((q) => q.team === PLAYER);
+    const mine = this.ctx.world.squads.filter((q) => q.team === this.ctx.localTeam);
     for (const p of this.partyCells) {
       const n = p.species ? mine.filter((q) => q.species === p.species).length : 0;
       const locked = !p.species || tier < p.tier;
@@ -383,9 +375,8 @@ export class Hud {
       cell.append(el('span', 'party-count', `${s.members.length}`), hpBar(s.hp, false));
       // StarCraft: click selects just that squad, Shift+click drops it from the selection
       cell.addEventListener('click', (e) => {
-        const w = this.ctx.world.selected;
-        if (e.shiftKey) w.delete(s);
-        else { w.clear(); w.add(s); }
+        if (e.shiftKey) this.ctx.sel.remove(s);
+        else this.ctx.sel.set([s]);
       });
       grid.appendChild(cell);
     }
@@ -396,7 +387,7 @@ export class Hud {
   private drawSquad(s: Squad) {
     const sp = this.ctx.sprites[s.species];
     const kit = KITS[s.species];
-    const enemy = s.team !== PLAYER;
+    const enemy = s.team !== this.ctx.localTeam;
     if (sp.portrait) this.portraitBox.appendChild(img(sp.portrait, 'portrait'));
     const info = el('div', 'sel-info');
     const name = el('div', 'sel-name', sp.name);
