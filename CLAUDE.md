@@ -54,3 +54,9 @@ You are the coder for Pokémon Factions, a Pokémon real-time strategy web game.
 
 - Build in small, playable steps, and say what you built and what's still missing.
 - When something in the wiki can't work as written in code, explain why and suggest options; don't change the design yourself.
+
+## Pushing (owner's rule, 2026-12-07)
+
+- Pushing to `main` is the default. Commit each finished step on the working branch, then push it to both that branch and `main`.
+- Before pushing to `main`, fetch it. If `main` has commits the branch doesn't (for example from the planning Claude), merge them into the branch first. If the merge has a conflict, stop and ask the owner how to resolve it.
+- Rebuild `docs/` (`npm run build`) whenever the game changes, because GitHub Pages serves the game from `docs/` on `main`.
