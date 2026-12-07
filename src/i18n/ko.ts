@@ -26,6 +26,7 @@ export const ko: Strings = {
     shadows: '그림자 드리우는 중',
     painting: '맵 그리는 중',
     packing: '정리하는 중',
+    compressing: '압축하는 중',
   } as Record<string, string>,
   dataError: (problems: string[]) => `게임 데이터에 오류가 있습니다:\n${problems.join('\n')}`,
   loadError: (what: string) => `불러오지 못했습니다: ${what}`,

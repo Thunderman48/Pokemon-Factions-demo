@@ -133,6 +133,8 @@ async function main() {
 
   // art rebuilds run one at a time; clicks during a bake queue one more rebuild
   let running = false, again = false;
+  /** Where the camera goes after the next rebuild (a scene switch), so that art loads first. */
+  let nextTarget: { x: number; y: number } | undefined;
   const applyArt = async () => {
     hud.refresh();
     if (running) { again = true; return; }
@@ -140,7 +142,9 @@ async function main() {
     do {
       again = false;
       try {
-        await view.rebuild((f, key) => hud.setStatus(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))));
+        const target = nextTarget;
+        nextTarget = undefined;
+        await view.rebuild((f, key) => hud.setStatus(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))), target);
       } catch (e) {
         hud.setStatus(e instanceof Error ? e.message : String(e));
         running = false;
@@ -164,7 +168,8 @@ async function main() {
     loop.reset();
     ctx.markers.length = 0;
     const c = st.center ?? st.def.start;
-    void applyArt().then(() => view.setCenter(c.x, c.y));
+    nextTarget = c;
+    void applyArt();
   };
   const settingsActions: SettingsActions = {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
@@ -216,9 +221,10 @@ async function main() {
   };
 
   step(TEXT.loadSteps.painting);
-  await view.activate((f, key) => step(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))));
+  // the camera is placed first, so the chunks it shows are ready when the art appears
   view.setZoom(CONFIG.camera.startZoom);
   view.setCenter(first.def.start.x, first.def.start.y);
+  await view.activate((f, key) => step(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))));
   hud.refresh();
   win.__gameReady = true;
   setPackHook = (p) => { ctx.packId = p; void applyArt(); };

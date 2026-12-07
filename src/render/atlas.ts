@@ -5,6 +5,8 @@ export interface Img {
   w: number;
   h: number;
   data: Uint8ClampedArray;
+  /** The same pixels compressed as PNG (set by the bake worker; then `data` is empty). */
+  png?: Blob;
 }
 
 export interface AtlasPage extends Img {}

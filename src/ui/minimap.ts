@@ -16,6 +16,9 @@ export class Minimap {
   private base: HTMLCanvasElement;
   private acc = 1;
   private baseFrom: Uint8ClampedArray | null = null;
+  /** Fog as one pixel per tile, redrawn only when the fog changes (big maps have tens of thousands of tiles). */
+  private fogLayer = document.createElement('canvas');
+  private fogFrom: { fog: unknown; version: number; enabled: boolean } = { fog: null, version: -1, enabled: false };
 
   constructor(private ctx: ViewCtx, private getView: () => View | null) {
     const size = CONFIG.minimap.sizePx;
@@ -61,14 +64,18 @@ export class Minimap {
     g.imageSmoothingEnabled = false;
     g.drawImage(this.base, p.x0, p.y0, pw, p.y1 - p.y0, 0, 0, size, size);
     if (fog.enabled) {
-      for (let j = p.y0; j < p.y1; j++)
-        for (let i = p.x0; i < p.x1; i++) {
-          const st = fog.state[j * n + i];
-          if (st === VISIBLE) continue;
-          g.fillStyle = st === EXPLORED ? 'rgba(0,0,0,0.5)' : '#000';
-          g.fillRect(X(i), Y(j), Math.ceil(s), Math.ceil(s));
-        }
-    }
+      const f = this.fogFrom;
+      if (f.fog !== fog || f.version !== fog.version || !f.enabled) {
+        this.fogFrom = { fog, version: fog.version, enabled: true };
+        if (this.fogLayer.width !== n) this.fogLayer.width = this.fogLayer.height = n;
+        const img = new ImageData(n, n);
+        const px = new Uint32Array(img.data.buffer);
+        // black, alpha 128 for explored and 255 for unexplored (RGBA bytes in memory order)
+        for (let k = 0; k < n * n; k++) { const st = fog.state[k]; px[k] = st === VISIBLE ? 0 : st === EXPLORED ? 0x80000000 : 0xff000000; }
+        this.fogLayer.getContext('2d')!.putImageData(img, 0, 0);
+      }
+      g.drawImage(this.fogLayer, p.x0, p.y0, pw, p.y1 - p.y0, 0, 0, size, size);
+    } else this.fogFrom.enabled = false;
     for (const b of world.map.buildings) {
       // enemy buildings show once any of their tiles has been explored
       if (b.team !== this.ctx.localTeam && fog.enabled && !anyExplored(fog.state, n, b.x, b.y, b.w, b.h)) continue;

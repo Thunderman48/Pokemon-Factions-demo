@@ -141,6 +141,11 @@ export interface Chunk {
   h: number;
   data: Uint8ClampedArray; // land layer (alpha 0 = see the water layer below)
   water: Uint8ClampedArray | null; // water layer (null if the chunk has no water)
+  /** Chunk index in the grid (row * cols + col). */
+  cell?: number;
+  /** The same layers compressed as PNG (set by the worker; then `data` / `water` are empty). */
+  png?: Blob;
+  waterPng?: Blob | null;
 }
 
 export interface TileInfo {

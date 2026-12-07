@@ -35,6 +35,8 @@ export interface Inst {
   scale: number;
   key: number;
   tile: number;
+  /** The chunk it belongs to (the view loads and unloads it with that chunk). */
+  cell: number;
 }
 
 export interface BakeResult {
@@ -44,7 +46,11 @@ export interface BakeResult {
   propFrames: AtlasFrame[];
   instances: Inst[];
   occPages: Img[];
-  occluders: { frame: AtlasFrame; x: number; y: number; key: number; tile: number }[];
+  /** Occluder pieces; each chunk's pieces are packed on their own atlas pages, so they load with the chunk. */
+  occluders: { frame: AtlasFrame; x: number; y: number; key: number; tile: number; cell: number }[];
+  /** Chunk grid: chunk index = row * cols + col (chunks may skip fully empty ones; see Chunk.cell). */
+  cols: number;
+  rows: number;
   buildings: { id: number; x: number; y: number; w: number; h: number; data: Uint8ClampedArray; key: number; scale: number }[];
   minimap: Uint8ClampedArray;
   ms: number;
@@ -53,7 +59,7 @@ export interface BakeResult {
 /** Progress of the painting: `step` is a key of TEXT.bakeSteps (the worker has no text of its own). */
 export type Progress = (fraction: number, step: string) => void;
 
-const CHUNK = 1024;
+export const CHUNK = 1024;
 
 export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const t0 = performance.now();
@@ -85,7 +91,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const addInst = (kind: InstKind, frame: number, wx: number, wy: number, wz: number, key: number, tile: number, frames?: number[]) => {
     const img = spriteImgs[frame];
     const [sx, sy] = proj.p(wx, wy, wz);
-    instances.push({ kind, frame, frames, px: Math.round(sx * S) / S, py: Math.round(sy * S) / S, ax: img.ax, ay: img.ay, scale: 1 / S, key, tile });
+    instances.push({ kind, frame, frames, px: Math.round(sx * S) / S, py: Math.round(sy * S) / S, ax: img.ax, ay: img.ay, scale: 1 / S, key, tile, cell: -1 });
   };
 
   for (let j = 0; j < n; j++)
@@ -241,7 +247,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
       const cx = gx0 + c * CHUNK, cy = gy0 + r * CHUNK;
       const cw = Math.min(CHUNK, gx1 - cx), ch = Math.min(CHUNK, gy1 - cy);
       const inp = { ...base, polyIds: polyBuckets[r * cols + c], decorTiles: decorBuckets[r * cols + c] };
-      chunks.push(bakeChunk(inp, cx, cy, cw, ch, occ));
+      chunks.push({ ...bakeChunk(inp, cx, cy, cw, ch, occ), cell: r * cols + c });
       done++;
       progress(0.2 + (0.75 * done) / (rows * cols), 'painting');
     }
@@ -249,11 +255,32 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   // ---------------- atlases ----------------
   progress(0.96, 'packing');
   const propAtlas = packAtlas(spriteImgs);
+  const cellOf = (x: number, y: number) => {
+    const c = Math.max(0, Math.min(cols - 1, Math.floor((x - gx0) / CHUNK)));
+    const r = Math.max(0, Math.min(rows - 1, Math.floor((y - gy0) / CHUNK)));
+    return r * cols + c;
+  };
+  for (const inst of instances) inst.cell = cellOf(inst.px, inst.py);
   const occList = [...occ.values()].filter((p) => {
     for (let i = 3; i < p.data.length; i += 4) if (p.data[i]) return true;
     return false;
   });
-  const occAtlas = packAtlas(occList);
+  // pack each chunk's occluders on their own pages
+  const occByCell = new Map<number, OccluderPiece[]>();
+  for (const p of occList) {
+    const c = cellOf(p.x, p.y);
+    let l = occByCell.get(c);
+    if (!l) occByCell.set(c, (l = []));
+    l.push(p);
+  }
+  const occPages: Img[] = [];
+  const occluders: BakeResult['occluders'] = [];
+  for (const [cell, pieces] of [...occByCell].sort((a, b) => a[0] - b[0])) {
+    const atlas = packAtlas(pieces);
+    const base = occPages.length;
+    occPages.push(...atlas.pages);
+    pieces.forEach((p, i) => occluders.push({ frame: { ...atlas.frames[i], page: atlas.frames[i].page + base }, x: p.x, y: p.y, key: p.key, tile: p.tile, cell }));
+  }
   const minimap = minimapOf(map, pack);
   return {
     T,
@@ -261,8 +288,10 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     propPages: propAtlas.pages,
     propFrames: propAtlas.frames,
     instances,
-    occPages: occAtlas.pages,
-    occluders: occList.map((p, i) => ({ frame: occAtlas.frames[i], x: p.x, y: p.y, key: p.key, tile: p.tile })),
+    occPages,
+    occluders,
+    cols,
+    rows,
     buildings,
     minimap,
     ms: performance.now() - t0,
@@ -284,9 +313,10 @@ function minimapOf(map: GameMap, pack: PixelPack): Uint8ClampedArray {
 /** All transferable buffers in a result (so the worker hands them over without copying). */
 export function transferables(r: BakeResult): ArrayBuffer[] {
   const out: ArrayBuffer[] = [];
-  for (const c of r.chunks) { out.push(c.data.buffer as ArrayBuffer); if (c.water) out.push(c.water.buffer as ArrayBuffer); }
-  for (const p of r.propPages) out.push(p.data.buffer as ArrayBuffer);
-  for (const p of r.occPages) out.push(p.data.buffer as ArrayBuffer);
+  const add = (a: Uint8ClampedArray) => { if (a.byteLength) out.push(a.buffer as ArrayBuffer); };
+  for (const c of r.chunks) { add(c.data); if (c.water) add(c.water); }
+  for (const p of r.propPages) add(p.data);
+  for (const p of r.occPages) add(p.data);
   for (const b of r.buildings) out.push(b.data.buffer as ArrayBuffer);
   out.push(r.minimap.buffer as ArrayBuffer);
   return out;

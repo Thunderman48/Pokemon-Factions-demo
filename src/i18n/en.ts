@@ -24,6 +24,7 @@ export const en = {
     shadows: 'Casting shadows',
     painting: 'Painting the map',
     packing: 'Packing',
+    compressing: 'Compressing',
   } as Record<string, string>,
   dataError: (problems: string[]) => `Game data has mistakes:\n${problems.join('\n')}`,
   loadError: (what: string) => `Could not load ${what}`,

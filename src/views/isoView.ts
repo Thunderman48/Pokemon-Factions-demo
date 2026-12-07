@@ -10,7 +10,8 @@ import { Projection, pmdRow } from '../geo/projection';
 import { makeCanvas } from '../art/pixel';
 import { fbm } from '../render/util';
 import { getPixelPack } from '../packs';
-import type { BakeResult } from '../render/bake';
+import { CHUNK, type BakeResult } from '../render/bake';
+import { ChunkStream, type Anim, type Sway } from './chunkStream';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
@@ -49,8 +50,6 @@ function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): 
 }
 
 interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; member: Member }
-interface Sway { s: Sprite; phase: number; amp: number }
-interface Anim { s: Sprite; frames: Texture[]; phase: number }
 
 export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
@@ -93,8 +92,10 @@ export class IsoView implements View {
   private markers: Sprite[] = [];
   private staticTextures: Texture[] = [];
   private staticSprites: Container[] = [];
+  /** Sway and animations of the GPU styles; the Classic and Pixel ones come from the chunk stream. */
   private sway: Sway[] = [];
   private anims: Anim[] = [];
+  private stream: ChunkStream | null = null;
   private builtFor = '';
   private cache = new Map<string, BakeResult>();
   private client = new BakeClient();
@@ -164,7 +165,8 @@ export class IsoView implements View {
     this.fogWarp = null;
   }
 
-  async rebuild(progress?: (fraction: number, label: string) => void) {
+  /** Rebuild the art if a setting changed. `target`: where the camera will be (tiles), so those chunks load first. */
+  async rebuild(progress?: (fraction: number, label: string) => void, target?: { x: number; y: number }) {
     const key = this.artKey();
     if (key === this.builtFor) return;
     const center = this.builtFor ? this.getCenter() : null;
@@ -206,8 +208,21 @@ export class IsoView implements View {
     this.vfx.setBuildings(map, this.proj);
     this.ambient.setScene(map, this.proj, this.objects);
     this.fogVersion = -1;
-    if (center) this.setCenter(center.x, center.y);
+    const at = target ?? center;
+    if (at) this.setCenter(at.x, at.y);
+    // the chunks on screen are unpacked before the new art is shown, so it never appears with holes
+    this.resizeIfNeeded();
+    await this.stream?.loadNow(this.viewRect());
   }
+
+  /** The world px (zoom 1) the screen shows now. */
+  private viewRect() {
+    const z = this.zoom, hw = this.sw / 2 / z, hh = this.sh / 2 / z;
+    return { x0: this.cam.x - hw, y0: this.cam.y - hh, x1: this.cam.x + hw, y1: this.cam.y + hh };
+  }
+
+  /** Classic / Pixel: chunk counts and memory, for the benchmark (null in the GPU styles). */
+  streamStats() { return this.stream ? this.stream.stats() : null; }
 
   // ---------------- static art ----------------
 
@@ -227,6 +242,7 @@ export class IsoView implements View {
     this.staticTextures = [];
     this.sway = [];
     this.anims = [];
+    if (this.stream) { this.stream.destroy(); this.stream = null; }
     this.fogWorld.removeChildren().forEach((c) => c.destroy());
     for (const t of this.retiredFogTex.splice(0)) t.destroy(true);
     if (this.gpu) { this.gpu.destroy(); this.gpu = null; }
@@ -237,40 +253,26 @@ export class IsoView implements View {
     const own = (t: Texture) => { this.staticTextures.push(t); return t; };
     const add = (parent: Container, s: Sprite) => { parent.addChild(s); this.staticSprites.push(s); return s; };
 
-    for (const c of r.chunks) {
-      const g = add(this.groundLayer, new Sprite(own(bufTex(c.w, c.h, c.data))));
-      g.position.set(c.x, c.y);
-      if (c.water) {
-        const wsp = add(this.waterLayer, new Sprite(own(bufTex(c.w, c.h, c.water))));
-        wsp.position.set(c.x, c.y);
-      }
-    }
-    // atlas frames
+    // ground, water, occluders and props: per chunk, unpacked only near the camera (src/views/chunkStream.ts)
     const smooth = false;
     const pageTex = (pages: { w: number; h: number; data: Uint8ClampedArray }[]) => pages.map((p) => own(bufTex(p.w, p.h, p.data, smooth)));
-    const occPages = pageTex(r.occPages);
-    for (const o of r.occluders) {
-      const t = own(new Texture({ source: occPages[o.frame.page].source, frame: new Rectangle(o.frame.x, o.frame.y, o.frame.w, o.frame.h) }));
-      const s = add(this.objects, new Sprite(t));
-      s.position.set(o.x, o.y);
-      s.zIndex = o.key;
-    }
     const propPages = pageTex(r.propPages);
     const frameTex = r.propFrames.map((f) => own(new Texture({ source: propPages[f.page].source, frame: new Rectangle(f.x, f.y, f.w, f.h) })));
     const pack = getPixelPack(this.ctx.packId);
-    for (const inst of r.instances) {
+    this.stream = new ChunkStream(r, { ground: this.groundLayer, water: this.waterLayer, objects: this.objects }, (inst) => {
       const f = r.propFrames[inst.frame];
-      const s = add(this.objects, new Sprite(frameTex[inst.frame]));
+      const s = new Sprite(frameTex[inst.frame]);
       // pivot at the ground point so wind sway bends the top, not the base
       s.anchor.set(inst.ax / f.w, inst.ay / f.h);
       s.position.set(inst.px, inst.py);
       s.scale.set(inst.scale);
       s.zIndex = inst.key;
       const phase = (inst.tile * 0.618) % (Math.PI * 2);
-      if (inst.kind === 'tree' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.035 * pack.wind });
-      if (inst.kind === 'grass' && pack.wind > 0) this.sway.push({ s, phase, amp: 0.08 * pack.wind });
-      if (inst.frames) this.anims.push({ s, frames: inst.frames.map((i) => frameTex[i]), phase });
-    }
+      const sway = inst.kind === 'tree' && pack.wind > 0 ? { s, phase, amp: 0.035 * pack.wind }
+        : inst.kind === 'grass' && pack.wind > 0 ? { s, phase, amp: 0.08 * pack.wind } : undefined;
+      const anim = inst.frames ? { s, frames: inst.frames.map((i) => frameTex[i]), phase } : undefined;
+      return { s, sway, anim };
+    }, CHUNK);
     const occ: { obj: Sprite; key: number; id: number }[] = [];
     this.pickList = [];
     this.portraits.clear();
@@ -419,8 +421,9 @@ export class IsoView implements View {
         this.setGpuGrade();
       }
     }
-    for (const w of this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
-    for (const a of this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
+    if (this.stream) this.stream.update(this.viewRect());
+    for (const w of this.stream ? this.stream.sway : this.sway) w.s.skew.x = Math.sin(this.time * 1.3 + w.phase) * w.amp;
+    for (const a of this.stream ? this.stream.anims : this.anims) a.s.texture = a.frames[Math.floor(this.time * 9 + a.phase) % a.frames.length];
 
     this.vfx.update(dt, this.ctx.damaged, this.ctx.tileSize);
     this.ambient.update(dt);
@@ -648,6 +651,11 @@ export class IsoView implements View {
   }
 
   private fogWarp: Float32Array | null = null;
+  /** Fog drawing state kept between redraws: tile levels last drawn, the per-pass buffers, the image. */
+  private fogPrev: Float32Array | null = null;
+  private fogBufs: Float32Array[] | null = null;
+  private fogImg: ImageData | null = null;
+  private fogCW = 0;
   private pendingFogBuildings: { obj: Sprite | Mesh; id: number }[] = [];
   private fogBuildings: { s: Sprite; b: { x: number; y: number; w: number; h: number } }[] = [];
 
@@ -689,36 +697,74 @@ export class IsoView implements View {
         this.fogWarp[(y * W + x) * 2] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 71) - 0.5) * 2 * A.warp;
         this.fogWarp[(y * W + x) * 2 + 1] = (fbm(wx / A.warpScale, wy / A.warpScale, 2, 93) - 0.5) * 2 * A.warp;
       }
+      this.fogBufs = null;
     }
-    let a = new Float32Array(W * W), b = new Float32Array(W * W);
+    // Only the parts of the fog that changed are redrawn (big maps): tiles whose level changed mark their
+    // 16×16-tile block; each dirty block is recomputed with enough margin for the bend, the bilinear
+    // sampling and the blur, so the result is the same as redrawing everything.
+    const passes = A.blur;
+    const full = !this.fogBufs || !this.fogPrev || this.fogPrev.length !== n * n || this.fogCW !== CW;
+    if (full) {
+      this.fogBufs = Array.from({ length: passes + 1 }, () => new Float32Array(W * W));
+      this.fogImg = this.fogCanvas.getContext('2d')!.createImageData(CW, CW);
+      for (let k = 0; k < CW * CW; k++) this.fogImg.data[k * 4 + 3] = 255;
+      this.fogCW = CW;
+    }
+    const bufs = this.fogBufs!, img = this.fogImg!;
+    const BS = 16, nb = Math.ceil(n / BS);
+    const dirty: [number, number, number, number][] = [];
+    if (full) dirty.push([0, 0, n, n]);
+    else {
+      const prev = this.fogPrev!;
+      const mark = new Uint8Array(nb * nb);
+      for (let k = 0; k < n * n; k++) if (lv[k] !== prev[k]) mark[Math.floor(((k / n) | 0) / BS) * nb + Math.floor((k % n) / BS)] = 1;
+      for (let b = 0; b < nb * nb; b++) if (mark[b]) {
+        const bx = (b % nb) * BS, by = Math.floor(b / nb) * BS;
+        // a tile's level reaches fog pixels up to (1 + bend) tiles away
+        const m = 2;
+        dirty.push([Math.max(0, bx - m), Math.max(0, by - m), Math.min(n, bx + BS + m), Math.min(n, by + BS + m)]);
+      }
+    }
+    this.fogPrev = lv;
+    if (!dirty.length) return;
     const at = (i: number, j: number) => lv[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      const o = y * W + x;
-      const tx = (x + 0.5) / R - 0.5 + this.fogWarp[o * 2], ty = (y + 0.5) / R - 0.5 + this.fogWarp[o * 2 + 1];
-      const i = Math.floor(tx), j = Math.floor(ty), u = tx - i, v = ty - j;
-      a[o] = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
-    }
-    for (let p = 0; p < A.blur; p++) {
-      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-        let s = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(W - 1, Math.max(0, y + dy));
-          s += a[yy * W + xx];
-        }
-        b[y * W + x] = s / 9;
-      }
-      [a, b] = [b, a];
-    }
+    const pre = bufs[0];
     const c2 = this.fogCanvas.getContext('2d')!;
-    const img = c2.createImageData(CW, CW);
-    for (let y = 0; y < Math.min(W, CW); y++)
-      for (let x = 0; x < Math.min(W, CW); x++) {
-        const k = y * W + x, o = (y * CW + x) * 4;
-        const g = Math.round(255 * a[k]);
-        img.data[o] = img.data[o + 1] = img.data[o + 2] = g;
+    for (const [ti0, tj0, ti1, tj1] of dirty) {
+      // the output region in fog pixels; the earlier buffers are refreshed over a wider region for the blur
+      const X0 = ti0 * R, Y0 = tj0 * R, X1 = Math.min(W, ti1 * R), Y1 = Math.min(W, tj1 * R);
+      const grow = (g: number) => [Math.max(0, X0 - g), Math.max(0, Y0 - g), Math.min(W, X1 + g), Math.min(W, Y1 + g)];
+      {
+        const [x0, y0, x1, y1] = grow(passes);
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          const o = y * W + x;
+          const tx = (x + 0.5) / R - 0.5 + this.fogWarp[o * 2], ty = (y + 0.5) / R - 0.5 + this.fogWarp[o * 2 + 1];
+          const i = Math.floor(tx), j = Math.floor(ty), u = tx - i, v = ty - j;
+          pre[o] = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+        }
       }
-    for (let k = 0; k < CW * CW; k++) img.data[k * 4 + 3] = 255;
-    c2.putImageData(img, 0, 0);
+      for (let p = 1; p <= passes; p++) {
+        const src = bufs[p - 1], dst = bufs[p];
+        const [x0, y0, x1, y1] = grow(passes - p);
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          let sum = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(W - 1, Math.max(0, y + dy));
+            sum += src[yy * W + xx];
+          }
+          dst[y * W + x] = sum / 9;
+        }
+      }
+      const out = bufs[passes];
+      const wx1 = Math.min(X1, CW), wy1 = Math.min(Y1, CW);
+      for (let y = Y0; y < wy1; y++)
+        for (let x = X0; x < wx1; x++) {
+          const g = Math.round(255 * out[y * W + x]);
+          const o = (y * CW + x) * 4;
+          img.data[o] = img.data[o + 1] = img.data[o + 2] = g;
+        }
+      if (wx1 > X0 && wy1 > Y0) c2.putImageData(img, 0, 0, X0, Y0, wx1 - X0, wy1 - Y0);
+    }
     this.fogTex.source.update();
   }
 

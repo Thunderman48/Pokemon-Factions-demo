@@ -57,7 +57,8 @@ export interface View {
   activate(progress?: (fraction: number, label: string) => void): Promise<void>;
   deactivate(): void;
   /** Rebuild static art after any art setting changes (resolves when the new art is shown). */
-  rebuild(progress?: (fraction: number, label: string) => void): Promise<void>;
+  /** `target` (tiles): where the camera will be, so the art there is ready first. */
+  rebuild(progress?: (fraction: number, label: string) => void, target?: { x: number; y: number }): Promise<void>;
   render(dt: number): void;
 
   // camera
