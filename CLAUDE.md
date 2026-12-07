@@ -35,7 +35,8 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 
 - A web game hosted on GitHub Pages, playable on PC and mobile.
 - Modes: solo vs AI, multiplayer between two computers, and a sandbox mode for testing.
-- GitHub Pages only hosts static files, so multiplayer needs peer-to-peer (WebRTC) or a separate server. Ask the owner before choosing.
+- Multiplayer uses peer-to-peer WebRTC (decided), because GitHub Pages only hosts static files.
+- The demo is public and close to the full game: sandbox, solo vs AI and multiplayer.
 - The tech stack isn't chosen yet. Propose one to the owner and wait for a yes before starting.
 - Normal is the first faction, built first as the base for the rest of the game. Fire and Bug come later; don't build them until the owner says so.
 - Leave room in the UI for unlocks (locked Pokémon, skills and passives), even though unlocks come later.

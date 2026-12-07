@@ -2,7 +2,7 @@
 
 The UI should be easy to use and structured like real RTS games, in a pixel Pokémon style.
 
-- **Platform:** a web game on GitHub Pages that works on PC and mobile. Tech note: GitHub Pages only hosts static files, so multiplayer between two computers needs peer-to-peer (WebRTC) or a separate server.
+- **Platform:** a web game on GitHub Pages that works on PC and mobile. Multiplayer between two computers uses peer-to-peer WebRTC (decided), since GitHub Pages only hosts static files.
 - **Not Claude style.** Don't use Claude's own default UI look.
 - **Easy to use,** with a structure similar to real RTS games (e.g. StarCraft and Warcraft).
 - **Find actual references** before designing any UI. Don't invent layouts.

@@ -47,7 +47,7 @@ Before each match the player builds a party of 10 slots from their faction's poo
 | Utility | Shed Shell | Can't be held by Wrap (김밥말이) or Bind (조이기) |
 | Utility | White Herb / Mental Herb | Clears debuffs / breaks a stun, on a cooldown |
 | Utility | Sitrus Berry / Lum Berry | Heals at half HP / removes a debuff, on a cooldown |
-| Mega | Mega items: Kangaskhanite (칥카나이트), Audinite (다부니나이트), Lopunnite (이어롭나이트) | Each one lets its own Pokémon Mega Evolve. Not the same thing as the Mega Stone resource |
+| Mega | Mega items: Kangaskhanite (캥카나이트), Audinite (다부니나이트), Lopunnite (이어롭나이트) | Each one lets its own Pokémon Mega Evolve. Not the same thing as the Mega Stone resource |
 | Economy | Amulet Coin | Each enemy member this squad defeats gives a few Berries |
 | Economy | Lucky Egg | This Pokémon's evolutions cost a little less |
 | Utility | Flame Orb / Toxic Orb | The holder is permanently burned / poisoned; pairs with Guts (근성), which ignores the damage, and with Toxic Boost (독폭주) |
