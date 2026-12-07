@@ -1,0 +1,68 @@
+{
+  "_source": "The test party until the party menu exists (wiki Party-and-Items: 10 slots). Heroes unlock at tier 4 / 5 (wiki Heroes).",
+  "slots": [
+    {
+      "kind": "worker",
+      "species": "bidoof",
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": "eevee",
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": "zigzagoon",
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": "munchlax",
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": null,
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": null,
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": null,
+      "tier": 1
+    },
+    {
+      "kind": "free",
+      "species": null,
+      "tier": 1
+    },
+    {
+      "kind": "sub",
+      "species": "regigigas",
+      "tier": 4
+    },
+    {
+      "kind": "legend",
+      "species": "arceus",
+      "tier": 5
+    }
+  ],
+  "stressSpawn": {
+    "player": [
+      "eevee",
+      "zigzagoon",
+      "munchlax"
+    ],
+    "enemy": [
+      "rattata",
+      "bidoof",
+      "kangaskhan"
+    ],
+    "squadsPerPress": 100
+  }
+}

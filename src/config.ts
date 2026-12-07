@@ -1,4 +1,4 @@
-// Every tunable number for the view test lives here.
+// Look, camera and input numbers. Gameplay numbers (stats, ranges, speeds, squad sizes) are in src/data/*.json.
 // Distances are in tiles unless the name says px. Times are in seconds unless the name says ms.
 
 export const CONFIG = {
@@ -28,41 +28,8 @@ export const CONFIG = {
     /** How much of a PMD attack's forward lunge is kept (0 = attack in place, 1 = full lunge; Snorlax's
      *  body slam moves 21 px, more than a tile, so the full lunge slides through the target). */
     attackLunge: 0.3,
-    /** Tiles per second. */
-    speed: {
-      eevee: 3.2,
-      zigzagoon: 3.4,
-      snorlax: 1.8,
-      rattata: 3.4,
-      bidoof: 2.6,
-      kangaskhan: 2.4,
-    } as Record<string, number>,
-    squadSize: {
-      eevee: 3,
-      zigzagoon: 3,
-      snorlax: 1,
-      rattata: 3,
-      bidoof: 3,
-      kangaskhan: 1,
-    } as Record<string, number>,
-    /** Members stand within this radius of the squad centre. */
-    clusterRadius: 0.6,
-    /** Members push apart below this distance. */
-    separation: 0.42,
-    /** Members can go this much faster than the squad centre to catch up. */
-    catchUpFactor: 1.35,
-    /** Melee reach between an attacker member and its target member. */
-    attackRange: 0.85,
-    /** Distance between squads when several squads get one move order. */
-    groupSpacing: 1.6,
     /** Walk animation plays this much faster per tile/s of speed. */
     walkAnimRate: 0.35,
-  },
-
-  vision: {
-    unit: 7, // tiles
-    building: 6,
-    tickMs: 150, // fog recalculation interval
   },
 
   fog: {
@@ -79,10 +46,6 @@ export const CONFIG = {
     touchMoveTolerancePx: 12, // finger can wobble this much and still count as a tap / long press
     tapMaxMs: 350,
     pickPaddingPx: 3, // extra hit area around sprites
-  },
-
-  spawn: {
-    count: 100, // squads added per button press
   },
 
   minimap: {
@@ -242,11 +205,6 @@ export const CONFIG = {
     xrayAlpha: 0.9,
   },
 
-  /**
-   * TEST VALUES ONLY: there is no damage yet, so squads are always at full HP. Enemy squads cycle
-   * through these HP fractions so every HP bar colour can be seen. Remove when combat exists.
-   */
-  testEnemyHp: [1, 0.45, 0.15],
 
   /** PMD frame durations are in 1/60 s game frames. */
   pmdFrameSeconds: 1 / 60,

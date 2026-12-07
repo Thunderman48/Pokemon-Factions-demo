@@ -2,7 +2,7 @@
 // (TICK_RATE) and only changes through commands (src/sim/commands.ts). Renderer-free; views read this
 // state and smooth between the previous and current tick (px/py/pz). Orders and targets hold ids, never
 // object references, and everything is iterated in id order, so every browser gets the same result.
-import { CONFIG } from '../config';
+import { DATA, squadSize } from '../data';
 import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, nearestReachable, reachable } from './path';
@@ -10,7 +10,7 @@ import { Rng } from './rng';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
 
 /** Ticks per second. */
-export const TICK_RATE = 20;
+export const TICK_RATE = DATA.engine.tickRate;
 /** Seconds per tick. */
 export const DT = 1 / TICK_RATE;
 
@@ -75,11 +75,12 @@ export class World {
   addSquad(species: string, team: number, x: number, y: number): Squad {
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [],
-      speed: CONFIG.units.speed[species] ?? 2.5,
-      hp: team === PLAYER ? 1 : CONFIG.testEnemyHp[this.enemyCount++ % CONFIG.testEnemyHp.length],
+      speed: DATA.combat.moveTilesPerSecond,
+      // display only until Phase 2 combat: enemies show some fixed HP so the bars can be seen
+      hp: team === PLAYER ? 1 : DATA.engine.testEnemyHp[this.enemyCount++ % DATA.engine.testEnemyHp.length],
     };
-    const count = CONFIG.units.squadSize[species] ?? 1;
-    const r = CONFIG.units.clusterRadius;
+    const count = squadSize(species);
+    const r = DATA.engine.clusterRadiusTiles;
     for (let k = 0; k < count; k++) {
       // spread members evenly around the centre, with a little jitter (loose cluster)
       const a = (k / count) * TAU + this.rng.next() * 0.8;
@@ -153,8 +154,8 @@ export class World {
 
   /** Adds `count` squads: half for the player near the south-west, half enemy in the east (stress test). */
   spawnMany(count: number) {
-    const mine = ['eevee', 'zigzagoon', 'snorlax'];
-    const theirs = ['rattata', 'bidoof', 'kangaskhan'];
+    const mine = DATA.stressSpawn.player;
+    const theirs = DATA.stressSpawn.enemy;
     const occupied = new Set<number>();
     for (const sq of this.squads) occupied.add(Math.floor(sq.y) * this.map.n + Math.floor(sq.x));
     const ox = this.map.play.x0, oy = this.map.play.y0; // spawn spots are given in play-area coordinates
@@ -234,17 +235,18 @@ export class World {
         m.targetId = best ? best.id : 0;
       }
       if (e) {
+        const reach = DATA.species[sq.species]?.attack === 'ranged' ? DATA.combat.rangeRangedTiles : DATA.combat.rangeMeleeTiles;
         const dx = e.x - m.x, dy = e.y - m.y;
         const d = len(dx, dy);
-        if (d <= CONFIG.units.attackRange) {
+        if (d <= reach) {
           attacking = true;
           m.fx = dx; m.fy = dy;
           tx = m.x; ty = m.y;
           // the dummy turns to face its attacker
           e.fx = -dx; e.fy = -dy;
         } else {
-          tx = e.x - (dx / d) * CONFIG.units.attackRange * 0.8;
-          ty = e.y - (dy / d) * CONFIG.units.attackRange * 0.8;
+          tx = e.x - (dx / d) * reach * 0.8;
+          ty = e.y - (dy / d) * reach * 0.8;
         }
       } else { tx = m.x; ty = m.y; }
     } else {
@@ -259,7 +261,7 @@ export class World {
     let mx = 0, my = 0;
     const dx = tx - m.x, dy = ty - m.y;
     const dist = len(dx, dy);
-    const speed = sq.speed * CONFIG.units.catchUpFactor;
+    const speed = sq.speed * DATA.engine.catchUpFactor;
     if (dist > 0.03) {
       const s = Math.min(dist, speed * DT);
       mx = (dx / dist) * s;
@@ -267,7 +269,7 @@ export class World {
     }
 
     // separation from nearby members
-    const sep = CONFIG.units.separation;
+    const sep = DATA.engine.separationTiles;
     const n = map.n;
     const ci = Math.floor(m.x), cj = Math.floor(m.y);
     let px = 0, py = 0;

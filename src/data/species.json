@@ -1,0 +1,593 @@
+{
+  "_source": "wiki/normal/Roster.md and the kit pages; heroes from wiki/Heroes.md",
+  "species": {
+    "bidoof": {
+      "class": "worker",
+      "line": [
+        "bidoof",
+        "bibarel"
+      ],
+      "stage": "first",
+      "evolves": [
+        "bibarel"
+      ],
+      "attack": "none",
+      "kit": {
+        "stageCap": 2,
+        "passive": "simple",
+        "skills": [
+          "workUp",
+          "rollout",
+          "superpower"
+        ]
+      }
+    },
+    "bibarel": {
+      "class": "worker",
+      "line": [
+        "bidoof",
+        "bibarel"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "none"
+    },
+    "skwovet": {
+      "class": "worker",
+      "line": [
+        "skwovet",
+        "greedent"
+      ],
+      "stage": "first",
+      "evolves": [
+        "greedent"
+      ],
+      "attack": "none"
+    },
+    "greedent": {
+      "class": "worker",
+      "line": [
+        "skwovet",
+        "greedent"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "none"
+    },
+    "aipom": {
+      "class": "worker",
+      "line": [
+        "aipom",
+        "ambipom"
+      ],
+      "stage": "first",
+      "evolves": [
+        "ambipom"
+      ],
+      "attack": "none"
+    },
+    "ambipom": {
+      "class": "worker",
+      "line": [
+        "aipom",
+        "ambipom"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "none"
+    },
+    "bunnelby": {
+      "class": "worker",
+      "line": [
+        "bunnelby",
+        "diggersby"
+      ],
+      "stage": "first",
+      "evolves": [
+        "diggersby"
+      ],
+      "attack": "none"
+    },
+    "diggersby": {
+      "class": "worker",
+      "line": [
+        "bunnelby",
+        "diggersby"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "none"
+    },
+    "tandemaus": {
+      "class": "worker",
+      "line": [
+        "tandemaus",
+        "maushold"
+      ],
+      "stage": "first",
+      "evolves": [
+        "maushold"
+      ],
+      "attack": "none"
+    },
+    "maushold": {
+      "class": "worker",
+      "line": [
+        "tandemaus",
+        "maushold"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "none"
+    },
+    "munchlax": {
+      "class": "tank",
+      "line": [
+        "munchlax",
+        "snorlax"
+      ],
+      "stage": "first",
+      "evolves": [
+        "snorlax"
+      ],
+      "attack": "melee",
+      "kit": {
+        "stageCap": 2,
+        "passive": "thickFat",
+        "skills": [
+          "bodySlam",
+          "rest",
+          "bellyDrum"
+        ]
+      }
+    },
+    "snorlax": {
+      "class": "tank",
+      "line": [
+        "munchlax",
+        "snorlax"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "melee",
+      "kit": {
+        "stageCap": 3,
+        "passive": "thickFat",
+        "skills": [
+          "bodySlam",
+          "rest",
+          "bellyDrum"
+        ]
+      }
+    },
+    "wooloo": {
+      "class": "tank",
+      "line": [
+        "wooloo",
+        "dubwool"
+      ],
+      "stage": "first",
+      "evolves": [
+        "dubwool"
+      ],
+      "attack": null
+    },
+    "dubwool": {
+      "class": "tank",
+      "line": [
+        "wooloo",
+        "dubwool"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "teddiursa": {
+      "class": "bruiser",
+      "line": [
+        "teddiursa",
+        "ursaring",
+        "ursaluna"
+      ],
+      "stage": "first",
+      "evolves": [
+        "ursaring"
+      ],
+      "attack": null
+    },
+    "ursaring": {
+      "class": "bruiser",
+      "line": [
+        "teddiursa",
+        "ursaring",
+        "ursaluna"
+      ],
+      "stage": "middle",
+      "evolves": [
+        "ursaluna"
+      ],
+      "attack": null
+    },
+    "ursaluna": {
+      "class": "bruiser",
+      "line": [
+        "teddiursa",
+        "ursaring",
+        "ursaluna"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "kangaskhan": {
+      "class": "bruiser",
+      "line": [
+        "kangaskhan"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": "melee",
+      "mega": true,
+      "kit": {
+        "stageCap": 3,
+        "passive": "protectiveMother",
+        "skills": [
+          "powerUpPunch",
+          "dizzyPunch",
+          "fakeOut"
+        ]
+      }
+    },
+    "whismur": {
+      "class": "bruiser",
+      "line": [
+        "whismur",
+        "loudred",
+        "exploud"
+      ],
+      "stage": "first",
+      "evolves": [
+        "loudred"
+      ],
+      "attack": null
+    },
+    "loudred": {
+      "class": "bruiser",
+      "line": [
+        "whismur",
+        "loudred",
+        "exploud"
+      ],
+      "stage": "middle",
+      "evolves": [
+        "exploud"
+      ],
+      "attack": null
+    },
+    "exploud": {
+      "class": "bruiser",
+      "line": [
+        "whismur",
+        "loudred",
+        "exploud"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "zangoose": {
+      "class": "bruiser",
+      "line": [
+        "zangoose"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": null
+    },
+    "happiny": {
+      "class": "supporter",
+      "line": [
+        "happiny",
+        "chansey",
+        "blissey"
+      ],
+      "stage": "first",
+      "evolves": [
+        "chansey"
+      ],
+      "attack": null
+    },
+    "chansey": {
+      "class": "supporter",
+      "line": [
+        "happiny",
+        "chansey",
+        "blissey"
+      ],
+      "stage": "middle",
+      "evolves": [
+        "blissey"
+      ],
+      "attack": null
+    },
+    "blissey": {
+      "class": "supporter",
+      "line": [
+        "happiny",
+        "chansey",
+        "blissey"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "audino": {
+      "class": "supporter",
+      "line": [
+        "audino"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": null,
+      "mega": true
+    },
+    "porygon": {
+      "class": "ranged",
+      "line": [
+        "porygon",
+        "porygon2",
+        "porygonZ"
+      ],
+      "stage": "first",
+      "evolves": [
+        "porygon2"
+      ],
+      "attack": "ranged"
+    },
+    "porygon2": {
+      "class": "ranged",
+      "line": [
+        "porygon",
+        "porygon2",
+        "porygonZ"
+      ],
+      "stage": "middle",
+      "evolves": [
+        "porygonZ"
+      ],
+      "attack": null
+    },
+    "porygonZ": {
+      "class": "ranged",
+      "line": [
+        "porygon",
+        "porygon2",
+        "porygonZ"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "castform": {
+      "class": "ranged",
+      "line": [
+        "castform"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": null
+    },
+    "zigzagoon": {
+      "class": "assassin",
+      "line": [
+        "zigzagoon",
+        "linoone"
+      ],
+      "stage": "first",
+      "evolves": [
+        "linoone"
+      ],
+      "attack": "melee",
+      "kit": {
+        "stageCap": 2,
+        "passive": "gluttonyBerry",
+        "skills": [
+          "quickAttack",
+          "bellyDrumLinoone",
+          "extremeSpeed"
+        ]
+      }
+    },
+    "linoone": {
+      "class": "assassin",
+      "line": [
+        "zigzagoon",
+        "linoone"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "melee"
+    },
+    "buneary": {
+      "class": "assassin",
+      "line": [
+        "buneary",
+        "lopunny"
+      ],
+      "stage": "first",
+      "evolves": [
+        "lopunny"
+      ],
+      "attack": null
+    },
+    "lopunny": {
+      "class": "assassin",
+      "line": [
+        "buneary",
+        "lopunny"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null,
+      "mega": true
+    },
+    "rattata": {
+      "class": "assassin",
+      "line": [
+        "rattata",
+        "raticate"
+      ],
+      "stage": "first",
+      "evolves": [
+        "raticate"
+      ],
+      "attack": "melee",
+      "kit": {
+        "stageCap": 2,
+        "passive": "guts",
+        "skills": [
+          "quickAttack",
+          "thief",
+          "suckerPunch"
+        ]
+      }
+    },
+    "raticate": {
+      "class": "assassin",
+      "line": [
+        "rattata",
+        "raticate"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": "melee"
+    },
+    "eevee": {
+      "class": "none",
+      "line": [
+        "eevee"
+      ],
+      "stage": "first",
+      "evolves": [
+        "vaporeon",
+        "jolteon",
+        "flareon",
+        "espeon",
+        "umbreon",
+        "leafeon",
+        "glaceon",
+        "sylveon"
+      ],
+      "attack": "melee",
+      "kit": {
+        "stageCap": 2,
+        "passive": "adaptability",
+        "skills": [
+          "swift",
+          "babyDollEyes",
+          "eeveelution"
+        ]
+      }
+    },
+    "sylveon": {
+      "class": "supporter",
+      "line": [
+        "eevee",
+        "sylveon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "vaporeon": {
+      "class": "supporter",
+      "line": [
+        "eevee",
+        "vaporeon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "umbreon": {
+      "class": "tank",
+      "line": [
+        "eevee",
+        "umbreon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "espeon": {
+      "class": "ranged",
+      "line": [
+        "eevee",
+        "espeon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "jolteon": {
+      "class": "assassin",
+      "line": [
+        "eevee",
+        "jolteon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "glaceon": {
+      "class": "assassin",
+      "line": [
+        "eevee",
+        "glaceon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "leafeon": {
+      "class": "bruiser",
+      "line": [
+        "eevee",
+        "leafeon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "flareon": {
+      "class": "bruiser",
+      "line": [
+        "eevee",
+        "flareon"
+      ],
+      "stage": "final",
+      "evolves": [],
+      "attack": null
+    },
+    "regigigas": {
+      "class": "hero",
+      "line": [
+        "regigigas"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": null,
+      "hero": "sub"
+    },
+    "arceus": {
+      "class": "hero",
+      "line": [
+        "arceus"
+      ],
+      "stage": "single",
+      "evolves": [],
+      "attack": null,
+      "hero": "legend"
+    }
+  }
+}

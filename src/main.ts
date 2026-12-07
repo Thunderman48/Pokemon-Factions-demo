@@ -2,6 +2,7 @@
 import { Application, TextureSource } from 'pixi.js';
 import './style.css';
 import { CONFIG } from './config';
+import { DATA, validateData } from './data';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
 import { buildGallery, buildScene, PLAYER, type SceneDef } from './sim/scene';
@@ -66,6 +67,8 @@ async function main() {
   screens.show('title');
   let startGame = () => {};
 
+  const dataProblems = validateData();
+  if (dataProblems.length) throw new Error(`Game data has mistakes:\n${dataProblems.join('\n')}`);
   TextureSource.defaultOptions.scaleMode = 'nearest';
   step('Loading sprites');
   const sprites = await loadSprites('sprites/', (done, total) => step(`Loading sprites (${done}/${total})`));
@@ -162,7 +165,7 @@ async function main() {
     setSeason: (s) => { ctx.season = s; hud.refresh(); },
     setTiltShift: (on) => { ctx.tiltShift = on; saveTiltShift(on); hud.refresh(); },
     toggleFog: () => { ctx.fog.enabled = !ctx.fog.enabled; hud.refresh(); },
-    spawn: () => issue({ t: 'spawnMany', count: CONFIG.spawn.count }),
+    spawn: () => issue({ t: 'spawnMany', count: DATA.stressSpawn.squadsPerPress }),
     quitToTitle: () => {
       ctx.sel.clear();
       controls.setTargeting(null);

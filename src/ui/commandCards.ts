@@ -2,7 +2,7 @@
 // Upgrades, Heroes, Units and Skills, the Normal kits). Warcraft III's 4 × 3 grid: Pokémon squads need
 // room for orders, three skills, Reinforce and Evolve. Only Move, Stop and Attack work in this test; every
 // other button shows its tooltip. No costs or numbers: the wiki only says which resource pays.
-import { KITS, TEST_PARTY } from '../data/kits';
+import { DATA } from '../data';
 import type { Building } from '../sim/map';
 import type { Squad } from '../sim/world';
 import { TEXT } from './strings';
@@ -44,7 +44,7 @@ function pad(card: Card, withBack = false): Card {
 
 /** The three skill buttons: skill 1 from the start, 2–3 by research, capped by the evolution stage. */
 function skills(species: string): Card {
-  const kit = KITS[species];
+  const kit = DATA.species[species]?.kit;
   if (!kit) return [null, null, null];
   return kit.skills.map((id, k) => {
     const t = TEXT.skillNames[id] ?? [id, ''];
@@ -54,7 +54,7 @@ function skills(species: string): Card {
 }
 
 function evolveBtn(species: string): Cmd {
-  const kit = KITS[species];
+  const kit = DATA.species[species];
   if (!kit || !kit.evolves.length) return c('evolve', 'evolve', { lock: TEXT.locks.final });
   if (kit.evolves.length > 1) return c('evolveMenu', 'evolve', { sub: `evolve:${species}` });
   const to = TEXT.pokeNames[kit.evolves[0]] ?? kit.evolves[0];
@@ -62,9 +62,9 @@ function evolveBtn(species: string): Cmd {
 }
 
 function squadCard(sq: Squad): Card {
-  const kit = KITS[sq.species];
+  const kit = DATA.species[sq.species];
   const megaBtn = c('mega', 'mega', { cost: ['mega'], lock: kit?.mega ? undefined : TEXT.locks.megaItem });
-  if (kit?.cls === 'worker') {
+  if (kit?.class === 'worker') {
     // workers can't fight (wiki: Normal workers can't attack): Gather and Return in Attack's place
     return pad([
       c('move', 'move', { key: 'M', wired: 'move' }), c('stop', 'stop', { key: 'S', wired: 'stop' }), c('gather', 'gather'), c('returnCargo', 'returnCargo'),
@@ -90,7 +90,7 @@ function buildingCard(b: Building, ccTier: number, player: boolean): Card {
   const kind = b.kind === 'altar' ? `altar${b.variant}` : b.kind;
   switch (kind) {
     case 'command': {
-      const worker = TEST_PARTY.find((p) => p.kind === 'worker')!;
+      const worker = DATA.party.find((p) => p.kind === 'worker')!;
       return pad([
         { ...c('trainWorker', `poke:${worker.species}`, { cost: ['berries'] }) },
         c('tierUp', 'tierUp', { lock: b.tier >= 6 ? TEXT.locks.maxTier : undefined }),
@@ -99,7 +99,7 @@ function buildingCard(b: Building, ccTier: number, player: boolean): Card {
       ]);
     }
     case 'training': {
-      const fighters = TEST_PARTY.filter((p) => p.kind === 'free');
+      const fighters = DATA.party.filter((p) => p.kind === 'free');
       return pad([...fighters.map((p) => trainPoke(p.species, p.tier, ccTier)), c('rally', 'rally')]);
     }
     case 'lab':
@@ -126,14 +126,10 @@ function buildingCard(b: Building, ccTier: number, player: boolean): Card {
   }
 }
 
-const RESEARCH: Record<string, [string, Cost][]> = {
-  economy: [['biggerBaskets', 'stones'], ['trailPaths', 'stones'], ['quickConstruction', 'stones'], ['orchardCare', 'stones'], ['lighterUpkeep', 'stones'], ['prospecting', 'mega'], ['betterConverter', 'mega']],
-  defense: [['reinforcedWalls', 'stones'], ['longRangeTowers', 'stones'], ['backupRepair', 'mega'], ['lookoutTraining', 'mega'], ['fortifiedPoints', 'mega']],
-  war: [['rapidReinforcement', 'stones'], ['fieldHospital', 'mega'], ['homeGround', 'mega'], ['veteranSquads', 'mega']],
-};
-const CLASS_LINES = ['clsWorker', 'clsTank', 'clsBruiser', 'clsRanged', 'clsSupporter', 'clsAssassin'];
-const PLATES = ['flame', 'splash', 'zap', 'meadow', 'icicle', 'fist', 'toxic', 'earth', 'sky', 'mind', 'insect', 'stone', 'spooky', 'draco', 'dread', 'iron', 'pixie', 'blank'];
-const BUILD_LIST = ['command', 'center', 'storehouse', 'training', 'lab', 'altar0', 'altar1', 'watchtower', 'safehouse', 'campfire', 'converter'];
+const RESEARCH = DATA.research.lines;
+const CLASS_LINES = DATA.research.classLines;
+const PLATES = DATA.research.plates;
+const BUILD_LIST = DATA.buildings.buildMenu;
 
 /** Sub-cards: Build menu, Evolve branches, research lines, Plates (two pages). */
 function subCard(id: string): Card {
@@ -142,7 +138,7 @@ function subCard(id: string): Card {
     return pad(BUILD_LIST.map((k) => ({ id: `build:${k}`, name: TEXT.buildings[k], tip: TEXT.buildingDesc[k], icon: `b:${k}`, cost: ['stones'] as Cost[] })), true);
   }
   if (kind === 'evolve') {
-    return pad((KITS[arg]?.evolves ?? []).map((e) => ({ ...c('evolve', `type:${e}`, { cost: ['berries', 'mega'] }), id: `evolve:${e}`, name: TEXT.evolveTo(TEXT.pokeNames[e] ?? e) })), true);
+    return pad((DATA.species[arg]?.evolves ?? []).map((e) => ({ ...c('evolve', `type:${e}`, { cost: ['berries', 'mega'] }), id: `evolve:${e}`, name: TEXT.evolveTo(TEXT.pokeNames[e] ?? e) })), true);
   }
   if (kind === 'res') {
     if (arg === 'class') return pad(CLASS_LINES.map((k) => c(k, 'classUp', { cost: ['stones', 'mega'] })), true);

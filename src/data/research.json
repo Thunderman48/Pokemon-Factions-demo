@@ -1,0 +1,103 @@
+{
+  "_source": "wiki/Research-and-Upgrades.md. Costs are the resource type only (no numbers in the wiki yet).",
+  "lines": {
+    "economy": [
+      [
+        "biggerBaskets",
+        "stones"
+      ],
+      [
+        "trailPaths",
+        "stones"
+      ],
+      [
+        "quickConstruction",
+        "stones"
+      ],
+      [
+        "orchardCare",
+        "stones"
+      ],
+      [
+        "lighterUpkeep",
+        "stones"
+      ],
+      [
+        "prospecting",
+        "mega"
+      ],
+      [
+        "betterConverter",
+        "mega"
+      ]
+    ],
+    "defense": [
+      [
+        "reinforcedWalls",
+        "stones"
+      ],
+      [
+        "longRangeTowers",
+        "stones"
+      ],
+      [
+        "backupRepair",
+        "mega"
+      ],
+      [
+        "lookoutTraining",
+        "mega"
+      ],
+      [
+        "fortifiedPoints",
+        "mega"
+      ]
+    ],
+    "war": [
+      [
+        "rapidReinforcement",
+        "stones"
+      ],
+      [
+        "fieldHospital",
+        "mega"
+      ],
+      [
+        "homeGround",
+        "mega"
+      ],
+      [
+        "veteranSquads",
+        "mega"
+      ]
+    ]
+  },
+  "classLines": [
+    "clsWorker",
+    "clsTank",
+    "clsBruiser",
+    "clsRanged",
+    "clsSupporter",
+    "clsAssassin"
+  ],
+  "plates": [
+    "flame",
+    "splash",
+    "zap",
+    "meadow",
+    "icicle",
+    "fist",
+    "toxic",
+    "earth",
+    "sky",
+    "mind",
+    "insect",
+    "stone",
+    "spooky",
+    "draco",
+    "dread",
+    "iron",
+    "pixie",
+    "blank"
+  ]
+}

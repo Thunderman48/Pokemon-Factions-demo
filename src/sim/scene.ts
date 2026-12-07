@@ -1,5 +1,6 @@
 // The hand-made 64×64 test map, and the flat gallery scene for reviewing building and prop designs.
 import { CONFIG } from '../config';
+import { DATA } from '../data';
 import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKind } from './map';
 import { embedInBoundary } from './boundary';
 import { placeDecor } from './groundDetail';
@@ -24,20 +25,8 @@ export interface SceneDef {
   start: { x: number; y: number };
 }
 
-/** Footprint (tiles) of every building kind. */
-export const FOOTPRINT: Record<BuildingKind, [number, number]> = {
-  command: [5, 5],
-  center: [4, 3],
-  storehouse: [3, 3],
-  training: [5, 4],
-  lab: [3, 3],
-  altar: [8, 8],
-  mine: [3, 3],
-  watchtower: [2, 2],
-  safehouse: [3, 2],
-  campfire: [2, 2],
-  converter: [3, 3],
-};
+/** Footprint (tiles) of every building kind (src/data/buildings.json). */
+export const FOOTPRINT = DATA.buildings.footprint as Record<BuildingKind, [number, number]>;
 
 type Rect = [number, number, number, number]; // x0, y0, x1, y1 inclusive
 
@@ -194,7 +183,7 @@ export function buildScene(): SceneDef {
   const squads: SquadSpawn[] = [
     { species: 'eevee', team: PLAYER, x: 19.5, y: 47.5 },
     { species: 'zigzagoon', team: PLAYER, x: 17.5, y: 50.5 },
-    { species: 'snorlax', team: PLAYER, x: 17.5, y: 45.5 },
+    { species: 'munchlax', team: PLAYER, x: 17.5, y: 45.5 },
     // the party's worker (wiki Workers: Bidoof), so the worker card, Build menu and idle-worker button can be seen
     { species: 'bidoof', team: PLAYER, x: 18.5, y: 52.5 },
     { species: 'kangaskhan', team: ENEMY, x: 51.5, y: 29.5 },
@@ -306,7 +295,7 @@ export function buildGallery(): SceneDef {
     name: 'gallery', map: m,
     squads: [
       { species: 'eevee', team: PLAYER, x: 9.5, y: 10.5 },
-      { species: 'snorlax', team: PLAYER, x: 25.5, y: 10.5 },
+      { species: 'munchlax', team: PLAYER, x: 25.5, y: 10.5 },
       { species: 'zigzagoon', team: PLAYER, x: 6.5, y: 44.5 },
     ],
     start: { x: 18, y: 12 },

@@ -1,0 +1,49 @@
+{
+  "_source": "wiki/Party-and-Items.md held item list (ids only; effects and numbers come with Phase 6). Muscle Band / Wise Glasses and Choice Band / Specs are one item each, as the wiki says.",
+  "items": {
+    "damage": [
+      "muscleBand",
+      "lifeOrb",
+      "choiceBand",
+      "choiceScarf",
+      "metronome",
+      "loadedDice",
+      "punchingGlove",
+      "everstone"
+    ],
+    "defense": [
+      "leftovers",
+      "shellBell",
+      "assaultVest",
+      "eviolite",
+      "rockyHelmet",
+      "focusSash",
+      "clearAmulet",
+      "covertCloak"
+    ],
+    "utility": [
+      "quickClaw",
+      "kingsRock",
+      "brightPowder",
+      "bigRoot",
+      "throatSpray",
+      "smokeBall",
+      "shedShell",
+      "whiteHerb",
+      "mentalHerb",
+      "sitrusBerry",
+      "lumBerry",
+      "flameOrb",
+      "toxicOrb"
+    ],
+    "mega": [
+      "kangaskhanite",
+      "audinite",
+      "lopunnite"
+    ],
+    "economy": [
+      "amuletCoin",
+      "luckyEgg"
+    ]
+  }
+}

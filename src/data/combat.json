@@ -1,0 +1,21 @@
+{
+  "_source": "wiki/Combat.md, Placeholder numbers (for testing only). Not balance: the same for every Pokémon until the real stats.",
+  "memberHp": 100,
+  "attack": 50,
+  "defense": 25,
+  "attacksPerSecond": 1,
+  "rangeMeleeTiles": 1,
+  "rangeRangedTiles": 5,
+  "projectileTilesPerSecond": 10,
+  "moveTilesPerSecond": 3,
+  "visionTiles": 8,
+  "squadSize": {
+    "first": 4,
+    "middle": 3,
+    "final": 2,
+    "single": 2
+  },
+  "critMultiplier": 1.5,
+  "critChance": 0,
+  "reinforceSecondsPerMember": 5
+}

@@ -1,0 +1,14 @@
+{
+  "_source": "Numbers not in the wiki, kept from the prototype (owner, 2026-12-07).",
+  "tickRate": 20,
+  "clusterRadiusTiles": 0.6,
+  "separationTiles": 0.42,
+  "catchUpFactor": 1.35,
+  "buildingVisionTiles": 6,
+  "fogRecalcMs": 150,
+  "testEnemyHp": [
+    1,
+    0.45,
+    0.15
+  ]
+}

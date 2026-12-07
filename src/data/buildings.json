@@ -1,0 +1,62 @@
+{
+  "_source": "wiki/Buildings-and-Tiers.md (names are placeholders). Footprints in tiles are the prototype's.",
+  "footprint": {
+    "command": [
+      5,
+      5
+    ],
+    "center": [
+      4,
+      3
+    ],
+    "storehouse": [
+      3,
+      3
+    ],
+    "training": [
+      5,
+      4
+    ],
+    "lab": [
+      3,
+      3
+    ],
+    "altar": [
+      8,
+      8
+    ],
+    "mine": [
+      3,
+      3
+    ],
+    "watchtower": [
+      2,
+      2
+    ],
+    "safehouse": [
+      3,
+      2
+    ],
+    "campfire": [
+      2,
+      2
+    ],
+    "converter": [
+      3,
+      3
+    ]
+  },
+  "buildMenu": [
+    "command",
+    "center",
+    "storehouse",
+    "training",
+    "lab",
+    "altar0",
+    "altar1",
+    "watchtower",
+    "safehouse",
+    "campfire",
+    "converter"
+  ]
+}

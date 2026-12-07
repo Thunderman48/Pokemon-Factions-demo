@@ -5,8 +5,7 @@
 // - tier badge and match clock; party strip (Party Bar layout); idle-worker button (StarCraft II);
 // - console: minimap, selection panel, portrait and the 4 × 3 command card.
 // Skin: Pokémon menu boxes and the battle HP bar (src/style.css, src/ui/skins/). Icons are pixel art drawn in code.
-import { KITS, TEST_PARTY } from '../data/kits';
-import { CONFIG } from '../config';
+import { DATA, squadSize } from '../data';
 import type { Controls } from '../input/controls';
 import type { Building } from '../sim/map';
 import type { Squad } from '../sim/world';
@@ -107,7 +106,7 @@ export class Hud {
 
     // ---------- party strip (own layout): the 10 party slots ----------
     const party = el('div', 'box party-strip');
-    for (const p of TEST_PARTY) {
+    for (const p of DATA.party) {
       const b = el('button', `party-slot ${p.kind}`);
       const sp = p.species ? ctx.sprites[p.species] : null;
       if (sp?.portrait) b.appendChild(img(sp.portrait, 'party-slot-icon'));
@@ -125,7 +124,7 @@ export class Hud {
     // ---------- idle workers (StarCraft II) ----------
     this.idleBtn = el('button', 'box idle-btn');
     this.idleBtn.title = TEXT.idleLong;
-    const worker = TEST_PARTY.find((p) => p.kind === 'worker')!.species!;
+    const worker = DATA.party.find((p) => p.kind === 'worker')!.species!;
     const wsp = ctx.sprites[worker];
     if (wsp?.portrait) this.idleBtn.appendChild(img(wsp.portrait, 'idle-icon'));
     this.idleCount = el('span', 'idle-count', '0');
@@ -228,7 +227,7 @@ export class Hud {
   }
 
   private idleWorkers(): Squad[] {
-    return this.ctx.world.squads.filter((s) => s.team === this.ctx.localTeam && KITS[s.species]?.cls === 'worker' && !s.order);
+    return this.ctx.world.squads.filter((s) => s.team === this.ctx.localTeam && DATA.species[s.species]?.class === 'worker' && !s.order);
   }
 
   private selectIdleWorker() {
@@ -340,7 +339,7 @@ export class Hud {
       const sq = p.species ? mine.filter((q) => q.species === p.species) : [];
       p.btn.style.setProperty('--hp', `${sq.length ? Math.round((sq.reduce((a, q) => a + q.hp, 0) / sq.length) * 100) : 0}%`);
       const name = p.species ? (this.ctx.sprites[p.species]?.name ?? TEXT.pokeNames[p.species] ?? p.species) : '';
-      const kind = TEXT.partySlot[TEST_PARTY[this.partyCells.indexOf(p)].kind];
+      const kind = TEXT.partySlot[DATA.party[this.partyCells.indexOf(p)].kind];
       p.btn.title = !p.species ? `${kind}: ${TEXT.partyEmpty}` : tier < p.tier ? `${kind}: ${TEXT.heroLocked(name, p.tier)}` : `${kind}: ${name}. ${TEXT.partyAlive(n)}`;
     }
     const idle = this.idleWorkers().length;
@@ -386,7 +385,8 @@ export class Hud {
 
   private drawSquad(s: Squad) {
     const sp = this.ctx.sprites[s.species];
-    const kit = KITS[s.species];
+    const sp0 = DATA.species[s.species];
+    const kit = sp0 ? { cls: sp0.class, passive: sp0.kit?.passive ?? '' } : null;
     const enemy = s.team !== this.ctx.localTeam;
     if (sp.portrait) this.portraitBox.appendChild(img(sp.portrait, 'portrait'));
     const info = el('div', 'sel-info');
@@ -395,7 +395,7 @@ export class Hud {
     const cls = TEXT.classes[kit?.cls ?? 'none'];
     info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp, true));
     // member pips: how many of the squad's Pokémon are alive (Reinforce brings the rest back)
-    const max = CONFIG.units.squadSize[s.species] ?? s.members.length;
+    const max = squadSize(s.species);
     if (max > 1) {
       const pips = el('div', 'pips');
       pips.title = TEXT.membersLong;

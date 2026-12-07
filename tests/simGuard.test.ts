@@ -10,7 +10,7 @@ const files = (dir: string): string[] =>
 
 const BANNED = /Math\.(sin|cos|tan|asin|acos|atan|atan2|hypot|pow|exp|expm1|log|log2|log10|log1p|cbrt|random|sinh|cosh|tanh|asinh|acosh|atanh|fround)\b|\*\*|\bDate\b|performance\.|crypto\./;
 /** Imports allowed from outside src/sim (all checked to use only safe math). */
-const ALLOWED_IMPORTS = ['../config', '../render/util', '../data/'];
+const ALLOWED_IMPORTS = ['../config', '../render/util', '../data'];
 
 /** Source with comments and string contents removed, so only code is checked. */
 function codeOnly(src: string): string {

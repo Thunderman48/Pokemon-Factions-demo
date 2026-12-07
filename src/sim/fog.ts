@@ -2,6 +2,7 @@
 // High ground: a viewer only sees tiles whose vision level is at or below its own.
 // This is what one player sees (view state): each player has their own, and it never changes the simulation.
 import { CONFIG } from '../config';
+import { DATA } from '../data';
 import { DT, type World } from './world';
 
 export const UNEXPLORED = 0;
@@ -25,9 +26,9 @@ export class Fog {
     this.recalc();
   }
 
-  /** Called after every simulation tick; recalculates every few ticks (CONFIG.vision.tickMs). */
+  /** Called after every simulation tick; recalculates every few ticks (engine.fogRecalcMs). */
   onTick() {
-    if (++this.ticks * DT * 1000 >= CONFIG.vision.tickMs) { this.ticks = 0; this.recalc(); }
+    if (++this.ticks * DT * 1000 >= DATA.engine.fogRecalcMs) { this.ticks = 0; this.recalc(); }
   }
 
   /** Is this tile visible right now (always true with fog off)? */
@@ -62,8 +63,8 @@ export class Fog {
           s[j * n + i] = VISIBLE;
         }
     };
-    for (const sq of this.world.squads) if (sq.team === this.team) reveal(sq.x, sq.y, CONFIG.vision.unit);
-    for (const b of map.buildings) if (b.team === this.team) reveal(b.x + b.w / 2, b.y + b.h / 2, CONFIG.vision.building);
+    for (const sq of this.world.squads) if (sq.team === this.team) reveal(sq.x, sq.y, DATA.combat.visionTiles);
+    for (const b of map.buildings) if (b.team === this.team) reveal(b.x + b.w / 2, b.y + b.h / 2, DATA.engine.buildingVisionTiles);
     this.version++;
   }
 }
