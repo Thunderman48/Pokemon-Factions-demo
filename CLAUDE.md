@@ -29,6 +29,7 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 
 - Pokémon art: PMD sprites from the PMD Collab (Pokémon Mystery Dungeon sprite collab). Many are fan-made, and their artists must be credited. Keep a `CREDITS.md` listing every sprite and its artist, and check each sprite's license.
 - Terrain and buildings: draw them in the PMD sprite pixel style, based on pixel Pokémon games and Pokémon pixel tile assets.
+- Main art style: **Classic** (decided). Build and check everything in Classic first, and set map sizes and performance targets for Classic. Keep Pixel, Retro, Toon, Painted and Miniature working as optional styles in Settings, but don't let them limit map size or features, and don't spend time optimizing them unless the owner asks. See `wiki/UI-and-Art.md`.
 - VFX: make most effects for this game, a bit less retro and more modern than the sprites. Don't rely only on the PMD sprites' effects.
 
 ## Platform and scope
