@@ -48,6 +48,28 @@
      4,
      4
     ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 48,
+    "fh": 48,
+    "durations": [
+     2,
+     8
+    ]
+   },
+   "faint": {
+    "file": "Faint-Anim.png",
+    "shadowFile": "Faint-Shadow.png",
+    "fw": 40,
+    "fh": 32,
+    "durations": [
+     8,
+     12,
+     4,
+     10
+    ]
    }
   },
   "portrait": "portrait.png"
@@ -106,6 +128,16 @@
      2,
      2
     ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 48,
+    "fh": 64,
+    "durations": [
+     2,
+     8
+    ]
    }
   },
   "portrait": "portrait.png"
@@ -158,6 +190,153 @@
      2,
      2,
      2
+    ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 48,
+    "fh": 64,
+    "durations": [
+     2,
+     8
+    ]
+   }
+  },
+  "portrait": "portrait.png"
+ },
+ "munchlax": {
+  "name": "Munchlax",
+  "id": "0446",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
+    "fw": 24,
+    "fh": 40,
+    "durations": [
+     8,
+     10,
+     8,
+     10
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
+    "fw": 24,
+    "fh": 40,
+    "durations": [
+     30,
+     16,
+     10,
+     16
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
+    "fw": 64,
+    "fh": 80,
+    "hit": 1,
+    "durations": [
+     2,
+     6,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 40,
+    "fh": 56,
+    "durations": [
+     2,
+     8
+    ]
+   },
+   "faint": {
+    "file": "Faint-Anim.png",
+    "shadowFile": "Faint-Shadow.png",
+    "fw": 40,
+    "fh": 40,
+    "durations": [
+     8,
+     12,
+     4,
+     10
+    ]
+   }
+  },
+  "portrait": "portrait.png"
+ },
+ "porygon": {
+  "name": "Porygon",
+  "id": "0137",
+  "shadow": 1,
+  "anims": {
+   "walk": {
+    "file": "Walk-Anim.png",
+    "shadowFile": "Walk-Shadow.png",
+    "fw": 32,
+    "fh": 40,
+    "durations": [
+     10,
+     10,
+     10,
+     10
+    ]
+   },
+   "idle": {
+    "file": "Idle-Anim.png",
+    "shadowFile": "Idle-Shadow.png",
+    "fw": 32,
+    "fh": 40,
+    "durations": [
+     12,
+     8,
+     12,
+     8
+    ]
+   },
+   "attack": {
+    "file": "Attack-Anim.png",
+    "shadowFile": "Attack-Shadow.png",
+    "fw": 64,
+    "fh": 64,
+    "hit": 3,
+    "durations": [
+     2,
+     4,
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 40,
+    "fh": 64,
+    "durations": [
+     2,
+     8
     ]
    }
   },
@@ -217,6 +396,16 @@
      2,
      2
     ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 56,
+    "fh": 56,
+    "durations": [
+     2,
+     8
+    ]
    }
   },
   "portrait": "portrait.png"
@@ -267,6 +456,28 @@
      2,
      2,
      2
+    ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 40,
+    "fh": 48,
+    "durations": [
+     2,
+     8
+    ]
+   },
+   "faint": {
+    "file": "Faint-Anim.png",
+    "shadowFile": "Faint-Shadow.png",
+    "fw": 32,
+    "fh": 24,
+    "durations": [
+     8,
+     12,
+     4,
+     10
     ]
    }
   },
@@ -322,6 +533,16 @@
      2,
      2,
      2
+    ]
+   },
+   "hurt": {
+    "file": "Hurt-Anim.png",
+    "shadowFile": "Hurt-Shadow.png",
+    "fw": 40,
+    "fh": 64,
+    "durations": [
+     2,
+     8
     ]
    }
   },

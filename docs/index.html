@@ -8,7 +8,17 @@
       // Loading diagnostics (plain old JavaScript so it runs on any browser).
       // If the game fails to start, the loading box says why instead of showing "Loading…" forever.
       (function () {
-        window.__loadStep = 'starting the game script';
+        // the loader's own few words, in the language the game will use (same rule as src/ui/strings.ts)
+        var lang = 'en';
+        try { lang = localStorage.getItem('pokemon-factions.lang') || ''; } catch (e) {}
+        if (lang !== 'en' && lang !== 'ko') lang = /^ko/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'ko' : 'en';
+        var T = {
+          en: { loading: 'Loading…', starting: 'starting the game script', file: 'Could not load file: ', error: 'Error: ', step: 'Step: ', modules: 'Modules: ', yes: 'yes', no: 'no', browser: 'Browser: ', slow: 'Still loading after 12 seconds.', noStart: 'The game script did not start (no error was reported).', unknown: 'unknown error' },
+          ko: { loading: '불러오는 중…', starting: '게임 스크립트 시작', file: '파일을 불러오지 못했습니다: ', error: '오류: ', step: '단계: ', modules: '모듈: ', yes: '예', no: '아니요', browser: '브라우저: ', slow: '12초가 지났는데 아직 불러오는 중입니다.', noStart: '게임 스크립트가 시작되지 않았습니다 (보고된 오류 없음).', unknown: '알 수 없는 오류' }
+        }[lang];
+        document.documentElement.lang = lang;
+        document.addEventListener('DOMContentLoaded', function () { var l = document.getElementById('loading'); if (l && !firstError) l.textContent = T.loading; });
+        window.__loadStep = T.starting;
         var firstError = null;
         // tiny inline module: tells us whether this browser runs JavaScript modules at all
         var probe = document.createElement('script');
@@ -24,9 +34,9 @@
           el.style.overflow = 'auto';
           el.style.fontSize = '13px';
           el.style.userSelect = el.style.webkitUserSelect = 'text';
-          el.textContent = msg + '\n\nStep: ' + window.__loadStep +
-            '\nModules: ' + (window.__modulesOk ? 'yes' : 'no') +
-            '\nBrowser: ' + navigator.userAgent;
+          el.textContent = msg + '\n\n' + T.step + window.__loadStep +
+            '\n' + T.modules + (window.__modulesOk ? T.yes : T.no) +
+            '\n' + T.browser + navigator.userAgent;
         }
         function fail(msg) {
           if (firstError) return; // keep the first, most useful error
@@ -39,19 +49,19 @@
         window.addEventListener('error', function (e) {
           if (window.__gameReady) return;
           var t = e.target;
-          if (t && t !== window && (t.src || t.href)) { fail('Could not load file: ' + (t.src || t.href)); return; }
+          if (t && t !== window && (t.src || t.href)) { fail(T.file + (t.src || t.href)); return; }
           var where = e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno + ')' : '';
           var stack = e.error && e.error.stack ? '\n' + String(e.error.stack).split('\n').slice(0, 6).join('\n') : '';
-          fail('Error: ' + (e.message || 'unknown error') + where + stack);
+          fail(T.error + (e.message || T.unknown) + where + stack);
         }, true);
         window.addEventListener('unhandledrejection', function (e) {
           if (window.__gameReady) return;
           var r = e.reason;
-          fail('Error: ' + (r && r.message ? r.message : String(r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 6).join('\n') : ''));
+          fail(T.error + (r && r.message ? r.message : String(r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 6).join('\n') : ''));
         });
         setTimeout(function () {
           if (window.__gameReady || firstError || !document.getElementById('loading')) return;
-          show(window.__gameStarted ? 'Still loading after 12 seconds.' : 'The game script did not start (no error was reported).');
+          show(window.__gameStarted ? T.slow : T.noStart);
         }, 12000);
       })();
     </script>
@@ -59,8 +69,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- loaded without blocking the page; a slow font server can't hold up loading -->
     <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Jersey+15&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-    <script type="module" crossorigin src="./assets/index-CUXLMl4G.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Cuaqmovi.css">
+    <script type="module" crossorigin src="./assets/index-BlhNzioT.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DYngrVsR.css">
   </head>
   <body>
     <div id="game"></div>

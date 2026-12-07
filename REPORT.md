@@ -1,5 +1,40 @@
 # View style comparison
 
+## Demo Phase 1: foundations (2026-12-07)
+
+The first phase of `plans/Roadmap.md`. Every open point was asked before building (CLAUDE.md, no-guessing rule); the answers are in the plan.
+
+**Built**
+
+| Part | What |
+| --- | --- |
+| Fixed tick | The simulation runs at 20 ticks a second, separate from drawing; units are drawn between ticks, so movement stays smooth at any frame rate. The match stands still behind the title and menus. |
+| Commands | Every order (move, attack, stop, stress spawn) is a command applied on a tick. Selection is the player's own state, not part of the game. Orders and targets use ids. |
+| Determinism | Game logic uses only + − × ÷ and square roots (own sin/cos), one seeded random generator per match (a new seed each match), and a fixed order everywhere. A test bans unsafe math in `src/sim`. The determinism test runs the same commands twice, and through JSON, and gets the same state hash at every checkpoint. |
+| Data | `src/data/*.json`: the whole Normal roster, the wiki's placeholder combat numbers (squad sizes 4/3/2/2, move 3, vision 8, melee 1 / ranged 5), the test party, buildings, research, plates, held items; checked at start-up. |
+| Text | English and Korean (`src/i18n/`), LANGUAGE row in Settings → Display, default from the browser, live switch. Korean letters in Galmuri 9; English letters and digits keep the pixel fonts; title in English. |
+| Munchlax | Replaces Snorlax in the party, test map, gallery and stress spawn. Porygon, Hurt and Faint sprites are downloaded for Phase 2. |
+| Layouts | StarCraft (main) and Party Bar only. |
+| Big maps | Generated test maps 96–256 (Settings → Test → TEST MAP). Classic paints the whole map at the start, keeps it compressed (PNG), and unpacks only the chunks near the camera. Painting is faster with the same pixels. Fog and minimap only redraw what changed. |
+| Benchmark | Settings → Test → BENCHMARK: 100 squads, pans the map at five zoom levels, shows the numbers with a Copy button. |
+
+**Measured** (desktop Chromium in the build container, software graphics: load time and memory are meaningful; FPS is not, a real GPU is much faster). 100 squads, 1280 × 800.
+
+| Map | Load (painting) | Page memory | Compressed art | Chunks / GPU memory at zoom 2 | at zoom 0.5 | at zoom 0.25 | Painter peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 64 (hand-made) | 4.5 s (4.2) | 43 MB | 2 MB | 6 / 26 MB | 6 / 26 MB | 6 / 26 MB | — |
+| 96 | 4.2 s (3.6) | 56 MB | 3 MB | 8 / 48 MB | 8 / 48 MB | 8 / 48 MB | — |
+| 128 | 5.8 s (4.8) | 99 MB | 6 MB | 12 / 76 MB | 15 / 82 MB | 15 / 82 MB | 220 MB |
+| 192 | 12.0 s (10.6) | 131 MB | 11 MB | 14 / 103 MB | 24 / 143 MB | 28 / 152 MB | 376 MB |
+| 256 | 19.4 s (17.4) | 151 MB | 19 MB | 12 / 98 MB | 29 / 188 MB | 40 / 236 MB | 611 MB |
+
+Before streaming, the 256 map used 548 MB of page memory and 51,000 display objects, and the fog redraw took 216 ms (now 5 ms).
+
+**Not measured:** a real iPad (none here; the owner chose a desktop estimate). An iPad is slower than this desktop at painting, so load times there will be longer.
+
+**Not built yet (later phases):** combat and damage (HP bars of enemies still show fixed test values), the sandbox, multiplayer, the economy, skills.
+
+
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.
 
 ## 2.4: a new art style, Miniature (2026-12-05)
