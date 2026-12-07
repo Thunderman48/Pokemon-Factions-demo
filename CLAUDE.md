@@ -41,6 +41,7 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 - A web game hosted on GitHub Pages, playable on PC and mobile.
 - Modes: solo vs AI, multiplayer between two computers, and a sandbox mode for testing.
 - Multiplayer uses peer-to-peer WebRTC (decided), because GitHub Pages only hosts static files.
+- Multiplayer connection (decided): a free public signaling service (such as PeerJS) with room codes is the main way players connect; copy-and-paste connection codes are the backup. A relay (TURN) server is still undecided; ask before adding one.
 - The demo is public and close to the full game: sandbox, solo vs AI and multiplayer.
 - Tech stack (decided): Vite + TypeScript + PixiJS.
 - Multiplayer model (decided): deterministic lockstep. The simulation runs on a fixed tick, all input goes through commands, and game logic must give the same result in every browser (see `plans/Roadmap.md`, Phase 1).

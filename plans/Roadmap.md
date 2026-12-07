@@ -52,7 +52,7 @@ A rough, early version of multiplayer on top of the Phase 2 sandbox, so desyncs 
 - Two browsers connect over WebRTC and play the sandbox in lockstep.
 - A desync check: both sides compare state hashes every few seconds and report the first difference.
 
-**Decision ⚑ D5, signaling:** WebRTC needs a way for the two browsers to find each other, and GitHub Pages can't do it. Options: copy and paste a connection code (no server, clunky), a public broker such as the PeerJS server (free, not guaranteed), or a tiny signaling service of our own on a free tier. Some players' networks also need a relay (TURN) server, which can cost money. Claude Code lays out the options with costs.
+**D5, signaling (decided 2026-12-07):** players connect through a free public signaling service (such as the PeerJS server) with a short room code. If it's down, copy-and-paste connection codes are the backup, with no server at all. Still open, before Phase 11: whether to add a relay (TURN) server for players whose networks block direct connections.
 **Done when:** two computers play the sandbox together for 20 minutes with no desync.
 
 ## Phase 4: economy and construction
@@ -122,8 +122,9 @@ An opponent that plays the whole game: builds the economy, expands to captured p
 
 ## Phase 11: multiplayer, finished
 
-Lobby flow with a room or connection code, choosing parties, latency handling, pause, disconnect and reconnect, surrender, the desync report.
+Lobby flow with a room code (public signaling service) and copy-and-paste codes as the backup, choosing parties, latency handling, pause, disconnect and reconnect, surrender, the desync report.
 
+**Decision before this phase:** the relay (TURN) server for players whose networks block direct connections: whether to add one, and which provider.
 **Done when:** strangers can find each other and finish a match.
 
 ## Phase 12: public release

@@ -18,7 +18,7 @@ PokeWar is a competitive PvP real-time strategy game with small squads. Each pla
 | Topic | Decision |
 | --- | --- |
 | Mode | Web game on GitHub Pages, for PC and mobile. Modes: solo vs AI, multiplayer (two computers), and a sandbox mode for testing |
-| Multiplayer | Peer-to-peer WebRTC between the two players' browsers |
+| Multiplayer | Peer-to-peer WebRTC between the two players' browsers. They connect with a room code through a free public service; copy-and-paste connection codes are the backup |
 | Demo | Public. Close to the full game, with sandbox, solo vs AI and multiplayer. Normal only: every demo match is Normal vs Normal. Must be playable on an iPad |
 | Army size | No population cap. A maintenance cost (upkeep) stops armies from growing too big while leaving players free to build what they want |
 | Factions (first version) | Fire, Bug, Normal. Steel may become a 4th faction (not decided); the base game currently focuses on Normal |
