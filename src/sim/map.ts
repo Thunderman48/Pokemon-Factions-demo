@@ -52,7 +52,7 @@ export interface MapData {
   n: number;
   ground: Uint8Array;
   level: Uint8Array;
-  ramp: Int8Array;
+  ramp: Int16Array;
   prop: Uint8Array;
   sub: Uint8Array;
   variant: Uint8Array;
@@ -71,7 +71,7 @@ export class GameMap {
   readonly ground: Uint8Array;
   readonly level: Uint8Array;
   /** Index into `ramps`, or -1. */
-  readonly ramp: Int8Array;
+  readonly ramp: Int16Array;
   readonly prop: Uint8Array;
   /** Prop sub-type: tree kind, rock size, bush Berry colour. */
   readonly sub: Uint8Array;
@@ -100,7 +100,7 @@ export class GameMap {
     const c = n * n;
     this.ground = data?.ground ?? new Uint8Array(c);
     this.level = data?.level ?? new Uint8Array(c);
-    this.ramp = data?.ramp ?? new Int8Array(c).fill(-1);
+    this.ramp = data?.ramp ?? new Int16Array(c).fill(-1);
     this.prop = data?.prop ?? new Uint8Array(c);
     this.sub = data?.sub ?? new Uint8Array(c);
     this.variant = data?.variant ?? new Uint8Array(c);

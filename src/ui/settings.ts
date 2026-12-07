@@ -4,6 +4,8 @@
 import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
 import type { PackId } from '../packs/types';
 import type { ViewCtx } from '../views/View';
+import type { SceneId } from '../sim/scene';
+import { TEST_MAP_SIZES } from '../sim/testMapGen';
 import { el, shield } from './dom';
 import { language, LANGS, TEXT, type Lang } from './strings';
 import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
@@ -13,7 +15,7 @@ export interface SettingsActions {
   setTier(t: number): void;
   setConstruction(c: boolean): void;
   setDamaged(d: boolean): void;
-  setScene(s: 'map' | 'gallery'): void;
+  setScene(s: SceneId): void;
   setSeason(s: 'summer' | 'autumn'): void;
   setTiltShift(on: boolean): void;
   /** Change the language (the menus and HUD are rebuilt in it). */
@@ -173,6 +175,10 @@ export class Settings {
     const rs = this.row(p, TEXT.scene);
     this.opt(rs, TEXT.sceneMap, () => a.setScene('map'), () => ctx.scene === 'map');
     this.opt(rs, TEXT.sceneGallery, () => a.setScene('gallery'), () => ctx.scene === 'gallery');
+    // generated maps for measuring big maps (a measuring tool, not real maps)
+    const rg = this.row(p, TEXT.testMap);
+    this.opt(rg, TEXT.testMapSmall, () => a.setScene('map'), () => ctx.scene === 'map', TEXT.testMapLong);
+    for (const n of TEST_MAP_SIZES) this.opt(rg, `${n}`, () => a.setScene(`gen${n}`), () => ctx.scene === `gen${n}`, TEXT.testMapLong);
     const rf = this.row(p, TEXT.fog);
     this.opt(rf, TEXT.on, () => { if (!ctx.fog.enabled) a.toggleFog(); }, () => ctx.fog.enabled);
     this.opt(rf, TEXT.off, () => { if (ctx.fog.enabled) a.toggleFog(); }, () => !ctx.fog.enabled);

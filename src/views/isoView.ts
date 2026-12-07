@@ -72,6 +72,7 @@ export class IsoView implements View {
   private xray = new Xray();
   private fogRoot = new Container();
   private fogWorld = new Container();
+  private retiredFogTex: Texture[] = [];
   private fogSprite!: Sprite;
   private fogRT!: RenderTexture;
   private fogCanvas: HTMLCanvasElement;
@@ -128,6 +129,7 @@ export class IsoView implements View {
     this.fogCanvas = makeCanvas(fr, fr);
     this.fogTex = Texture.from(this.fogCanvas);
     this.fogTex.source.scaleMode = 'linear';
+    this.ensureFogCanvas(ctx.world.map.n);
     this.waterLayer.filters = [this.water];
     this.proj = new Projection(ctx.tileSize);
   }
@@ -150,11 +152,24 @@ export class IsoView implements View {
     return `${c.scene}:${c.packId}:${c.tileSize}:${c.scene === 'map' ? `${c.tier}:${c.construction}` : ''}`;
   }
 
+  /** The fog canvas covers the whole map (CONFIG.art.fog.res samples per tile); maps differ in size. */
+  private ensureFogCanvas(n: number) {
+    const fr = n * CONFIG.art.fog.res;
+    if (this.fogCanvas.width === fr) return;
+    this.fogCanvas = makeCanvas(fr, fr);
+    // the old fog mesh still draws with the old texture until the new art replaces it
+    this.retiredFogTex.push(this.fogTex);
+    this.fogTex = Texture.from(this.fogCanvas);
+    this.fogTex.source.scaleMode = 'linear';
+    this.fogWarp = null;
+  }
+
   async rebuild(progress?: (fraction: number, label: string) => void) {
     const key = this.artKey();
     if (key === this.builtFor) return;
     const center = this.builtFor ? this.getCenter() : null;
     const map = this.ctx.world.map;
+    this.ensureFogCanvas(map.n);
     if (this.ctx.scene === 'map')
       for (const b of map.buildings) {
         if (b.kind === 'command' && b.team === PLAYER) b.tier = this.ctx.tier; // the enemy camp keeps its own tier
@@ -213,6 +228,7 @@ export class IsoView implements View {
     this.sway = [];
     this.anims = [];
     this.fogWorld.removeChildren().forEach((c) => c.destroy());
+    for (const t of this.retiredFogTex.splice(0)) t.destroy(true);
     if (this.gpu) { this.gpu.destroy(); this.gpu = null; }
   }
 

@@ -17,12 +17,17 @@ export interface SquadSpawn {
   y: number;
 }
 
+/** Which scene: the hand-made test map, the building gallery, or a generated test map (gen96 … gen256). */
+export type SceneId = 'map' | 'gallery' | `gen${number}`;
+
 export interface SceneDef {
-  name: 'map' | 'gallery';
+  name: SceneId;
   map: GameMap;
   squads: SquadSpawn[];
   /** Where the camera starts (tile coords). */
   start: { x: number; y: number };
+  /** Where the stress test puts each side's squads (play-area tile coords). */
+  stress?: { player: { x: number; y: number }; enemy: { x: number; y: number } };
 }
 
 /** Footprint (tiles) of every building kind (src/data/buildings.json). */
@@ -229,7 +234,10 @@ export function buildScene(): SceneDef {
   // the WC3-style boundary ring around the playable map (shifts every coordinate by the ring width)
   const world = embedInBoundary(m, rnd);
   const R = world.play.x0;
-  return { name: 'map', map: world, squads: squads.map((q) => ({ ...q, x: q.x + R, y: q.y + R })), start: { x: 16 + R, y: 44 + R } };
+  return {
+    name: 'map', map: world, squads: squads.map((q) => ({ ...q, x: q.x + R, y: q.y + R })), start: { x: 16 + R, y: 44 + R },
+    stress: { player: { x: 20, y: 48 }, enemy: { x: 50, y: 50 } },
+  };
 }
 
 /** A flat showcase: every building (all Command Center tiers, finished and under construction) and every prop. */

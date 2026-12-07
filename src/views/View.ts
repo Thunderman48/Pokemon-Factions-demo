@@ -6,6 +6,7 @@ import type { Squad, World } from '../sim/world';
 import type { Cmd } from '../sim/commands';
 import type { Selection } from '../client/selection';
 import type { Building } from '../sim/map';
+import type { SceneId } from '../sim/scene';
 import type { SpeciesSprites } from '../sprites/pmd';
 
 /** A short-lived move/attack marker on the ground. */
@@ -26,8 +27,8 @@ export interface ViewCtx {
   /** 0..1: how far between the previous and the current tick to draw. */
   alpha: number;
   sprites: Record<string, SpeciesSprites>;
-  /** Which test scene is shown: the 64×64 map or the building gallery. */
-  scene: 'map' | 'gallery';
+  /** Which scene is shown: the 64×64 test map, the building gallery, or a generated test map. */
+  scene: SceneId;
   packId: PackId;
   /** Command Center tier shown on the map (1–6). */
   tier: number;

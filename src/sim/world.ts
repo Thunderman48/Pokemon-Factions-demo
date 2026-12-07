@@ -65,10 +65,12 @@ export class World {
   nextId = 1;
   readonly rng: Rng;
   private enemyCount = 0;
+  private stress: NonNullable<SceneDef['stress']>;
 
   constructor(scene: SceneDef, seed: number) {
     this.map = scene.map;
     this.rng = new Rng(seed);
+    this.stress = scene.stress ?? { player: { x: 20, y: 48 }, enemy: { x: 50, y: 50 } };
     for (const s of scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
 
@@ -159,18 +161,30 @@ export class World {
     const occupied = new Set<number>();
     for (const sq of this.squads) occupied.add(Math.floor(sq.y) * this.map.n + Math.floor(sq.x));
     const ox = this.map.play.x0, oy = this.map.play.y0; // spawn spots are given in play-area coordinates
-    const baseMask = reachable(this.map, ox + 19, oy + 47);
+    const st = this.stress;
+    // flood from the walkable tile nearest the player's spot (the spot itself may hold a building or a tree)
+    const [bi, bj] = this.nearestWalkable(ox + st.player.x, oy + st.player.y);
+    const baseMask = reachable(this.map, bi, bj);
     for (let k = 0; k < count; k++) {
       const team = k % 2 === 0 ? PLAYER : ENEMY;
       const list = team === PLAYER ? mine : theirs;
       const species = list[this.rng.int(list.length)];
-      const cx = ox + (team === PLAYER ? 20 : 50);
-      const cy = oy + (team === PLAYER ? 48 : 50);
+      const at = team === PLAYER ? st.player : st.enemy;
+      const cx = ox + at.x, cy = oy + at.y;
       const spot = nearestReachable(this.map, baseMask, cx + (this.rng.next() - 0.5) * 6, cy + (this.rng.next() - 0.5) * 6, occupied);
       if (!spot) break;
       occupied.add(spot.j * this.map.n + spot.i);
       this.addSquad(species, team, spot.i + 0.5, spot.j + 0.5);
     }
+  }
+
+  /** The walkable tile nearest a tile (ring by ring, rows then columns, so the result is fixed). */
+  private nearestWalkable(i0: number, j0: number): [number, number] {
+    for (let r = 0; r < this.map.n; r++)
+      for (let j = j0 - r; j <= j0 + r; j++)
+        for (let i = i0 - r; i <= i0 + r; i++)
+          if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) === r && this.map.walkable(i, j)) return [i, j];
+    return [i0, j0];
   }
 
   // ---------- one tick ----------

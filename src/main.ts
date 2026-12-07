@@ -6,7 +6,8 @@ import { CONFIG } from './config';
 import { DATA, validateData } from './data';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
-import { buildGallery, buildScene, PLAYER, type SceneDef } from './sim/scene';
+import { buildGallery, buildScene, PLAYER, type SceneDef, type SceneId } from './sim/scene';
+import { buildTestMap } from './sim/testMapGen';
 import { Match } from './sim/match';
 import type { Cmd } from './sim/commands';
 import { Selection } from './client/selection';
@@ -83,18 +84,19 @@ async function main() {
   step(TEXT.loadSteps.scene);
   // the 64×64 map and the building gallery each keep their own match
   const newSeed = () => (Math.random() * 0x100000000) >>> 0; // a new seed per match (outside the simulation)
-  const scenes = new Map<'map' | 'gallery', { def: SceneDef; match: Match; fog: Fog; center?: { x: number; y: number } }>();
-  const newMatch = (def: SceneDef, gallery: boolean) => {
+  const scenes = new Map<SceneId, { def: SceneDef; match: Match; fog: Fog; center?: { x: number; y: number } }>();
+  const newMatch = (def: SceneDef, noFog: boolean) => {
     const match = new Match(def, newSeed());
     const fog = new Fog(match.world, PLAYER);
-    if (gallery) fog.enabled = false;
+    if (noFog) fog.enabled = false;
     return { match, fog };
   };
-  const sceneState = (name: 'map' | 'gallery') => {
+  const sceneState = (name: SceneId) => {
     let st = scenes.get(name);
     if (!st) {
-      const def = name === 'map' ? buildScene() : buildGallery();
-      st = { def, ...newMatch(def, name === 'gallery') };
+      const def = name === 'map' ? buildScene() : name === 'gallery' ? buildGallery() : buildTestMap(Number(name.slice(3)));
+      // the gallery and the generated measuring maps have no player units to see with, so fog starts off
+      st = { def, ...newMatch(def, name !== 'map') };
       scenes.set(name, st);
     }
     return st;
@@ -150,7 +152,7 @@ async function main() {
     hud.refresh();
     screens.artChanged();
   };
-  const switchScene = (name: 'map' | 'gallery') => {
+  const switchScene = (name: SceneId) => {
     if (ctx.scene === name) return;
     scenes.get(ctx.scene)!.center = view.getCenter();
     const st = sceneState(name);
