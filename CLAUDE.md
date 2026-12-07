@@ -8,6 +8,10 @@ You are the coder for PokeWar, a Pokémon real-time strategy web game. The owner
 - Don't edit anything in `wiki/` unless the owner asks. The owner and the planning Claude maintain it.
 - If the wiki doesn't cover something, or two pages disagree, stop and ask the owner. Don't fill the gap with your own design.
 
+## The road map
+
+- `plans/Roadmap.md` is the build order for the demo. Work through its phases in order, and don't start a phase until its planning inputs are in the wiki and the owner has answered the decisions it needs.
+
 ## Working rules
 
 - **Ask before guessing**, even for small details: battles, economy, factions, Pokémon, UI and art.

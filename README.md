@@ -7,6 +7,7 @@ It combines the two earlier repositories, with their full git history:
 - [pokewar](https://github.com/Thunderman48/pokewar): the game design wiki and the Claude Code instructions.
   - Game design: [wiki/Home.md](wiki/Home.md)
   - Instructions for Claude Code: [CLAUDE.md](CLAUDE.md)
+  - Demo road map: [plans/Roadmap.md](plans/Roadmap.md)
 - [pokewar-art-test](https://github.com/Thunderman48/pokewar-art-test): the playable view/art prototype (Vite + TypeScript + PixiJS). The game source is in `src/`, sprites in `public/sprites/`, and the GitHub Pages build in `docs/`.
   - Prototype notes (the art-test README): [PROTOTYPE.md](PROTOTYPE.md)
   - Report on view styles: [REPORT.md](REPORT.md)
