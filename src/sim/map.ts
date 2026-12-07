@@ -1,5 +1,6 @@
 // The tile map: ground, height levels (0–2), ramps, props, decor and building footprints.
 // Pure data + rules; no rendering. Also used inside the art bake worker (see toData / fromData).
+import { len, SQRT1_2 } from './fmath';
 
 export enum Ground { Grass = 0, TallGrass = 1, Flowers = 2, Dirt = 3, Paved = 4, Sand = 5, Shallow = 6, Water = 7, Bridge = 8 }
 /** Blocking objects standing on a tile. */
@@ -143,7 +144,7 @@ export class GameMap {
   /** How far (tiles) a point is outside the playable area (0 inside). */
   outside(x: number, y: number): number {
     const p = this.play;
-    return Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.y0 - y, 0, y - p.y1));
+    return len(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.y0 - y, 0, y - p.y1));
   }
 
   isWater(i: number, j: number): boolean {
@@ -331,7 +332,7 @@ const CUT_DIAG: ((i: number, j: number) => [number, number])[] = [
 
 /** Signed distance (tiles) of a point (fx, fy within the tile) from the cut diagonal; > 0 on the high side. */
 export function cutSide(cut: number, fx: number, fy: number): number {
-  const r = Math.SQRT1_2;
+  const r = SQRT1_2;
   switch (cut) {
     case 1: return (fx + fy - 1) * r;
     case 2: return (fy - fx) * r;

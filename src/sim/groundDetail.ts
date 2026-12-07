@@ -5,6 +5,7 @@
 // Look only: nothing here changes pathing or gameplay. Both render pipelines read the same data.
 import { CONFIG } from '../config';
 import { Decor, GameMap, Ground, Prop, TreeKind } from './map';
+import { len } from './fmath';
 
 export interface GroundDetail {
   n: number;
@@ -27,7 +28,7 @@ export function buildGroundDetail(map: GameMap): GroundDetail {
         for (let di = -Ri; di <= Ri; di++) {
           const ni = i + di, nj = j + dj;
           if (!map.inside(ni, nj)) continue;
-          const t = 1 - Math.hypot(di, dj) / R;
+          const t = 1 - len(di, dj) / R;
           if (t > 0) forest[map.idx(ni, nj)] += t * t;
         }
     }
@@ -41,7 +42,7 @@ export function buildGroundDetail(map: GameMap): GroundDetail {
         if (!map.inside(i, j)) continue;
         const dx = Math.max(b.x - (i + 0.5), 0, i + 0.5 - (b.x + b.w));
         const dy = Math.max(b.y - (j + 0.5), 0, j + 0.5 - (b.y + b.h));
-        wearAt(map.idx(i, j), Math.max(0, 1 - Math.hypot(dx, dy) / G.buildingWear));
+        wearAt(map.idx(i, j), Math.max(0, 1 - len(dx, dy) / G.buildingWear));
       }
   }
   const pr = Math.ceil(G.pathWear);
@@ -53,7 +54,7 @@ export function buildGroundDetail(map: GameMap): GroundDetail {
         for (let di = -pr; di <= pr; di++) {
           const ni = i + di, nj = j + dj;
           if (!map.inside(ni, nj)) continue;
-          const d = Math.max(0, Math.hypot(di, dj) - 0.5);
+          const d = Math.max(0, len(di, dj) - 0.5);
           wearAt(map.idx(ni, nj), Math.max(0, 1 - d / G.pathWear) * G.pathWearAmount);
         }
     }

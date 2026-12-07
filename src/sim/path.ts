@@ -1,6 +1,7 @@
 // A* pathfinding on the tile grid (8 directions, no corner cutting, height changes only via the ramp),
 // plus helpers to find reachable tiles near a clicked point.
 import type { GameMap } from './map';
+import { len, sq, SQRT2 } from './fmath';
 
 const DIRS = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
@@ -53,12 +54,12 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
   if (si === gi && sj === gj) return [];
   const start = sj * n + si;
   const goal = gj * n + gi;
-  const g = new Float32Array(n * n).fill(Infinity);
+  const g = new Float64Array(n * n).fill(Infinity);
   const from = new Int32Array(n * n).fill(-1);
   const closed = new Uint8Array(n * n);
   const h = (k: number) => {
     const dx = Math.abs((k % n) - gi), dy = Math.abs(Math.floor(k / n) - gj);
-    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+    return Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
   };
   const open = new Heap();
   g[start] = 0;
@@ -74,7 +75,7 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
       if (!map.inside(ni, nj)) continue;
       const nk = nj * n + ni;
       if (closed[nk] || !map.canStep(ci, cj, ni, nj)) continue;
-      const cost = g[cur] + (dx && dy ? Math.SQRT2 : 1);
+      const cost = g[cur] + (dx && dy ? SQRT2 : 1);
       if (cost < g[nk]) {
         g[nk] = cost;
         from[nk] = cur;
@@ -91,7 +92,7 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
 
 /** Can a unit walk in a straight line between two points without breaking movement rules? */
 export function lineWalkable(map: GameMap, x0: number, y0: number, x1: number, y1: number): boolean {
-  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const dist = len(x1 - x0, y1 - y0);
   const steps = Math.ceil(dist / 0.2);
   let pi = Math.floor(x0), pj = Math.floor(y0);
   for (let s = 1; s <= steps; s++) {
@@ -162,7 +163,7 @@ export function nearestReachable(map: GameMap, mask: Uint8Array, x: number, y: n
         if (!map.inside(i, j)) continue;
         const k = j * n + i;
         if (!mask[k] || exclude?.has(k)) continue;
-        const d = (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2;
+        const d = sq(i + 0.5 - x) + sq(j + 0.5 - y);
         if (d < bestD) { bestD = d; best = { i, j }; }
       }
     if (best) return best;

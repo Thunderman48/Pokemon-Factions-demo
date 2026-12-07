@@ -4,6 +4,7 @@ import type { Building, GameMap } from './map';
 import { findPath, nearestReachable, reachable } from './path';
 import { mulberry32 } from './rng';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
+import { cos, dist2, len, sin, TAU } from './fmath';
 
 export type AnimName = 'idle' | 'walk' | 'attack';
 
@@ -68,12 +69,12 @@ export class World {
     const r = CONFIG.units.clusterRadius;
     for (let k = 0; k < count; k++) {
       // spread members evenly around the centre, with a little jitter (loose cluster)
-      const a = (k / count) * Math.PI * 2 + this.rnd() * 0.8;
+      const a = (k / count) * TAU + this.rnd() * 0.8;
       const d = count === 1 ? 0 : r * (0.55 + this.rnd() * 0.45);
       const m: Member = {
         id: this.nextId++, squad: sq,
-        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, z: 0,
-        ox: Math.cos(a) * d, oy: Math.sin(a) * d,
+        x: x + cos(a) * d, y: y + sin(a) * d, z: 0,
+        ox: cos(a) * d, oy: sin(a) * d,
         fx: 0, fy: 1, anim: 'idle', animTime: this.rnd() * 2, target: null,
       };
       if (!this.map.walkable(Math.floor(m.x), Math.floor(m.y))) { m.x = x; m.y = y; }
@@ -91,7 +92,7 @@ export class World {
   /** Move several squads to a point; each gets its own nearby free tile. */
   orderMove(squads: Squad[], x: number, y: number) {
     const used = new Set<number>();
-    const sorted = [...squads].sort((a, b) => (a.x - x) ** 2 + (a.y - y) ** 2 - ((b.x - x) ** 2 + (b.y - y) ** 2));
+    const sorted = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y));
     const masks = new Map<number, Uint8Array>();
     for (const sq of sorted) {
       const si = Math.floor(sq.x), sj = Math.floor(sq.y);
@@ -175,7 +176,7 @@ export class World {
   private updateSquad(sq: Squad, dt: number) {
     if (sq.order?.type === 'attack') {
       const t = sq.order.target;
-      const d = Math.hypot(t.x - sq.x, t.y - sq.y);
+      const d = len(t.x - sq.x, t.y - sq.y);
       if (d < 1.6) sq.path = [];
     }
     if (!sq.path.length) {
@@ -186,7 +187,7 @@ export class World {
     while (step > 0 && sq.path.length) {
       const p = sq.path[0];
       const dx = p.x - sq.x, dy = p.y - sq.y;
-      const d = Math.hypot(dx, dy);
+      const d = len(dx, dy);
       if (d <= step) { sq.x = p.x; sq.y = p.y; sq.path.shift(); step -= d; }
       else { sq.x += (dx / d) * step; sq.y += (dy / d) * step; step = 0; }
     }
@@ -204,14 +205,14 @@ export class World {
       if (!m.target || m.target.squad !== order.target) {
         let best: Member | null = null, bd = Infinity;
         for (const e of order.target.members) {
-          const d = (e.x - m.x) ** 2 + (e.y - m.y) ** 2;
+          const d = dist2(m.x, m.y, e.x, e.y);
           if (d < bd) { bd = d; best = e; }
         }
         m.target = best;
       }
       const e = m.target!;
       const dx = e.x - m.x, dy = e.y - m.y;
-      const d = Math.hypot(dx, dy);
+      const d = len(dx, dy);
       if (d <= CONFIG.units.attackRange) {
         attacking = true;
         m.fx = dx; m.fy = dy;
@@ -233,7 +234,7 @@ export class World {
 
     let mx = 0, my = 0;
     const dx = tx - m.x, dy = ty - m.y;
-    const dist = Math.hypot(dx, dy);
+    const dist = len(dx, dy);
     const speed = sq.speed * CONFIG.units.catchUpFactor;
     if (dist > 0.03) {
       const s = Math.min(dist, speed * dt);
@@ -261,7 +262,7 @@ export class World {
           py += (ey / d) * push;
         }
       }
-    const pushLen = Math.hypot(px, py);
+    const pushLen = len(px, py);
     if (pushLen > 0) {
       const ps = Math.min(pushLen, 1) * 1.6 * dt;
       mx += (px / pushLen) * ps;
@@ -269,7 +270,7 @@ export class World {
     }
 
     const moved = this.tryMove(m, mx, my);
-    const movedDist = Math.hypot(moved.x, moved.y);
+    const movedDist = len(moved.x, moved.y);
     if (!attacking && dist > 0.03 && movedDist > 0.0005) { m.fx = dx; m.fy = dy; }
     m.z = map.heightAt(m.x, m.y);
 

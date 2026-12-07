@@ -7,13 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "sprites": "node scripts/fetch-sprites.mjs"
+    "sprites": "node scripts/fetch-sprites.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^3.2.7"
   }
 }

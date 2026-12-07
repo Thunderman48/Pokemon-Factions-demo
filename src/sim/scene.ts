@@ -4,6 +4,7 @@ import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKin
 import { embedInBoundary } from './boundary';
 import { placeDecor } from './groundDetail';
 import { mulberry32 } from './rng';
+import { sin, sq } from './fmath';
 
 export const PLAYER = 0;
 export const ENEMY = 1;
@@ -72,7 +73,7 @@ export function buildScene(): SceneDef {
   m.addRamp({ x0: 48, x1: 49, y0: 37, y1: 38, dir: 'S', high: 1, low: 0, stairs: true }); // plateau south
 
   // ---------------- river ----------------
-  const cx = (y: number) => 33 + 2.6 * Math.sin(y / 8.5) + 0.8 * Math.sin(y / 3.1);
+  const cx = (y: number) => 33 + 2.6 * sin(y / 8.5) + 0.8 * sin(y / 3.1);
   for (let j = 0; j < n; j++)
     for (let i = 26; i < 42; i++) {
       const k = m.idx(i, j);
@@ -137,7 +138,7 @@ export function buildScene(): SceneDef {
   // ---------------- tall grass and flowers ----------------
   const blob = (x: number, y: number, rx: number, ry: number, g: Ground) =>
     fill(m, [Math.floor(x - rx - 1), Math.floor(y - ry - 1), Math.ceil(x + rx + 1), Math.ceil(y + ry + 1)], (k, i, j) => {
-      const d = ((i + 0.5 - x) / rx) ** 2 + ((j + 0.5 - y) / ry) ** 2;
+      const d = sq((i + 0.5 - x) / rx) + sq((j + 0.5 - y) / ry);
       if (d < 1 - (m.variant[k] % 5) * 0.06 && m.ground[k] === Ground.Grass && m.building[k] < 0 && m.ramp[k] < 0) m.ground[k] = g;
     });
   blob(22, 26, 3.6, 3, Ground.TallGrass);
