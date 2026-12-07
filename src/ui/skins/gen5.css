@@ -2,7 +2,7 @@
    panels with diagonal-cut corners, dark label rows with • bullets, glossy bottom-screen buttons and the
    long arrow-shaped HP plate. Colours sampled from the BW summary and battle screens. */
 body[data-ui="gen5"] {
-  --font: 'Jersey 15', ui-monospace, monospace;
+  --font: 'Jersey 15', var(--font-ko), ui-monospace, monospace;
   font-size-adjust: 0.5;
   --text: #404048;
   --text-shadow: #c8c8d0;

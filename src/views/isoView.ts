@@ -162,7 +162,7 @@ export class IsoView implements View {
       }
     if (GPU_PACKS.has(this.ctx.packId)) {
       // the Retro, Toon and Painted styles are drawn live on the GPU: no pixel bake
-      progress?.(0.3, 'Building the scene');
+      progress?.(0.3, 'scene');
       await new Promise((r) => setTimeout(r, 0));
       const t0 = performance.now();
       this.clearStatic();

@@ -15,7 +15,7 @@ import { el, hpBar, img, shield } from './dom';
 import { icon } from './icons';
 import { Minimap } from './minimap';
 import type { Settings } from './settings';
-import { TEXT } from './strings';
+import { pokeName, TEXT } from './strings';
 import { Tooltip } from './tooltip';
 
 const buildingKey = (b: Building) => (b.kind === 'altar' ? `altar${b.variant}` : b.kind);
@@ -51,6 +51,10 @@ export class Hud {
   private frames = 0;
   private fpsAcc = 0;
   private slowAcc = 1;
+  /** Removes the window listeners when the HUD is rebuilt (language change). */
+  private ac = new AbortController();
+  private ro: ResizeObserver;
+  private root: HTMLElement;
 
   constructor(root: HTMLElement, private ctx: ViewCtx, private settings: Settings, private controls: Controls, private getView: () => View | null) {
     // ---------- menu bar ----------
@@ -63,9 +67,11 @@ export class Hud {
     debugBtn.appendChild(img(icon('wrench'), 'debug-icon'));
     debugBtn.addEventListener('click', () => settings.open('test', { testOnly: true, inGame: true }));
     topLeft.append(menuBtn, debugBtn);
+    const signal = this.ac.signal;
+    this.root = root;
     window.addEventListener('keydown', (e) => {
       if (e.key === 'F10' && document.body.dataset.screen === 'game') { e.preventDefault(); if (settings.isOpen) settings.close(); else menuBtn.click(); }
-    });
+    }, { signal });
 
     // ---------- tier and clock ----------
     const topCenter = el('div', 'box top-center');
@@ -113,7 +119,7 @@ export class Hud {
       else if (p.species) b.appendChild(img(icon('hero'), 'party-slot-icon pixel'));
       const count = el('span', 'party-slot-count');
       const label = el('span', 'party-slot-info');
-      const pname = p.species ? (ctx.sprites[p.species]?.name ?? TEXT.pokeNames[p.species] ?? p.species) : TEXT.partySlot[p.kind];
+      const pname = p.species ? pokeName(p.species) : TEXT.partySlot[p.kind];
       label.append(el('span', 'party-slot-name', pname), el('span', 'party-slot-kind', TEXT.partySlot[p.kind]));
       b.append(label, count, img(icon('lock'), 'over-lock'));
       if (p.species) b.addEventListener('click', () => this.selectSpecies(p.species!));
@@ -163,10 +169,10 @@ export class Hud {
 
     // keep the camera centred on the part of the screen the layout's bottom block leaves free
     const inset = () => this.measureInset();
-    const ro = new ResizeObserver(inset);
-    ro.observe(this.console);
-    window.addEventListener('layoutchange', () => { this.cardSig = ''; requestAnimationFrame(inset); });
-    window.addEventListener('resize', inset);
+    this.ro = new ResizeObserver(inset);
+    this.ro.observe(this.console);
+    window.addEventListener('layoutchange', () => { this.cardSig = ''; requestAnimationFrame(inset); }, { signal });
+    window.addEventListener('resize', inset, { signal });
     inset();
 
     // Esc closes an open sub-card first (StarCraft's Build menu), before it cancels targeting
@@ -176,8 +182,19 @@ export class Hud {
       this.subs.pop();
       this.tooltip.hide();
       e.stopImmediatePropagation();
-    }, true);
+    }, { capture: true, signal });
   }
+
+  /** Removes the HUD (it is rebuilt when the language changes). */
+  dispose() {
+    this.ac.abort();
+    this.ro.disconnect();
+    this.root.innerHTML = '';
+  }
+
+  /** Match clock, kept across a rebuild. */
+  get clockSeconds() { return this.clock; }
+  set clockSeconds(v: number) { this.clock = v; }
 
   private measureInset() {
     // the bottom block: every visible HUD part that sits on the bottom edge (strip or floating panels)
@@ -338,7 +355,7 @@ export class Hud {
       p.count.textContent = n ? `${n}` : '';
       const sq = p.species ? mine.filter((q) => q.species === p.species) : [];
       p.btn.style.setProperty('--hp', `${sq.length ? Math.round((sq.reduce((a, q) => a + q.hp, 0) / sq.length) * 100) : 0}%`);
-      const name = p.species ? (this.ctx.sprites[p.species]?.name ?? TEXT.pokeNames[p.species] ?? p.species) : '';
+      const name = p.species ? pokeName(p.species) : '';
       const kind = TEXT.partySlot[DATA.party[this.partyCells.indexOf(p)].kind];
       p.btn.title = !p.species ? `${kind}: ${TEXT.partyEmpty}` : tier < p.tier ? `${kind}: ${TEXT.heroLocked(name, p.tier)}` : `${kind}: ${name}. ${TEXT.partyAlive(n)}`;
     }
@@ -369,7 +386,7 @@ export class Hud {
     for (const s of sel.squads.slice(0, max)) {
       const sp = this.ctx.sprites[s.species];
       const cell = el('button', 'party-cell');
-      cell.title = `${sp.name} (${s.members.length})`;
+      cell.title = `${pokeName(s.species)} (${s.members.length})`;
       if (sp.portrait) cell.appendChild(img(sp.portrait, 'party-icon'));
       cell.append(el('span', 'party-count', `${s.members.length}`), hpBar(s.hp, false));
       // StarCraft: click selects just that squad, Shift+click drops it from the selection
@@ -390,7 +407,7 @@ export class Hud {
     const enemy = s.team !== this.ctx.localTeam;
     if (sp.portrait) this.portraitBox.appendChild(img(sp.portrait, 'portrait'));
     const info = el('div', 'sel-info');
-    const name = el('div', 'sel-name', sp.name);
+    const name = el('div', 'sel-name', pokeName(s.species));
     if (enemy) name.appendChild(el('span', 'sel-tag enemy', TEXT.enemy));
     const cls = TEXT.classes[kit?.cls ?? 'none'];
     info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp, true));

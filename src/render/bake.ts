@@ -50,7 +50,8 @@ export interface BakeResult {
   ms: number;
 }
 
-export type Progress = (fraction: number, label: string) => void;
+/** Progress of the painting: `step` is a key of TEXT.bakeSteps (the worker has no text of its own). */
+export type Progress = (fraction: number, step: string) => void;
 
 const CHUNK = 1024;
 
@@ -67,7 +68,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   const traceOpt = { T, H, scale: S };
 
   // ---------------- props ----------------
-  progress(0.02, 'Drawing trees and rocks');
+  progress(0.02, 'props');
   const spriteImgs: (Img & { ax: number; ay: number })[] = [];
   const spriteKey = new Map<string, number>();
   const sprite = (key: string, make: () => Img & { ax: number; ay: number }) => {
@@ -153,7 +154,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
     }
 
   // ---------------- buildings ----------------
-  progress(0.1, 'Building the buildings');
+  progress(0.1, 'buildings');
   const buildings: BakeResult['buildings'] = [];
   for (const b of map.buildings) {
     const spec = { kind: b.kind, w: b.w, h: b.h, tier: b.tier, construction: b.construction, variant: b.variant, team: b.team };
@@ -170,7 +171,7 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
   }
 
   // ---------------- shadows ----------------
-  progress(0.16, 'Casting shadows');
+  progress(0.16, 'shadows');
   const shadows = new ShadowGrids(map, casters, pack.shadow);
 
   // ---------------- terrain ----------------
@@ -222,11 +223,11 @@ export function bake(req: BakeRequest, progress: Progress): BakeResult {
       const cw = Math.min(CHUNK, gx1 - cx), ch = Math.min(CHUNK, gy1 - cy);
       chunks.push(bakeChunk(inp, cx, cy, cw, ch, occ));
       done++;
-      progress(0.2 + (0.75 * done) / (rows * cols), 'Painting the map');
+      progress(0.2 + (0.75 * done) / (rows * cols), 'painting');
     }
 
   // ---------------- atlases ----------------
-  progress(0.96, 'Packing');
+  progress(0.96, 'packing');
   const propAtlas = packAtlas(spriteImgs);
   const occList = [...occ.values()].filter((p) => {
     for (let i = 3; i < p.data.length; i += 4) if (p.data[i]) return true;

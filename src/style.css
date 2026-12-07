@@ -2,7 +2,9 @@
    Every colour, frame and font is a variable; the other UI styles (src/ui/skins/*.css, picked in
    TEST OPTIONS → UI) override the variables and add a few rules of their own. Layout stays the same. */
 :root {
-  --font: 'Pixelify Sans', ui-monospace, monospace;
+  --font: 'Pixelify Sans', var(--font-ko), ui-monospace, monospace;
+  /* Korean letters come from here (the pixel fonts have none) */
+  --font-ko: 'Galmuri9';
   --text: #383840;
   --text-shadow: #d0d0c8;
   --label: #606878;

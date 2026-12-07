@@ -11,7 +11,7 @@ import type { ViewCtx } from '../views/View';
 import { el, img, shield } from './dom';
 import { icon } from './icons';
 import { drawMapPreview } from './minimap';
-import { TEXT } from './strings';
+import { pokeName, TEXT } from './strings';
 import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
 import { wordmark } from './wordmark';
 import './screens.css';
@@ -56,6 +56,7 @@ export class Screens {
   private refreshers: (() => void)[] = [];
   private difficulty = 1;
   current: Screen = 'title';
+  private ac = new AbortController();
 
   constructor(private hooks: ScreenHooks) {
     this.el = el('div', 'screens');
@@ -94,7 +95,7 @@ export class Screens {
     const table = el('div', 'credits-table');
     for (const [poke, artists] of parseCredits(credits)) {
       const r = el('div', 'credits-row');
-      r.append(el('span', 'credits-poke', poke), el('span', 'credits-artists', artists.join(', ')));
+      r.append(el('span', 'credits-poke', pokeName(poke.toLowerCase())), el('span', 'credits-artists', artists.join(', ')));
       table.appendChild(r);
     }
     cbox.appendChild(table);
@@ -141,8 +142,24 @@ export class Screens {
     this.el.append(this.title, this.menu, this.credits, this.lobby);
     shield(this.el);
     this.el.addEventListener('wheel', (e) => e.stopPropagation());
-    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keydown', this.onKey, { signal: this.ac.signal });
     this.focus(0);
+  }
+
+  /** Removes the screens (they are rebuilt when the language changes); the loading box is handed back to the page. */
+  dispose() {
+    this.ac.abort();
+    const l = document.getElementById('loading');
+    if (l) document.body.appendChild(l);
+    this.el.remove();
+  }
+
+  /** Which screen and lobby mode are showing, so a rebuilt copy can show the same. */
+  get state() { return { screen: this.current, credits: this.credits.style.display !== 'none', mode: this.mode, ready: this.ready }; }
+  restore(st: { screen: Screen; credits: boolean; mode: Mode; ready: boolean }) {
+    if (st.ready) this.setReady();
+    if (st.screen === 'lobby') this.openLobby(st.mode);
+    else this.show(st.credits ? 'credits' : st.screen);
   }
 
   /** Loading finished: PRESS START can be used and the lobby can draw its map. */

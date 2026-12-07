@@ -1,0 +1,4 @@
+/* Galmuri 9: a Korean pixel font by Lee Minseo (quiple), SIL Open Font License 1.1 (public/fonts/galmuri/OFL.txt).
+   Bundled with the game. The pixel Latin fonts (Pixelify Sans, Jersey 15) have no Hangul, so Korean letters use it;
+   English letters and digits keep the UI style's font (owner's choice, 2026-12-07). */
+@font-face { font-family: 'Galmuri9'; src: url('/fonts/galmuri/Galmuri9.woff2') format('woff2'); font-display: swap; }

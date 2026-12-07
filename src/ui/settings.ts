@@ -5,7 +5,7 @@ import { GPU_PACKS, hasPack, PACK_IDS } from '../packs';
 import type { PackId } from '../packs/types';
 import type { ViewCtx } from '../views/View';
 import { el, shield } from './dom';
-import { TEXT } from './strings';
+import { language, LANGS, TEXT, type Lang } from './strings';
 import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
 
 export interface SettingsActions {
@@ -16,6 +16,8 @@ export interface SettingsActions {
   setScene(s: 'map' | 'gallery'): void;
   setSeason(s: 'summer' | 'autumn'): void;
   setTiltShift(on: boolean): void;
+  /** Change the language (the menus and HUD are rebuilt in it). */
+  setLanguage(l: Lang): void;
   toggleFog(): void;
   spawn(): void;
   /** Leave the match and go back to the title screen. */
@@ -48,6 +50,8 @@ export class Settings {
   private stats: HTMLDivElement;
   /** Extra rows other modules add to the Display tab (the layout picker). */
   readonly displayPage: HTMLDivElement;
+  private ac = new AbortController();
+  private openOpts: { tab: SettingsTab; testOnly?: boolean; inGame?: boolean } = { tab: 'display' };
 
   constructor(private ctx: ViewCtx, private actions: SettingsActions) {
     this.el = el('div', 'modal');
@@ -84,7 +88,7 @@ export class Settings {
     // a click outside the window closes it, like a Pokémon menu's B button
     this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) this.close(); });
     shield(this.el);
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) { this.close(); e.stopImmediatePropagation(); } }, true);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) { this.close(); e.stopImmediatePropagation(); } }, { capture: true, signal: this.ac.signal });
     this.win.addEventListener('wheel', (e) => e.stopPropagation());
   }
 
@@ -92,6 +96,7 @@ export class Settings {
 
   /** Open on a tab. `testOnly` (the debug button) shows just the Test tab; `inGame` adds Quit to title. */
   open(tab: SettingsTab = 'display', opts: { testOnly?: boolean; inGame?: boolean } = {}) {
+    this.openOpts = { tab, ...opts };
     this.el.style.display = 'flex';
     this.win.classList.toggle('test-only', !!opts.testOnly);
     this.title.textContent = opts.testOnly ? TEXT.testOptions : TEXT.settings;
@@ -101,6 +106,12 @@ export class Settings {
   }
 
   close() { this.el.style.display = 'none'; }
+
+  /** How the window was last opened (so a rebuilt window can reopen the same way). */
+  get lastOpen() { return this.openOpts; }
+
+  /** Removes the window (it is rebuilt when the language changes). */
+  dispose() { this.ac.abort(); this.el.remove(); }
 
   private show(t: SettingsTab) {
     for (const [k, b] of this.tabBtns) b.classList.toggle('active', k === t);
@@ -136,6 +147,8 @@ export class Settings {
   private buildDisplay() {
     const p = this.pages.get('display')!;
     const ctx = this.ctx, a = this.actions;
+    const rl = this.row(p, TEXT.language);
+    for (const l of LANGS) this.opt(rl, TEXT.languages[l], () => a.setLanguage(l), () => language() === l, TEXT.languageLong);
     const rui = this.row(p, TEXT.ui);
     for (const u of UI_STYLES) this.opt(rui, TEXT.uiStyles[u], () => applyUiStyle(u), () => uiStyle() === u, TEXT.uiStylesLong[u]);
     const ra = this.row(p, TEXT.art);

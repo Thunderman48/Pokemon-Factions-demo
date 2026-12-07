@@ -1,6 +1,7 @@
 // Loads PMD Collab sprite sheets (see public/sprites/manifest.json, made by scripts/fetch-sprites.mjs).
 // Each sheet has 8 rows (directions) and one column per frame; frames are centred on the Pokémon.
 import { CONFIG } from '../config';
+import { TEXT } from '../ui/strings';
 
 /** The PMD animations the game uses. */
 export type AnimName = 'idle' | 'walk' | 'attack';
@@ -40,7 +41,7 @@ const LOAD_TIMEOUT_MS = 15000;
 /** Rejects if the promise doesn't settle in time, so a stalled download shows an error instead of hanging. */
 function withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
   return new Promise((res, rej) => {
-    const t = setTimeout(() => rej(new Error(`Timed out loading ${what}`)), LOAD_TIMEOUT_MS);
+    const t = setTimeout(() => rej(new Error(TEXT.loadTimeout(what))), LOAD_TIMEOUT_MS);
     p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
   });
 }
@@ -49,14 +50,14 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return withTimeout(new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
-    img.onerror = () => rej(new Error(`Could not load ${src}`));
+    img.onerror = () => rej(new Error(TEXT.loadError(src)));
     img.src = src;
   }), src);
 }
 
 export async function loadSprites(base = 'sprites/', onProgress?: (done: number, total: number) => void): Promise<Record<string, SpeciesSprites>> {
   const res = await withTimeout(fetch(`${base}manifest.json`), `${base}manifest.json`);
-  if (!res.ok) throw new Error(`Could not load ${base}manifest.json (${res.status})`);
+  if (!res.ok) throw new Error(TEXT.loadError(`${base}manifest.json (${res.status})`));
   const manifest: Record<string, ManifestEntry> = await res.json();
   const out: Record<string, SpeciesSprites> = {};
   const total = Object.keys(manifest).length * 3;

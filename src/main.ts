@@ -1,5 +1,6 @@
 // Entry point: loads sprites, builds the scene, and runs the game loop with the isometric view.
 import { Application, TextureSource } from 'pixi.js';
+import './fonts.css';
 import './style.css';
 import { CONFIG } from './config';
 import { DATA, validateData } from './data';
@@ -13,8 +14,8 @@ import { FixedLoop } from './client/loop';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { Screens } from './ui/screens';
-import { loadTiltShift, saveTiltShift, Settings } from './ui/settings';
-import { TEXT } from './ui/strings';
+import { loadTiltShift, saveTiltShift, Settings, type SettingsActions } from './ui/settings';
+import { initialLanguage, language, setLanguage, TEXT, type Lang } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { applyLayout, initialLayout, layoutPicker } from './ui/layouts';
 import { IsoView } from './views/isoView';
@@ -33,19 +34,20 @@ function step(text: string) {
 }
 
 /** LAYOUT row with the schematic picker (lobby and Settings → Display). */
-function layoutRow() {
+function layoutRow(signal: AbortSignal) {
   const r = document.createElement('div');
   r.className = 'row layout-row';
   const l = document.createElement('span');
   l.className = 'label';
   l.textContent = TEXT.layout;
-  r.append(l, layoutPicker(TEXT.layouts, TEXT.layoutsLong));
+  r.append(l, layoutPicker(TEXT.layouts, TEXT.layoutsLong, signal));
   return r;
 }
 
 async function main() {
   const host = document.getElementById('game')!;
   const hudRoot = document.getElementById('hud')!;
+  setLanguage(initialLanguage());
   applyUiStyle(initialUiStyle()); // before anything is drawn, so the loading box already has the style
   applyLayout(initialLayout());
   const params = new URLSearchParams(location.search);
@@ -56,23 +58,29 @@ async function main() {
   let settings: Settings | null = null;
   let gameCtx: ViewCtx | null = null;
   let setPackHook: (p: PackId) => void = () => {};
-  const screens = new Screens({
-    ctx: () => gameCtx,
-    setPack: (p) => setPackHook(p),
-    openSettings: () => settings?.open('display'),
-    startGame: () => startGame(),
-    lobbyRows: (page) => page.appendChild(layoutRow()),
-  });
-  document.body.appendChild(screens.el);
+  // the menus, Settings and HUD are rebuilt when the language changes; this ends the old ones' listeners
+  let uiAc = new AbortController();
+  const makeScreens = () => {
+    const s = new Screens({
+      ctx: () => gameCtx,
+      setPack: (p) => setPackHook(p),
+      openSettings: () => settings?.open('display'),
+      startGame: () => startGame(),
+      lobbyRows: (page) => page.appendChild(layoutRow(uiAc.signal)),
+    });
+    document.body.appendChild(s.el);
+    return s;
+  };
+  let screens = makeScreens();
   screens.show('title');
   let startGame = () => {};
 
   const dataProblems = validateData();
-  if (dataProblems.length) throw new Error(`Game data has mistakes:\n${dataProblems.join('\n')}`);
+  if (dataProblems.length) throw new Error(TEXT.dataError(dataProblems));
   TextureSource.defaultOptions.scaleMode = 'nearest';
-  step('Loading sprites');
-  const sprites = await loadSprites('sprites/', (done, total) => step(`Loading sprites (${done}/${total})`));
-  step('Building the scene');
+  step(TEXT.loadSteps.sprites);
+  const sprites = await loadSprites('sprites/', (done, total) => step(TEXT.loadSteps.spritesN(done, total)));
+  step(TEXT.loadSteps.scene);
   // the 64×64 map and the building gallery each keep their own match
   const newSeed = () => (Math.random() * 0x100000000) >>> 0; // a new seed per match (outside the simulation)
   const scenes = new Map<'map' | 'gallery', { def: SceneDef; match: Match; fog: Fog; center?: { x: number; y: number } }>();
@@ -102,7 +110,7 @@ async function main() {
   gameCtx = ctx;
   if (artParam && hasPack(artParam)) ctx.packId = artParam;
 
-  step('Starting graphics');
+  step(TEXT.loadSteps.graphics);
   const app = new Application();
   await app.init({
     resizeTo: window,
@@ -130,7 +138,7 @@ async function main() {
     do {
       again = false;
       try {
-        await view.rebuild((f, label) => hud.setStatus(TEXT.painting(label, Math.round(f * 100))));
+        await view.rebuild((f, key) => hud.setStatus(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))));
       } catch (e) {
         hud.setStatus(e instanceof Error ? e.message : String(e));
         running = false;
@@ -156,7 +164,7 @@ async function main() {
     const c = st.center ?? st.def.start;
     void applyArt().then(() => view.setCenter(c.x, c.y));
   };
-  settings = new Settings(ctx, {
+  const settingsActions: SettingsActions = {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
     setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setDamaged: (d) => { const rebuild = ctx.construction; ctx.construction = false; ctx.damaged = d; if (rebuild && ctx.scene === 'map') void applyArt(); else hud.refresh(); },
@@ -172,14 +180,41 @@ async function main() {
       screens.show('title');
     },
     changed: () => hud.refresh(),
-  });
-  document.body.appendChild(settings.el);
-  settings.displayPage.prepend(layoutRow());
-  const hud = new Hud(hudRoot, ctx, settings, controls, () => view);
-  hud.buildingPortrait = (b) => view.buildingPortrait(b.id);
+    setLanguage: (l) => relanguage(l),
+  };
+  const makeSettings = () => {
+    const s = new Settings(ctx, settingsActions);
+    document.body.appendChild(s.el);
+    s.displayPage.prepend(layoutRow(uiAc.signal));
+    return s;
+  };
+  const makeHud = (st: Settings) => {
+    const h = new Hud(hudRoot, ctx, st, controls, () => view);
+    h.buildingPortrait = (b) => view.buildingPortrait(b.id);
+    return h;
+  };
+  settings = makeSettings();
+  let hud = makeHud(settings);
+  /** Switch the language: everything with text is rebuilt in place; the match keeps running. */
+  const relanguage = (l: Lang) => {
+    if (l === language()) return;
+    setLanguage(l, true);
+    const st = screens.state, open = settings!.isOpen ? settings!.lastOpen : null, clock = hud.clockSeconds;
+    uiAc.abort();
+    uiAc = new AbortController();
+    screens.dispose(); settings!.dispose(); hud.dispose();
+    screens = makeScreens();
+    settings = makeSettings();
+    hud = makeHud(settings);
+    hud.clockSeconds = clock;
+    screens.restore(st);
+    if (open) settings.open(open.tab, open);
+    hud.refresh();
+    screens.artChanged();
+  };
 
-  step('Painting the map');
-  await view.activate((f, label) => step(`${label} ${Math.round(f * 100)}%`));
+  step(TEXT.loadSteps.painting);
+  await view.activate((f, key) => step(TEXT.painting(TEXT.bakeSteps[key] ?? key, Math.round(f * 100))));
   view.setZoom(CONFIG.camera.startZoom);
   view.setCenter(first.def.start.x, first.def.start.y);
   hud.refresh();
@@ -240,7 +275,7 @@ async function main() {
 }
 
 main().catch((e) => {
-  const msg = `Error: ${e instanceof Error ? `${e.message}\n${(e.stack ?? '').split('\n').slice(0, 6).join('\n')}` : e}`;
+  const msg = `${e instanceof Error ? `${e.message}\n${(e.stack ?? '').split('\n').slice(0, 6).join('\n')}` : e}`;
   if (win.__showLoadError) win.__showLoadError(msg);
   else {
     const l = document.getElementById('loading');

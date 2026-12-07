@@ -38,7 +38,7 @@ const THUMBS: Record<Layout, [number, number, number, number, Part][]> = {
 };
 
 /** The layout picker for the lobby and Settings → Display: one button per layout with a schematic. */
-export function layoutPicker(names: Record<string, string>, longNames: Record<string, string>): HTMLDivElement {
+export function layoutPicker(names: Record<string, string>, longNames: Record<string, string>, signal?: AbortSignal): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'layout-picker';
   const btns = new Map<Layout, HTMLButtonElement>();
@@ -63,7 +63,7 @@ export function layoutPicker(names: Record<string, string>, longNames: Record<st
     wrap.appendChild(b);
   }
   const sync = () => { for (const [l, b] of btns) b.classList.toggle('active', l === current); };
-  window.addEventListener('layoutchange', sync);
+  window.addEventListener('layoutchange', sync, { signal });
   sync();
   return wrap;
 }

@@ -5,7 +5,7 @@
 import { DATA } from '../data';
 import type { Building } from '../sim/map';
 import type { Squad } from '../sim/world';
-import { TEXT } from './strings';
+import { pokeName, TEXT } from './strings';
 
 export type Cost = 'berries' | 'stones' | 'mega';
 
@@ -57,7 +57,7 @@ function evolveBtn(species: string): Cmd {
   const kit = DATA.species[species];
   if (!kit || !kit.evolves.length) return c('evolve', 'evolve', { lock: TEXT.locks.final });
   if (kit.evolves.length > 1) return c('evolveMenu', 'evolve', { sub: `evolve:${species}` });
-  const to = TEXT.pokeNames[kit.evolves[0]] ?? kit.evolves[0];
+  const to = pokeName(kit.evolves[0]);
   return { ...c('evolve', 'evolve', { cost: ['berries', 'mega'] }), name: TEXT.evolveTo(to) };
 }
 
@@ -81,8 +81,7 @@ function squadCard(sq: Squad): Card {
 
 const trainPoke = (species: string | null, tier: number, ccTier: number): Cmd | null => {
   if (!species) return { ...c('train', 'lock'), name: TEXT.partyEmpty, tip: '', lock: TEXT.locks.party };
-  const name = TEXT.pokeNames[species] ?? species[0].toUpperCase() + species.slice(1);
-  return { ...c('train', `poke:${species}`, { cost: ['berries'] }), id: `train:${species}`, name: `${TEXT.cmds.train[0]} ${name}`, lock: ccTier < tier ? TEXT.locks.tier(tier) : undefined };
+  return { ...c('train', `poke:${species}`, { cost: ['berries'] }), id: `train:${species}`, name: TEXT.trainName(pokeName(species)), lock: ccTier < tier ? TEXT.locks.tier(tier) : undefined };
 };
 
 function buildingCard(b: Building, ccTier: number, player: boolean): Card {
@@ -138,7 +137,7 @@ function subCard(id: string): Card {
     return pad(BUILD_LIST.map((k) => ({ id: `build:${k}`, name: TEXT.buildings[k], tip: TEXT.buildingDesc[k], icon: `b:${k}`, cost: ['stones'] as Cost[] })), true);
   }
   if (kind === 'evolve') {
-    return pad((DATA.species[arg]?.evolves ?? []).map((e) => ({ ...c('evolve', `type:${e}`, { cost: ['berries', 'mega'] }), id: `evolve:${e}`, name: TEXT.evolveTo(TEXT.pokeNames[e] ?? e) })), true);
+    return pad((DATA.species[arg]?.evolves ?? []).map((e) => ({ ...c('evolve', `type:${e}`, { cost: ['berries', 'mega'] }), id: `evolve:${e}`, name: TEXT.evolveTo(pokeName(e)) })), true);
   }
   if (kind === 'res') {
     if (arg === 'class') return pad(CLASS_LINES.map((k) => c(k, 'classUp', { cost: ['stones', 'mega'] })), true);
