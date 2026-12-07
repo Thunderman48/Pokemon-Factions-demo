@@ -54,6 +54,7 @@ You are the coder for Pokémon Factions, a Pokémon real-time strategy web game.
 
 - Build in small, playable steps, and say what you built and what's still missing.
 - When something in the wiki can't work as written in code, explain why and suggest options; don't change the design yourself.
+- **Dev Mode for choices (owner's rule, 2026-12-07):** whenever something needs the owner's choice and you can't show it otherwise (looks, animations, effect sizes, colours, timings), add each option as a small live test in Dev Mode: the Sandbox plus a DEV tab, opened by the small button at the bottom right of the title screen. The owner tries them and tells you which one to keep. Choices there last only for the session; once the owner picks, make that the game's value and remove the entry.
 
 ## Pushing (owner's rule, 2026-12-07)
 
