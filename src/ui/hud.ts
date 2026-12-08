@@ -52,6 +52,7 @@ export class Hud {
   private frames = 0;
   private fpsAcc = 0;
   private slowAcc = 1;
+  private resVals: HTMLSpanElement[] = [];
   private groupBars: HTMLDivElement[];
   /** Removes the window listeners when the HUD is rebuilt (language change). */
   private ac = new AbortController();
@@ -90,12 +91,17 @@ export class Hud {
     const resItem = (ic: string, title: string, cls = '') => {
       const r = el('span', `res ${cls}`.trim());
       r.title = title;
-      r.append(img(icon(ic), 'res-icon'), el('span', 'res-val', '0'));
+      const v = el('span', 'res-val', '0');
+      r.append(img(icon(ic), 'res-icon'), v);
       res.appendChild(r);
+      return v;
     };
-    resItem('berry', `${TEXT.berries}: ${TEXT.resourcesNote}`);
-    resItem('stone', `${TEXT.stones}: ${TEXT.resourcesNote}`);
-    resItem('mega', `${TEXT.megaStones}: ${TEXT.resourcesNote}`);
+    // Berries, Stones and Mega Stones show the local side's stock in the match (set in the sandbox for now)
+    this.resVals = [
+      resItem('berry', `${TEXT.berries}: ${TEXT.resourcesNote}`),
+      resItem('stone', `${TEXT.stones}: ${TEXT.resourcesNote}`),
+      resItem('mega', `${TEXT.megaStones}: ${TEXT.resourcesNote}`),
+    ];
     resItem('upkeep', TEXT.upkeepLong, 'extra');
     resItem('point', TEXT.pointsLong, 'extra');
     const helpBtn = el('button', 'box help-btn', TEXT.help);
@@ -219,7 +225,7 @@ export class Hud {
   private measureInset() {
     // the bottom block: every visible HUD part that sits on the bottom edge (strip or floating panels)
     let h = 0;
-    const H = window.innerHeight, W = window.innerWidth;
+    const H = window.innerHeight, W = this.root.clientWidth;
     for (const e of document.querySelectorAll<HTMLElement>('#hud .console, #hud .console > *')) {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom < H - 24 || r.width > W * 0.9 && e !== this.console) continue;
@@ -361,6 +367,8 @@ export class Hud {
       this.drawPanel(sel);
       this.updateTop();
       this.updateGroups();
+      const res = this.ctx.world.teams[this.ctx.localTeam]?.res;
+      if (res) this.resVals.forEach((v, k) => { const t = String(res[k]); if (v.textContent !== t) v.textContent = t; });
     }
   }
 

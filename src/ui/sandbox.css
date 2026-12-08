@@ -1,0 +1,44 @@
+/* Sandbox panel: docked on the right, 260 px (owner, 2026-12-07). The game view and HUD shrink to the
+   left of it (body.docked), so nothing of the HUD is covered. */
+:root { --dock: 260px; }
+body.docked #game, body.docked #hud { right: var(--dock); width: auto; }
+body.docked .select-box { z-index: 5; }
+.sb-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: var(--dock); z-index: 20;
+  display: flex; flex-direction: column; border-radius: 0; margin: 0; padding: 8px 8px 6px;
+  pointer-events: auto;
+}
+.sb-panel .tabs { flex-wrap: wrap; }
+.sb-panel .tab { padding: 4px 7px 3px; }
+.sb-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.sb-page { min-height: 0; }
+.sb-panel .label { min-width: 0; width: 100%; margin-top: 4px; }
+.sb-panel .row { gap: 0 2px; }
+.sb-sub { display: block; margin: 8px 0 4px; }
+.sb-panel .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); }
+.sb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.sb-mon {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px 3px;
+  background: var(--box-inner); border: 2px solid transparent; border-radius: 4px; min-width: 0;
+}
+.sb-mon:hover { background: var(--opt-hover); }
+.sb-mon.active { border-color: var(--cursor); }
+.sb-mon-icon { width: 40px; height: 40px; image-rendering: pixelated; }
+.sb-mon-name { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-player { font-weight: 600; margin: 8px 0 0; padding-top: 6px; border-top: 2px solid var(--box-inner); }
+.sb-player:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+.sb-res { display: inline-flex; align-items: center; gap: 2px; margin-right: 4px; }
+.sb-res .res-icon { width: 16px; height: 16px; }
+.sb-num {
+  width: 52px; font: inherit; font-size: 12px; padding: 2px 3px; color: var(--text);
+  background: var(--box-inner); border: 1px solid var(--label); border-radius: 3px;
+  -webkit-user-select: text; user-select: text;
+}
+.sb-hint { white-space: pre-line; font-size: 11px; color: var(--label); border-top: 2px solid var(--box-inner); padding-top: 4px; margin-top: 4px; }
+.sb-note { font-size: 11px; color: var(--label); margin-bottom: 6px; }
+.sb-dev-row { padding-bottom: 2px; }
+body.tooling #game { cursor: crosshair; }
+
+/* Dev Mode button: small, bottom right of the title screen (owner, 2026-12-07) */
+.dev-btn { position: absolute; right: 10px; bottom: 8px; font-size: 10px; padding: 3px 7px; opacity: 0.75; z-index: 2; }
+.dev-btn:hover { opacity: 1; }

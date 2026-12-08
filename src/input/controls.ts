@@ -35,11 +35,16 @@ export class Controls {
   touchUsed = false;
   /** Command card targeting (StarCraft): the next click or tap on the map gives this order; Esc or right click cancels. */
   targeting: Targeting | null = null;
+  /** A sandbox tool (place a squad, heal, damage, blast): each left click or tap on the map uses it, until
+   *  right click or Esc stops it (AoE II editor). Set by the sandbox panel. */
+  tool: ((sx: number, sy: number) => void) | null = null;
+  /** Called when the tool is stopped from the map (right click or Esc). */
+  onToolEnd: (() => void) | null = null;
   /** Off while the title, menu or lobby is shown. */
   enabled = true;
 
   constructor(
-    surface: HTMLElement,
+    private host: HTMLElement,
     private ctx: ViewCtx,
     private getView: () => View | null,
   ) {
@@ -47,12 +52,12 @@ export class Controls {
     this.boxEl.className = 'select-box';
     document.body.appendChild(this.boxEl);
 
-    surface.addEventListener('pointerdown', this.onDown);
+    host.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
-    surface.addEventListener('wheel', this.onWheel, { passive: false });
-    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+    host.addEventListener('wheel', this.onWheel, { passive: false });
+    host.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
     document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
     window.addEventListener('blur', () => { this.keys.clear(); this.ctx.showAllBars = false; });
@@ -67,7 +72,7 @@ export class Controls {
     if (!this.enabled || (e.target as HTMLElement)?.tagName === 'INPUT') return;
     if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
     if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
-    if (e.key === 'Escape') this.setTargeting(null);
+    if (e.key === 'Escape') { this.setTargeting(null); this.endTool(); }
     // control groups (StarCraft)
     if (/^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code)) {
       const g = Number(e.code.startsWith('Digit') ? e.code.slice(5) : e.key);
@@ -103,6 +108,19 @@ export class Controls {
     let x = 0, y = 0;
     for (const s of squads) { x += s.x; y += s.y; }
     this.getView()?.setCenter(x / squads.length, y / squads.length);
+  }
+
+  /** Start a sandbox tool (null stops it). */
+  setTool(fn: ((sx: number, sy: number) => void) | null) {
+    this.tool = fn;
+    if (fn) this.setTargeting(null);
+    document.body.classList.toggle('tooling', !!fn);
+  }
+
+  private endTool() {
+    if (!this.tool) return;
+    this.setTool(null);
+    this.onToolEnd?.();
   }
 
   setTargeting(t: Targeting | null) {
@@ -147,9 +165,9 @@ export class Controls {
     if (CONFIG.camera.edgePanEnabled && this.mouse.inside && !this.midDrag && this.mouse.x >= 0) {
       const m = CONFIG.camera.edgeMarginPx;
       if (this.mouse.x <= m) dx -= sp;
-      if (this.mouse.x >= window.innerWidth - 1 - m) dx += sp;
+      if (this.mouse.x >= this.host.clientWidth - 1 - m) dx += sp;
       if (this.mouse.y <= m) dy -= sp;
-      if (this.mouse.y >= window.innerHeight - 1 - m) dy += sp;
+      if (this.mouse.y >= this.host.clientHeight - 1 - m) dy += sp;
     }
     if (dx || dy) v.panBy(dx, dy);
     // hovered squad (its HP bar shows, like WC3)
@@ -162,6 +180,8 @@ export class Controls {
     if (!this.enabled) return;
     if (e.pointerType === 'touch') { this.touchDown(e); return; }
     this.mouse = { x: e.clientX, y: e.clientY, inside: true };
+    if (e.button === 0 && this.tool) { this.tool(e.clientX, e.clientY); return; }
+    if (e.button === 2 && this.tool) { this.endTool(); return; }
     if (e.button === 0 && this.targeting) { this.command(e.clientX, e.clientY, this.targeting); this.setTargeting(null); return; }
     if (e.button === 0) this.leftDown = { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
     else if (e.button === 1) { this.midDrag = { x: e.clientX, y: e.clientY }; e.preventDefault(); }
@@ -226,7 +246,7 @@ export class Controls {
       this.touchMode = 'pending';
       clearTimeout(this.longTimer);
       this.longTimer = window.setTimeout(() => {
-        if (this.touchMode !== 'pending' || this.targeting) return;
+        if (this.touchMode !== 'pending' || this.targeting || this.tool) return;
         this.touchMode = 'box';
         navigator.vibrate?.(15);
         const t = [...this.touches.values()][0];
@@ -298,7 +318,7 @@ export class Controls {
   private selectType(sq: Squad, additive: boolean) {
     const v = this.getView();
     if (!v) return;
-    const same = v.squadsInRect(0, 0, window.innerWidth, window.innerHeight, this.ctx.localTeam).filter((s) => s.species === sq.species);
+    const same = v.squadsInRect(0, 0, this.host.clientWidth, this.host.clientHeight, this.ctx.localTeam).filter((s) => s.species === sq.species);
     if (!additive) this.ctx.sel.clear();
     for (const s of same) this.ctx.sel.add(s);
   }
@@ -380,6 +400,7 @@ export class Controls {
   private tap(sx: number, sy: number) {
     const v = this.getView();
     if (!v) return;
+    if (this.tool) { this.tool(sx, sy); return; }
     if (this.targeting) { this.command(sx, sy, this.targeting); this.setTargeting(null); return; }
     const sel = this.ctx.sel;
     const sq = v.pickSquad(sx, sy);

@@ -16,8 +16,9 @@ import { benchText, runBenchmark } from './client/benchmark';
 import { showBenchResults } from './ui/benchBox';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
-import { Screens } from './ui/screens';
-import { loadDmgNumbers, loadTiltShift, saveTiltShift, Settings, type SettingsActions } from './ui/settings';
+import { Screens, type Mode } from './ui/screens';
+import { SandboxPanel } from './ui/sandboxPanel';
+import { loadDmgNumbers, loadTiltShift, saveDmgNumbers, saveTiltShift, Settings, type SettingsActions } from './ui/settings';
 import { initialLanguage, language, setLanguage, TEXT, type Lang } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { applyLayout, initialLayout, layoutPicker } from './ui/layouts';
@@ -55,6 +56,7 @@ async function main() {
   applyLayout(initialLayout());
   const params = new URLSearchParams(location.search);
   const skipMenus = params.has('play'); // ?play: straight into the game (quick checks and tests)
+  const playMode = (params.get('mode') ?? 'solo') as Mode; // ?play&mode=sandbox|dev: straight into that mode
   const artParam = params.get('art') as PackId | null; // ?art=<style>: start in that art style
 
   // the title screen shows while everything loads behind it
@@ -68,7 +70,7 @@ async function main() {
       ctx: () => gameCtx,
       setPack: (p) => setPackHook(p),
       openSettings: () => settings?.open('display'),
-      startGame: () => startGame(),
+      startGame: (m) => startGame(m),
       lobbyRows: (page) => page.appendChild(layoutRow(uiAc.signal)),
     });
     document.body.appendChild(s.el);
@@ -76,7 +78,7 @@ async function main() {
   };
   let screens = makeScreens();
   screens.show('title');
-  let startGame = () => {};
+  let startGame = (_m: Mode) => {};
 
   const dataProblems = validateData();
   if (dataProblems.length) throw new Error(TEXT.dataError(dataProblems));
@@ -117,7 +119,7 @@ async function main() {
   step(TEXT.loadSteps.graphics);
   const app = new Application();
   await app.init({
-    resizeTo: window,
+    resizeTo: host, // the game area (it shrinks when the sandbox panel is docked)
     background: '#10141c',
     antialias: true, // smooth edges for the hand-painted pack; pixel art stays nearest-filtered
     autoStart: false,
@@ -165,6 +167,7 @@ async function main() {
     ctx.scene = name;
     match = st.match;
     ctx.world = st.match.world;
+    if (st.fog.team !== ctx.localTeam) { const f = new Fog(st.match.world, ctx.localTeam); f.enabled = st.fog.enabled; st.fog = f; }
     ctx.fog = st.fog;
     ctx.sel.clear();
     loop.reset();
@@ -175,7 +178,6 @@ async function main() {
   };
   const settingsActions: SettingsActions = {
     setPack: (p) => { ctx.packId = p; void applyArt(); },
-    setTier: (t) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setDamaged: (d) => { const rebuild = ctx.construction; ctx.construction = false; ctx.damaged = d; if (rebuild && ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setConstruction: (c) => { ctx.construction = c; ctx.damaged = false; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); },
     setScene: switchScene,
@@ -187,6 +189,7 @@ async function main() {
     quitToTitle: () => {
       ctx.sel.clear();
       controls.setTargeting(null);
+      setPanel(false);
       screens.show('title');
     },
     changed: () => hud.refresh(),
@@ -205,6 +208,40 @@ async function main() {
   };
   settings = makeSettings();
   let hud = makeHud(settings);
+
+  // ---------- Sandbox panel (Sandbox and Dev Mode) ----------
+  /** The tier shown (buildings, unlocks) follows the local side's tier in the match (set in the sandbox). */
+  const setTier = (t: number) => { ctx.tier = t; if (ctx.scene === 'map') void applyArt(); else hud.refresh(); };
+  /** Which side the player places and commands (sandbox); the fog follows that side, keeping on/off. */
+  const setSide = (team: number) => {
+    if (ctx.localTeam === team) return;
+    ctx.localTeam = team;
+    ctx.sel.clear();
+    controls.setTargeting(null);
+    const fog = new Fog(match.world, team);
+    fog.enabled = ctx.fog.enabled;
+    ctx.fog = fog;
+    const st = scenes.get(ctx.scene);
+    if (st) st.fog = fog;
+    hud.refresh();
+  };
+  let panel: SandboxPanel | null = null;
+  const setPanel = (on: boolean) => {
+    const tab = panel?.currentTab;
+    panel?.dispose();
+    panel = null;
+    if (on) {
+      panel = new SandboxPanel(ctx, controls, () => view, {
+        setSide,
+        toggleFog: () => settingsActions.toggleFog(),
+        setDmgNumbers: (v) => { ctx.dmgNumbers = v; saveDmgNumbers(v); },
+      }, tab);
+      document.body.appendChild(panel.el);
+    }
+    document.body.classList.toggle('docked', on);
+    app.resize();
+    hud.refresh();
+  };
   const benchmark = async () => {
     const r = await runBenchmark(ctx, view, issue, (f) => hud.setStatus(TEXT.benchRunning(Math.round(f * 100))));
     hud.setStatus(null);
@@ -225,6 +262,7 @@ async function main() {
     hud.clockSeconds = clock;
     screens.restore(st);
     if (open) settings.open(open.tab, open);
+    if (panel) setPanel(true);
     hud.refresh();
     screens.artChanged();
   };
@@ -238,8 +276,9 @@ async function main() {
   win.__gameReady = true;
   setPackHook = (p) => { ctx.packId = p; void applyArt(); };
   const start = first.def.start;
-  startGame = () => {
-    // every match starts fresh, with a new seed
+  startGame = (mode: Mode) => {
+    ctx.mode = mode;
+    // every match starts fresh, with a new seed, on the player's own side
     if (ctx.scene === 'map') {
       const st = scenes.get('map')!;
       Object.assign(st, newMatch(st.def, false));
@@ -247,20 +286,22 @@ async function main() {
       ctx.world = match.world;
       ctx.fog = st.fog;
     }
+    if (ctx.localTeam !== PLAYER) setSide(PLAYER);
     ctx.sel.clear();
     ctx.markers.length = 0;
     loop.reset();
     screens.show('game');
+    setPanel(mode === 'sandbox' || mode === 'dev');
     view.setZoom(CONFIG.camera.startZoom);
     view.setCenter(start.x, start.y);
     hud.resetClock();
     hud.refresh();
   };
   screens.setReady();
-  if (skipMenus) startGame();
+  if (skipMenus) startGame(playMode);
 
   let last = performance.now();
-  let drift = 0;
+  let drift = 0, slow = 0;
   const frame = (now: number) => {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
@@ -280,6 +321,11 @@ async function main() {
       drift += dt * CONFIG.camera.titleDrift;
       view.setCenter(start.x + Math.cos(drift) * 6, start.y + Math.sin(drift) * 4);
     }
+    // the shown tier follows the local side's tier in the match; the panel shows the match's numbers
+    const tier = ctx.world.teams[ctx.localTeam]?.tier ?? 1;
+    if (tier !== ctx.tier) setTier(tier);
+    slow += dt;
+    if (slow > 0.25) { slow = 0; panel?.refresh(); }
     view.render(dt);
     app.renderer.render(app.stage);
     hud.update(dt);

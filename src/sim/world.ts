@@ -114,6 +114,8 @@ export class World {
   readonly projectiles: Projectile[] = [];
   readonly squadById = new Map<number, Squad>();
   readonly memberById = new Map<number, Member>();
+  /** Critical hit chance (combat.json; tests can raise it to check crits stay in sync). */
+  critChance = C.critChance;
   readonly teams: TeamState[] = [{ res: [0, 0, 0], tier: 1 }, { res: [0, 0, 0], tier: 1 }];
   /** Effects since the view last took them (not hashed: the view drains this). */
   events: SimEvent[] = [];
@@ -658,7 +660,7 @@ export class World {
     // then × 100 / (100 + Defense). Everyone uses the placeholder Attack and Defense for now.
     let dmg = attackDamage(C.attack);
     let crit = false;
-    if (C.critChance > 0 && this.rng.next() < C.critChance) { dmg *= C.critMultiplier; crit = true; }
+    if (this.critChance > 0 && this.rng.next() < this.critChance) { dmg *= C.critMultiplier; crit = true; }
     dmg = damageTaken(dmg, C.defense);
     if (DATA.species[m.squad.species]?.attack === 'ranged') {
       const e = this.memberById.get(m.hitMemberId);

@@ -18,11 +18,11 @@ Links can skip or preset things (handy for testing): `?play` goes straight into 
 
 | Screen | Reference | What's in it |
 | --- | --- | --- |
-| **Title** | FireRed / Diamond / Black title screens: logo, blinking PRESS START, a scene behind | An original "Pokémon Factions" pixel wordmark drawn in code (not the Pokémon logo) over the test map, which pans slowly. Loading runs underneath and shows its progress. "TAP TO START" on touch screens. |
+| **Title** | FireRed / Diamond / Black title screens: logo, blinking PRESS START, a scene behind | An original "Pokémon Factions" pixel wordmark drawn in code (not the Pokémon logo) over the test map, which pans slowly. Loading runs underneath and shows its progress. "TAP TO START" on touch screens. A small **DEV** button at the bottom right opens Dev Mode. |
 | **Main menu** | The Pokémon start-menu list (▶ cursor) with StarCraft / Warcraft III's menu items | SOLO VS AI · MULTIPLAYER · SANDBOX · SETTINGS · CREDITS, with a help line for the chosen item. Arrow keys, Enter and Esc work. Credits lists the PMD Collab artists from `CREDITS.md`. |
 | **Lobby** | Warcraft III / StarCraft II custom-game lobbies: player slots on the left, map preview on the right, Start at the bottom | You: faction Normal (Fire and Bug shown locked), team colour. Player 2: Computer with a difficulty choice ("AI not built yet"), Open in Multiplayer, none in Sandbox. Map preview and description. Layout, UI style and art style choices. PARTY (locked: the party menu comes later). START. |
 
-**Solo vs AI** and **Sandbox** both open the test map. **Multiplayer** opens its lobby with START disabled: it needs the peer-to-peer or server decision first.
+**Solo vs AI** and **Sandbox** both open the test map; Sandbox adds the sandbox panel (below). **Multiplayer** opens its lobby with START disabled: it needs the peer-to-peer or server decision first.
 
 ## Settings
 
@@ -30,11 +30,24 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 
 | Tab | Rows |
 | --- | --- |
-| **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
-| **Test** | CC TIER 1–6 · BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · FPS and counts |
+| **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · DAMAGE NUMBERS (Off / Merged / Per hit, remembered) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
+| **Test** | BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · FPS and counts |
 | **About** | Version, credits note |
 
 In the game, the window also has **QUIT TO TITLE**. The small wrench button next to MENU opens just the Test tab, so the art-test controls stay one click away.
+
+## Sandbox and Dev Mode (Phase 2)
+
+Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age of Empires II scenario editor; the game view and HUD shrink to its left.
+
+| Tab | What |
+| --- | --- |
+| **Units** | SIDE: You / Enemy (whose units you place and command; the fog follows that side). The Pokémon grid: pick one, then click the map to place full squads; right click, Esc or the same button again stops. |
+| **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
+| **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
+| **Dev** | Dev Mode only (title screen → DEV): looks waiting for the owner's choice, one row each; the choice lasts for the session. |
+
+Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 
 ## UI styles
 
@@ -106,7 +119,11 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Left click a Pokémon: select its squad. Left drag: box select. Shift adds to the selection.
 - Left click a building: select it (its outline lights up in your team colour). Units in front of a building win the click.
 - Right click on the ground: move. Right click on an enemy: attack.
-- Command card or hotkeys: **M** then click = move, **A** then click an enemy = attack, **S** = stop. Esc closes a sub-card, then cancels targeting.
+- Right drag a box: attack every enemy squad in it (nearest first, then the next).
+- Command card or hotkeys: **M** then click = move, **A** then click = attack an enemy or attack-move to a spot, **P** then click = patrol, **S** = stop, **H** = hold position. Esc closes a sub-card, then cancels targeting.
+- Reinforce button: one press heals 10% after 5 s; two quick presses turn on repeat until full.
+- **Ctrl+1–9**: save a control group · **1–9**: select it (twice quickly: jump the camera) · **Shift+1–9**: add to it. The group buttons above the console do the same.
+- Double-click or Ctrl+click a Pokémon: select every squad of that Pokémon on screen.
 - **F10** or MENU: Settings. The wrench: test options.
 - Party Bar: click a row to select every squad of that Pokémon.
 - Hold **Alt** to show every HP bar (otherwise bars show on hover and selection, like Warcraft III).
@@ -116,7 +133,8 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Tap your squad: select it. With squads selected, tap the ground: move; tap an enemy: attack. With nothing selected, tap a building: select it. **Deselect** button: clear the selection.
 - Drag on the map: pan. Pinch: zoom.
 - Hold a finger still for about half a second, then drag: box select.
-- Command card: tap a button (its tooltip shows), then the map for Move or Attack.
+- Command card: tap a button (its tooltip shows), then the map for Move, Attack or Patrol. Attack, then drag: attack every enemy in the box.
+- Double-tap your squad: every squad of that Pokémon on screen. Group buttons: tap selects, long press saves.
 
 Tap or click the minimap to jump the camera. Clicks on the HUD never reach the map.
 

@@ -17,7 +17,7 @@ import { wordmark } from './wordmark';
 import './screens.css';
 
 export type Screen = 'title' | 'menu' | 'lobby' | 'game';
-export type Mode = 'solo' | 'multi' | 'sandbox';
+export type Mode = 'solo' | 'multi' | 'sandbox' | 'dev';
 
 export interface ScreenHooks {
   /** Game state, once loading is done. */
@@ -29,7 +29,7 @@ export interface ScreenHooks {
   lobbyRows?(page: HTMLElement, refresh: () => void): void;
 }
 
-const MENU: { id: Mode | 'settings' | 'credits' }[] = [
+const MENU: { id: Exclude<Mode, 'dev'> | 'settings' | 'credits' }[] = [
   { id: 'solo' }, { id: 'multi' }, { id: 'sandbox' }, { id: 'settings' }, { id: 'credits' },
 ];
 
@@ -46,7 +46,7 @@ export class Screens {
   private menuHelp: HTMLDivElement;
   private cursor = 0;
   private ready = false;
-  private mode: Mode = 'solo';
+  private mode: Exclude<Mode, 'dev'> = 'solo';
   private lobbyTitle: HTMLDivElement;
   private p2: HTMLDivElement;
   private mapCanvas: HTMLCanvasElement;
@@ -71,6 +71,11 @@ export class Screens {
     this.title.append(logo, el('div', 'title-sub', TEXT.titleSub), this.press);
     if (loading) this.title.appendChild(loading);
     this.title.appendChild(foot);
+    // Dev Mode: the sandbox plus the DEV tab with the owner's open choices (small button, bottom right)
+    const devBtn = el('button', 'box btn dev-btn', TEXT.devButton);
+    devBtn.title = TEXT.devButtonLong;
+    devBtn.addEventListener('click', (e) => { e.stopPropagation(); if (this.ready) hooks.startGame('dev'); });
+    this.title.appendChild(devBtn);
     this.title.addEventListener('click', () => { if (this.ready) this.show('menu'); });
 
     // ---------- main menu: a Pokémon start-menu list + a help message box ----------
@@ -156,7 +161,7 @@ export class Screens {
 
   /** Which screen and lobby mode are showing, so a rebuilt copy can show the same. */
   get state() { return { screen: this.current, credits: this.credits.style.display !== 'none', mode: this.mode, ready: this.ready }; }
-  restore(st: { screen: Screen; credits: boolean; mode: Mode; ready: boolean }) {
+  restore(st: { screen: Screen; credits: boolean; mode: Exclude<Mode, 'dev'>; ready: boolean }) {
     if (st.ready) this.setReady();
     if (st.screen === 'lobby') this.openLobby(st.mode);
     else this.show(st.credits ? 'credits' : st.screen);
@@ -211,7 +216,7 @@ export class Screens {
     else this.openLobby(id);
   }
 
-  private openLobby(mode: Mode) {
+  private openLobby(mode: Exclude<Mode, 'dev'>) {
     this.mode = mode;
     this.lobbyTitle.textContent = TEXT.mainMenu[mode];
     this.p2.innerHTML = '';

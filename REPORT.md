@@ -1,5 +1,37 @@
 # View style comparison
 
+## Demo Phase 2: combat and sandbox (2026-12-08)
+
+The second phase of `plans/Roadmap.md`. Every open point was asked before building; the answers are in the plan. Numbers are the wiki's placeholders (`src/data/combat.json`, `sandbox.json`).
+
+**Built**
+
+| Part | What |
+| --- | --- |
+| Combat | Squad HP in points (100 per member); members faint as HP crosses each 100. Damage = Attack ÷ 5 × 100 / (100 + Defense), crits in the code with chance 0. A squad picks one target squad; damage lands on the PMD Attack hit frame (faster animation if it is longer than the attack interval). Porygon is ranged (Shoot animation, a homing digital bolt); Bidoof can't attack. |
+| Auto-attack | Idle, attack-moving, patrolling and holding squads attack enemies they can see (vision 8, not up cliffs), fighters before workers, and chase until the target dies or leaves sight. |
+| Orders and controls | StarCraft keys: M move, A attack / attack-move, P patrol, S stop, H hold. Right-drag box: attack every enemy in the box, nearest first. Control groups Ctrl+1–9 / 1–9 / Shift+1–9, twice to jump. Double-click or Ctrl+click: all of that Pokémon on screen. Touch: Attack then drag a box; group buttons (tap selects, long press saves) above the StarCraft console and under the Party Bar rows. |
+| Reinforce | One press heals 10% of max HP after 5 s; a double press (0.4 s) toggles it every 5 s until full. Revived members are sent out at the squad centre from a Poké Ball. |
+| Effects | Hit spark, 50% white hurt flash, damage numbers (Settings → Display: Off / Merged / Per hit; off by default), Faint or Hurt then the Poké Ball recall, send-out, Porygon's bolt. |
+| Sandbox | SANDBOX in the main menu: a panel docked on the right (260 px) in the style of the Age of Empires II scenario editor. **Units:** side (You / Enemy, which also changes who you command and whose fog you see) and every Pokémon with sprites; click the map to place squads until right click or Esc. **Players:** Berries, Stones, Mega Stones and tier per side (tier moved here from Settings → Test; the HUD shows your side's numbers). **Tools:** Heal 25% / 100%, Damage 25% / 100%, Area blast (100 HP, 2 tiles), fog, damage numbers, Reset. Every tool is a command, so it will work in multiplayer. |
+| Dev Mode | The small **DEV** button at the bottom right of the title screen: the sandbox plus a **DEV** tab with the choices waiting for the owner (session only). |
+| Tests | Combat rules with hand-worked numbers, orders, reinforce, and a determinism run of a full fight with every order and sandbox tool (crits on), directly and through JSON. 49 tests. |
+
+**Waiting for the owner's choice in Dev Mode → DEV**
+
+| Entry | Options (first = used now) |
+| --- | --- |
+| Hit spark | Star · Ring · Pixel cross |
+| Porygon bolt | Small (short pixel trail) · Medium (long smooth trail) |
+| Poké Ball size | Small (10 px) · Large (14 px) |
+| Damage number size | Small · Medium |
+| Box attack frame | Red · White (same as box select) |
+| Area blast ring | Ring · None |
+
+**Found while building (the owner's call):** Combat.md says two full squads of 4 finish in about 12 seconds. That is 400 HP ÷ 32 damage a second, which assumes all four members keep attacking. Members faint as HP drops, so the damage falls (32 → 24 → 16 → 8 a second) and the fight takes about **26 seconds** with the placeholder numbers. The numbers were not changed.
+
+**Not built yet (later phases):** multiplayer (Phase 3), the AI, skills and passives, the economy (resources are only set in the sandbox), buildings that train units.
+
 ## Demo Phase 1: foundations (2026-12-07)
 
 The first phase of `plans/Roadmap.md`. Every open point was asked before building (CLAUDE.md, no-guessing rule); the answers are in the plan.
@@ -32,7 +64,7 @@ Before streaming, the 256 map used 548 MB of page memory and 51,000 display obje
 
 **Not measured:** a real iPad (none here; the owner chose a desktop estimate). An iPad is slower than this desktop at painting, so load times there will be longer.
 
-**Not built yet (later phases):** combat and damage (HP bars of enemies still show fixed test values), the sandbox, multiplayer, the economy, skills.
+**Not built yet (later phases):** combat and damage, the sandbox, multiplayer, the economy, skills. (Combat and the sandbox came in Phase 2.)
 
 
 **Decision (2026-12-02):** the owner chose **style 3, isometric with height**. Styles 1, 2 and 4 were removed from the page. The comparison below is kept as the record of why.

@@ -12,7 +12,6 @@ import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
 
 export interface SettingsActions {
   setPack(p: PackId): void;
-  setTier(t: number): void;
   setConstruction(c: boolean): void;
   setDamaged(d: boolean): void;
   setScene(s: SceneId): void;
@@ -46,7 +45,7 @@ export function loadDmgNumbers(): DmgMode {
   try { const v = localStorage.getItem(DMG_KEY); if (v === 'merged' || v === 'perHit') return v; } catch { /* storage blocked */ }
   return 'off';
 }
-function saveDmgNumbers(v: DmgMode) {
+export function saveDmgNumbers(v: DmgMode) {
   try { localStorage.setItem(DMG_KEY, v); } catch { /* storage blocked */ }
 }
 
@@ -182,8 +181,6 @@ export class Settings {
   private buildTest() {
     const p = this.pages.get('test')!;
     const ctx = this.ctx, a = this.actions;
-    const rt = this.row(p, TEXT.tier);
-    for (let t = 1; t <= 6; t++) this.opt(rt, `${t}`, () => a.setTier(t), () => ctx.tier === t);
     const rb = this.row(p, TEXT.build);
     this.opt(rb, TEXT.finished, () => { a.setConstruction(false); a.setDamaged(false); }, () => !ctx.construction && !ctx.damaged);
     this.opt(rb, TEXT.damaged, () => a.setDamaged(true), () => ctx.damaged, TEXT.damagedLong);

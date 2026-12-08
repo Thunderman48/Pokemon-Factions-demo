@@ -5,6 +5,7 @@ import type { Command } from '../src/sim/commands';
 import { diffDumps, dumpWorld, hashWorld } from '../src/sim/hash';
 import { Match } from '../src/sim/match';
 import { buildScene, ENEMY, PLAYER } from '../src/sim/scene';
+import { squadSize as squadSizeOf } from '../src/data';
 
 const scene = buildScene();
 
@@ -65,6 +66,73 @@ describe('determinism', () => {
     const changed = (m: Match) => script(m).map((c, k) => (k === 0 && c.c.t === 'move' ? { ...c, c: { ...c.c, x: c.c.x + 1 } } : c));
     const c = run(1, changed, 600, [600]);
     expect(c.hashes).not.toEqual(a.hashes);
+  });
+
+  /** A fight with every Phase 2 order and sandbox tool, on both sides (crits on, so the RNG is used too). */
+  function combatScript(m: Match): Command[] {
+    const w = m.world;
+    const p = scene.map.play;
+    const cx = p.x0 + 24, cy = p.y0 + 30;
+    let seq = 0;
+    const at = (tick: number, player: number, c: Command['c']): Command => ({ tick, player, seq: seq++, c });
+    // squads placed by the sandbox get the next ids in order, so the script can name them ahead
+    const n = w.nextId;
+    const ids = (k0: number, count: number, perSquad: number[]) => {
+      let id = n;
+      const out: number[] = [];
+      for (let k = 0; k < k0 + count; k++) { if (k >= k0) out.push(id); id += 1 + perSquad[k]; }
+      return out;
+    };
+    const species = ['eevee', 'porygon', 'kangaskhan', 'rattata', 'zigzagoon', 'porygon'];
+    const sizes = species.map((sp) => squadSizeOf(sp));
+    const blue = ids(0, 3, sizes), red = ids(3, 3, sizes);
+    return [
+      at(1, PLAYER, { t: 'sbSpawn', species: species[0], team: PLAYER, x: cx, y: cy }),
+      at(1, PLAYER, { t: 'sbSpawn', species: species[1], team: PLAYER, x: cx + 1.5, y: cy }),
+      at(1, PLAYER, { t: 'sbSpawn', species: species[2], team: PLAYER, x: cx + 3, y: cy }),
+      at(1, ENEMY, { t: 'sbSpawn', species: species[3], team: ENEMY, x: cx, y: cy + 12 }),
+      at(1, ENEMY, { t: 'sbSpawn', species: species[4], team: ENEMY, x: cx + 2, y: cy + 12 }),
+      at(1, ENEMY, { t: 'sbSpawn', species: species[5], team: ENEMY, x: cx + 4, y: cy + 12 }),
+      at(2, PLAYER, { t: 'sbSetRes', team: PLAYER, res: [300, 200, 1] }),
+      at(2, ENEMY, { t: 'sbSetTier', team: ENEMY, tier: 4 }),
+      at(10, PLAYER, { t: 'attackMove', squads: blue.slice(0, 2), x: cx + 1, y: cy + 10 }),
+      at(10, PLAYER, { t: 'patrol', squads: [blue[2]], x: cx + 3, y: cy + 8 }),
+      at(12, ENEMY, { t: 'hold', squads: red.slice(0, 2) }),
+      at(12, ENEMY, { t: 'attackList', squads: [red[2]], targets: blue }),
+      at(60, PLAYER, { t: 'reinforce', squads: [blue[0]] }),
+      at(61, PLAYER, { t: 'reinforceToggle', squads: [blue[1]] }),
+      at(80, ENEMY, { t: 'sbDamage', squad: blue[2], fraction: 0.25 }),
+      at(90, PLAYER, { t: 'sbBlast', x: cx + 2, y: cy + 11 }),
+      at(120, ENEMY, { t: 'sbHeal', squad: red[0], fraction: 1 }),
+      at(300, PLAYER, { t: 'sbReset' }),
+      at(310, PLAYER, { t: 'sbSpawn', species: 'porygon', team: PLAYER, x: cx, y: cy }),
+    ];
+  }
+
+  test('combat, orders and sandbox tools give the same game', () => {
+    const go = (cmds: (m: Match) => Command[]) => {
+      const m = new Match(scene, 4242);
+      m.world.critChance = 0.25;
+      for (const c of cmds(m)) m.schedule(c);
+      const hashes: string[] = [];
+      let faints = 0, hits = 0;
+      for (let t = 1; t <= 400; t++) {
+        m.step();
+        // the ids the script names are the squads the sandbox placed: their orders took
+        if (t === 13) expect(['attackMove', 'patrol', 'hold', 'attackList'].map((o) => m.world.squads.some((q) => q.order?.type === o))).toEqual([true, true, true, true]);
+        for (const e of m.world.events) { if (e.t === 'faint') faints++; else if (e.t === 'hit') hits++; }
+        m.world.events.length = 0;
+        if (t % 50 === 0) hashes.push(hashWorld(m.world));
+      }
+      return { m, hashes, faints, hits };
+    };
+    const a = go(combatScript);
+    const b = go((m) => JSON.parse(JSON.stringify(combatScript(m))) as Command[]);
+    expect(b.hashes).toEqual(a.hashes);
+    expect(diffDumps(dumpWorld(a.m.world), dumpWorld(b.m.world))).toBeNull();
+    // the script really fought (hits and faints happened) before the reset
+    expect(a.hits).toBeGreaterThan(10);
+    expect(a.faints).toBeGreaterThan(0);
   });
 
   test('orders for squads of another player are ignored', () => {
