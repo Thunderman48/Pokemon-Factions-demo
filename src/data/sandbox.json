@@ -1,0 +1,15 @@
+{
+  "_source": "Sandbox test tools (owner, 2026-12-07): fixed presets.",
+  "healFractions": [
+    0.25,
+    1
+  ],
+  "damageFractions": [
+    0.25,
+    1
+  ],
+  "blast": {
+    "hp": 100,
+    "radiusTiles": 2
+  }
+}

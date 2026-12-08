@@ -7,6 +7,8 @@ import items from './items.json';
 import party from './party.json';
 import research from './research.json';
 import speciesFile from './species.json';
+import anim from './anim.json';
+import sandbox from './sandbox.json';
 
 export type PokeClass = 'worker' | 'tank' | 'bruiser' | 'ranged' | 'supporter' | 'assassin' | 'none' | 'hero';
 export type Stage = 'first' | 'middle' | 'final' | 'single';
@@ -30,7 +32,12 @@ export interface Species {
   hero?: 'sub' | 'legend';
   /** Passive and skills on the command card (Option A where a slot has options). */
   kit?: Kit;
+  /** The PMD animation its normal attack plays (default 'attack'; Porygon: 'shoot'). */
+  attackAnim?: 'attack' | 'shoot';
 }
+
+/** Seconds from the start of an attack animation to its hit frame, and its whole length (from the sprites). */
+export interface AnimTiming { hitSec: number; totalSec: number }
 
 export interface PartySlot { kind: 'worker' | 'free' | 'sub' | 'legend'; species: string | null; tier: number }
 
@@ -43,6 +50,20 @@ export const DATA = {
   buildings,
   research: research as unknown as { lines: Record<string, [string, 'stones' | 'mega'][]>; classLines: string[]; plates: string[] },
   items: items.items as Record<string, string[]>,
+  anim: anim as unknown as Record<string, Record<string, AnimTiming>>,
+  sandbox,
+};
+
+/** Attack timing of a species' normal attack, or null if it has no attack animation. */
+export function attackTiming(species: string): AnimTiming | null {
+  const key = DATA.species[species]?.attackAnim ?? 'attack';
+  return DATA.anim[species]?.[key] ?? null;
+}
+
+/** Can this species attack (melee or ranged)? Workers and unknown ones can't. */
+export const canAttack = (species: string) => {
+  const a = DATA.species[species]?.attack;
+  return a === 'melee' || a === 'ranged';
 };
 
 /** Members in a full squad of this species (wiki/Combat.md placeholders: by evolution stage). */

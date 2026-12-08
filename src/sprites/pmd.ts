@@ -3,8 +3,9 @@
 import { CONFIG } from '../config';
 import { TEXT } from '../ui/strings';
 
-/** The PMD animations the game uses. */
-export type AnimName = 'idle' | 'walk' | 'attack';
+/** The PMD animations the game uses. Hurt, Faint and Shoot exist only for some species. */
+export type AnimName = 'idle' | 'walk' | 'attack' | 'hurt' | 'faint' | 'shoot';
+const OPTIONAL_ANIMS: AnimName[] = ['hurt', 'faint', 'shoot'];
 
 export interface AnimInfo {
   img: HTMLImageElement;
@@ -24,7 +25,8 @@ export interface SpeciesSprites {
   key: string;
   name: string;
   shadow: number; // PMD shadow size 0–2
-  anims: Record<AnimName, AnimInfo>;
+  /** idle, walk and attack always; hurt, faint and shoot when the sprite has them. */
+  anims: Record<'idle' | 'walk' | 'attack', AnimInfo> & Partial<Record<AnimName, AnimInfo>>;
   /** Feet position: px below the frame centre. */
   footY: number;
   /** Visible body box around the feet point, in sprite px (for clicking). */
@@ -60,13 +62,14 @@ export async function loadSprites(base = 'sprites/', onProgress?: (done: number,
   if (!res.ok) throw new Error(TEXT.loadError(`${base}manifest.json (${res.status})`));
   const manifest: Record<string, ManifestEntry> = await res.json();
   const out: Record<string, SpeciesSprites> = {};
-  const total = Object.keys(manifest).length * 3;
+  const want = (e: ManifestEntry) => (['idle', 'walk', 'attack', ...OPTIONAL_ANIMS] as AnimName[]).filter((n) => e.anims[n]);
+  const total = Object.values(manifest).reduce((s, e) => s + want(e).length, 0);
   let done = 0;
   onProgress?.(0, total);
   await Promise.all(
     Object.entries(manifest).map(async ([key, e]) => {
-      const anims = {} as Record<AnimName, AnimInfo>;
-      for (const name of ['idle', 'walk', 'attack'] as AnimName[]) {
+      const anims = {} as SpeciesSprites['anims'];
+      for (const name of want(e)) {
         const a = e.anims[name];
         const img = await loadImage(`${base}${key}/${a.file}`);
         onProgress?.(++done, total);
@@ -76,7 +79,7 @@ export async function loadSprites(base = 'sprites/', onProgress?: (done: number,
         anims[name] = info;
       }
       // feet: the Shadow-sheet marker where there is one, else the lowest pixel of the first facing-down frame
-      for (const a of Object.values(anims)) a.footY = a.anchor ? a.anchor[1] : scan(a).y1 - 1;
+      for (const a of Object.values(anims) as AnimInfo[]) a.footY = a.anchor ? a.anchor[1] : scan(a).y1 - 1;
       const { footY, box } = measure(anims.idle, anims.walk);
       out[key] = { key, name: e.name, shadow: e.shadow, anims, footY, box, portrait: e.portrait ? `${base}${key}/${e.portrait}` : null };
     }),

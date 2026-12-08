@@ -11,6 +11,7 @@ import { makeCanvas } from '../art/pixel';
 import { fbm } from '../render/util';
 import { getPixelPack } from '../packs';
 import { CHUNK, type BakeResult } from '../render/bake';
+import { DATA } from '../data';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
@@ -525,7 +526,7 @@ export class IsoView implements View {
         cx += sx; cnt++;
       }
       if (!cnt) continue;
-      drawHpBar(g, ox + (cx / cnt) * z, oy + top * z - 3, z, sq.hp);
+      drawHpBar(g, ox + (cx / cnt) * z, oy + top * z - 3, z, sq.hp / sq.maxHp);
     }
   }
 
@@ -540,11 +541,11 @@ export class IsoView implements View {
     return r;
   }
 
-  private frameTex(species: string, anim: 'idle' | 'walk' | 'attack', row: number, frame: number): Texture {
+  private frameTex(species: string, anim: AnimName, row: number, frame: number): Texture {
     const key = `${species}:${anim}:${row}:${frame}`;
     let t = frameCache.get(key);
     if (!t) {
-      const a = this.ctx.sprites[species].anims[anim];
+      const a = this.ctx.sprites[species].anims[anim]!;
       let sheet = sheetCache.get(a.img);
       if (!sheet) { sheet = nearest(Texture.from(a.img)); sheetCache.set(a.img, sheet); }
       t = new Texture({ source: sheet.source, frame: new Rectangle(frame * a.fw, row * a.fh, a.fw, a.fh) });
@@ -573,12 +574,12 @@ export class IsoView implements View {
       const [sx, sy] = this.proj.p(wx, wy, wz);
       const [dx, dy] = this.proj.screenDir(m.fx, m.fy);
       const st = this.animate(m);
-      const a = sp.anims[st.anim];
+      const a = sp.anims[st.anim]!;
       const row = pmdRow(dx, dy), fr = frameAt(a, st.t);
       u.body.texture = this.frameTex(m.squad.species, st.anim, row, fr);
       const rx = Math.round(sx), ry = Math.round(sy);
       // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
-      const [ax, ay] = frameAnchor(a, row, fr, st.anim === 'attack' ? CONFIG.units.attackLunge : 0);
+      const [ax, ay] = frameAnchor(a, row, fr, st.anim === 'attack' || st.anim === 'shoot' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
       u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
       const key = this.proj.keyAt(wx, wy, wz);
@@ -608,7 +609,14 @@ export class IsoView implements View {
     // start idles at different points so a squad doesn't breathe in step
     if (!st) { st = { anim: 'idle', t: hash2(m.id, 0, 11) * 2 }; this.unitAnims.set(m.id, st); }
     const sq = m.squad;
-    const next: AnimName = m.attacking ? 'attack' : len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25 ? 'walk' : 'idle';
+    // an attack plays once from the tick it started, sped up the same way as in the simulation
+    const sp = this.ctx.sprites[sq.species];
+    const atk: AnimName = DATA.species[sq.species]?.attackAnim === 'shoot' && sp.anims.shoot ? 'shoot' : 'attack';
+    if (m.atkStart >= 0) {
+      const t = (this.ctx.world.tick - 1 - m.atkStart + this.ctx.alpha) * DT * m.atkScale;
+      if (t >= 0 && t < sp.anims[atk]!.total) { st.anim = atk; st.t = t; return st; }
+    }
+    const next: AnimName = len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25 ? 'walk' : 'idle';
     if (next !== st.anim) { st.anim = next; st.t = 0; }
     else st.t += this.frameDt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
     return st;

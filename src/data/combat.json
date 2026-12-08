@@ -17,5 +17,7 @@
   },
   "critMultiplier": 1.5,
   "critChance": 0,
-  "reinforceSecondsPerMember": 5
+  "reinforceSeconds": 5,
+  "reinforceHealFraction": 0.1,
+  "_reinforce": "Reinforce (owner, 2026-12-07): one press heals reinforceHealFraction of max HP after reinforceSeconds; a double-tap turns on a toggle that repeats until full HP."
 }

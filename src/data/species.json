@@ -342,7 +342,8 @@
       "evolves": [
         "porygon2"
       ],
-      "attack": "ranged"
+      "attack": "ranged",
+      "attackAnim": "shoot"
     },
     "porygon2": {
       "class": "ranged",

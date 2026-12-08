@@ -6,9 +6,6 @@
   "catchUpFactor": 1.35,
   "buildingVisionTiles": 6,
   "fogRecalcMs": 150,
-  "testEnemyHp": [
-    1,
-    0.45,
-    0.15
-  ]
+  "doubleTapSeconds": 0.4,
+  "repathTicks": 10
 }

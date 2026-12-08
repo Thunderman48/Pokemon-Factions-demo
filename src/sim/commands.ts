@@ -1,13 +1,28 @@
 // Every player action is a command, applied by the simulation on a given tick. Players, the AI and the
 // network all go through here, so a match can be replayed (and checked) from its command list alone.
 // Coordinates are rounded to 1/256 tile when a command is made, so they survive any serialization exactly.
+import { DATA } from '../data';
 import type { World } from './world';
 
 export type Cmd =
   | { t: 'move'; squads: number[]; x: number; y: number }
   | { t: 'attack'; squads: number[]; target: number }
+  | { t: 'attackMove'; squads: number[]; x: number; y: number }
+  | { t: 'patrol'; squads: number[]; x: number; y: number }
+  | { t: 'hold'; squads: number[] }
+  | { t: 'attackList'; squads: number[]; targets: number[] }
   | { t: 'stop'; squads: number[] }
-  | { t: 'spawnMany'; count: number };
+  | { t: 'reinforce'; squads: number[] }
+  | { t: 'reinforceToggle'; squads: number[] }
+  | { t: 'spawnMany'; count: number }
+  // sandbox tools (any player may use them, on either side)
+  | { t: 'sbSpawn'; species: string; team: number; x: number; y: number }
+  | { t: 'sbHeal'; squad: number; fraction: number }
+  | { t: 'sbDamage'; squad: number; fraction: number }
+  | { t: 'sbBlast'; x: number; y: number }
+  | { t: 'sbSetRes'; team: number; res: [number, number, number] }
+  | { t: 'sbSetTier'; team: number; tier: number }
+  | { t: 'sbReset' };
 
 export interface Command {
   /** The tick the command is applied on (before that tick's movement). */
@@ -29,10 +44,28 @@ export const byOrder = (a: Command, b: Command) => a.player - b.player || a.seq 
 export function applyCommand(world: World, cmd: Command) {
   const c = cmd.c;
   const own = (ids: number[]) => ids.map((id) => world.squadById.get(id)).filter((s) => s && s.team === cmd.player) as NonNullable<ReturnType<World['squadById']['get']>>[];
+  const sq = (id: number) => world.squadById.get(id);
   switch (c.t) {
     case 'move': world.orderMove(own(c.squads), c.x, c.y); break;
     case 'attack': world.orderAttack(own(c.squads), c.target); break;
+    case 'attackMove': world.orderAttackMove(own(c.squads), c.x, c.y); break;
+    case 'patrol': world.orderPatrol(own(c.squads), c.x, c.y); break;
+    case 'hold': world.orderHold(own(c.squads)); break;
+    case 'attackList': world.orderAttackList(own(c.squads), c.targets); break;
     case 'stop': world.stop(own(c.squads)); break;
+    case 'reinforce': world.reinforce(own(c.squads)); break;
+    case 'reinforceToggle': world.reinforceToggle(own(c.squads)); break;
     case 'spawnMany': world.spawnMany(c.count); break;
+    case 'sbSpawn': world.spawnAt(c.species, c.team, c.x, c.y); break;
+    case 'sbHeal': { const s = sq(c.squad); if (s && DATA.sandbox.healFractions.includes(c.fraction)) world.heal(s, s.maxHp * c.fraction); break; }
+    case 'sbDamage': {
+      const s = sq(c.squad);
+      if (s && DATA.sandbox.damageFractions.includes(c.fraction)) world.damage(s, s.maxHp * c.fraction, s.members[0]?.id ?? 0, s.x, s.y);
+      break;
+    }
+    case 'sbBlast': world.blast(c.x, c.y, DATA.sandbox.blast.radiusTiles, DATA.sandbox.blast.hp); break;
+    case 'sbSetRes': if (world.teams[c.team]) world.teams[c.team].res = [c.res[0], c.res[1], c.res[2]]; break;
+    case 'sbSetTier': if (world.teams[c.team] && c.tier >= 1 && c.tier <= 6) world.teams[c.team].tier = c.tier; break;
+    case 'sbReset': world.reset(); break;
   }
 }

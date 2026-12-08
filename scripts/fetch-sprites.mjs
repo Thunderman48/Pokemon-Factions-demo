@@ -17,6 +17,8 @@ const SPECIES = [
 const WANT = ['Walk', 'Idle', 'Attack'];
 // used when they exist (Faint is missing for some species; the game then plays Hurt instead)
 const OPTIONAL = ['Hurt', 'Faint'];
+// extra animations only some species use (Porygon's ranged attack plays Shoot: owner, 2026-12-07)
+const EXTRA = { porygon: ['Shoot'] };
 
 async function get(url, binary = false) {
   const r = await fetch(url);
@@ -56,11 +58,11 @@ for (const s of SPECIES) {
   const shadow = +(xml.match(/<ShadowSize>(\d+)<\/ShadowSize>/) || [0, 1])[1];
   const all = parseAnims(xml);
   const entry = { name: s.name, id: s.id, shadow, anims: {} };
-  for (const want of [...WANT, ...OPTIONAL]) {
+  for (const want of [...WANT, ...OPTIONAL, ...(EXTRA[s.key] ?? [])]) {
     let a = all[want];
     let src = want;
     while (a && a.copyOf) { src = a.copyOf; a = all[src]; }
-    if (!a && OPTIONAL.includes(want)) continue;
+    if (!a && !WANT.includes(want)) continue;
     if (!a) throw new Error(`${s.name} has no ${want}`);
     const file = `${src}-Anim.png`;
     await writeFile(`${dir}/${file}`, await get(`${BASE}/sprite/${s.id}/${file}`, true));
@@ -82,11 +84,22 @@ for (const s of SPECIES) {
   for (const r of rows) {
     if (r[2] !== 'CUR') continue;
     const anims = (r[4] || '').split(',');
-    for (const w of [...WANT, ...OPTIONAL]) if (anims.includes(w)) used[w] = { author: r[1], license: r[3] };
+    for (const w of [...WANT, ...OPTIONAL, ...(EXTRA[s.key] ?? [])]) if (anims.includes(w)) used[w] = { author: r[1], license: r[3] };
   }
   credits.push({ s, used, rows, portrait, prow });
 }
 await writeFile('public/sprites/manifest.json', JSON.stringify(manifest, null, 1));
+// attack timings for the simulation (it can't read sprites): seconds to the hit frame and the whole animation
+const anim = { _source: 'Written by scripts/fetch-sprites.mjs from the PMD AnimData (frame durations are 1/60 s).' };
+const secs = (a, upTo) => a.durations.slice(0, upTo).reduce((x, y) => x + y, 0) / 60;
+for (const [key, e] of Object.entries(manifest)) {
+  anim[key] = {};
+  for (const name of ['attack', 'shoot']) {
+    const a = e.anims[name];
+    if (a) anim[key][name] = { hitSec: secs(a, a.hit ?? 0), totalSec: secs(a, a.durations.length) };
+  }
+}
+await writeFile('src/data/anim.json', JSON.stringify(anim, null, 2) + '\n');
 
 const who = (id) => {
   if (id === 'CHUNSOFT') return 'Spike Chunsoft';
@@ -102,7 +115,7 @@ const lic = (l) => ({
 
 let md = `# Credits\n\nPokémon sprites come from the [PMD Collab SpriteCollab](https://github.com/PMDCollab/SpriteCollab) repository ([sprites.pmdcollab.org](https://sprites.pmdcollab.org/)). The PMD Collab asks that every artist is credited. Fan-made sprites there are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit required, non-commercial only). Sprites marked as official are ripped from the Pokémon Mystery Dungeon games and belong to their owners.\n\nPokémon and all related names and characters belong to Nintendo, The Pokémon Company and GAME FREAK. This is a personal, non-commercial fan test.\n\n## Sprites used\n\nEach animation also has a \`-Shadow.png\` sheet from the same set (it marks where the Pokémon stands in each frame); it has the same artist and license as its animation.\n\n| Pokémon | SpriteCollab ID | Animation | Artist | License |\n| --- | --- | --- | --- | --- |\n`;
 for (const { s, used, portrait } of credits) {
-  for (const w of [...WANT, ...OPTIONAL]) {
+  for (const w of [...WANT, ...OPTIONAL, ...(EXTRA[s.key] ?? [])]) {
     if (!manifest[s.key].anims[w.toLowerCase()]) continue;
     const u = used[w] || { author: 'unknown', license: 'unknown' };
     md += `| ${s.name} | ${s.id} | ${w} | ${who(u.author)} | ${lic(u.license)} |\n`;

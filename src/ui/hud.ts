@@ -354,7 +354,7 @@ export class Hud {
       p.btn.classList.toggle('alive', n > 0);
       p.count.textContent = n ? `${n}` : '';
       const sq = p.species ? mine.filter((q) => q.species === p.species) : [];
-      p.btn.style.setProperty('--hp', `${sq.length ? Math.round((sq.reduce((a, q) => a + q.hp, 0) / sq.length) * 100) : 0}%`);
+      p.btn.style.setProperty('--hp', `${sq.length ? Math.round((sq.reduce((a, q) => a + q.hp / q.maxHp, 0) / sq.length) * 100) : 0}%`);
       const name = p.species ? pokeName(p.species) : '';
       const kind = TEXT.partySlot[DATA.party[this.partyCells.indexOf(p)].kind];
       p.btn.title = !p.species ? `${kind}: ${TEXT.partyEmpty}` : tier < p.tier ? `${kind}: ${TEXT.heroLocked(name, p.tier)}` : `${kind}: ${name}. ${TEXT.partyAlive(n)}`;
@@ -388,7 +388,7 @@ export class Hud {
       const cell = el('button', 'party-cell');
       cell.title = `${pokeName(s.species)} (${s.members.length})`;
       if (sp.portrait) cell.appendChild(img(sp.portrait, 'party-icon'));
-      cell.append(el('span', 'party-count', `${s.members.length}`), hpBar(s.hp, false));
+      cell.append(el('span', 'party-count', `${s.members.length}`), hpBar(s.hp / s.maxHp, false));
       // StarCraft: click selects just that squad, Shift+click drops it from the selection
       cell.addEventListener('click', (e) => {
         if (e.shiftKey) this.ctx.sel.remove(s);
@@ -410,7 +410,7 @@ export class Hud {
     const name = el('div', 'sel-name', pokeName(s.species));
     if (enemy) name.appendChild(el('span', 'sel-tag enemy', TEXT.enemy));
     const cls = TEXT.classes[kit?.cls ?? 'none'];
-    info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp, true));
+    info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp / s.maxHp, true));
     // member pips: how many of the squad's Pokémon are alive (Reinforce brings the rest back)
     const max = squadSize(s.species);
     if (max > 1) {

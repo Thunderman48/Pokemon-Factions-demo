@@ -36,6 +36,7 @@ Each animation also has a `-Shadow.png` sheet from the same set (it marks where 
 | Porygon | 0137 | Idle | Spike Chunsoft | Official game sprite (see note) |
 | Porygon | 0137 | Attack | Spike Chunsoft | Official game sprite (see note) |
 | Porygon | 0137 | Hurt | Spike Chunsoft | Official game sprite (see note) |
+| Porygon | 0137 | Shoot | Spike Chunsoft | Official game sprite (see note) |
 | Porygon | 0137 | Portrait (Normal) | Emmuffin (https://twitter.com/Ernmuffin) | PMD Collab license (CC BY-NC 4.0 terms: credit, non-commercial) |
 | Rattata | 0019 | Walk | Spike Chunsoft | Official game sprite (see note) |
 | Rattata | 0019 | Idle | Spike Chunsoft | Official game sprite (see note) |

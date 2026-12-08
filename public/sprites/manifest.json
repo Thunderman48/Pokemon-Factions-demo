@@ -338,6 +338,28 @@
      2,
      8
     ]
+   },
+   "shoot": {
+    "file": "Shoot-Anim.png",
+    "shadowFile": "Shoot-Shadow.png",
+    "fw": 40,
+    "fh": 48,
+    "hit": 2,
+    "durations": [
+     2,
+     2,
+     6,
+     1,
+     1,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2,
+     2
+    ]
    }
   },
   "portrait": "portrait.png"
