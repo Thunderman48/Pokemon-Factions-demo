@@ -5,6 +5,7 @@
 // - tier badge and match clock; party strip (Party Bar layout); idle-worker button (StarCraft II);
 // - console: minimap, selection panel, portrait and the 4 × 3 command card.
 // Skin: Pokémon menu boxes and the battle HP bar (src/style.css, src/ui/skins/). Icons are pixel art drawn in code.
+import { CONFIG } from '../config';
 import { DATA, squadSize } from '../data';
 import type { Controls } from '../input/controls';
 import type { Building } from '../sim/map';
@@ -51,6 +52,7 @@ export class Hud {
   private frames = 0;
   private fpsAcc = 0;
   private slowAcc = 1;
+  private groupBars: HTMLDivElement[];
   /** Removes the window listeners when the HUD is rebuilt (language change). */
   private ac = new AbortController();
   private ro: ResizeObserver;
@@ -137,6 +139,24 @@ export class Hud {
     this.idleBtn.appendChild(this.idleCount);
     this.idleBtn.addEventListener('click', () => this.selectIdleWorker());
 
+    // ---------- control groups (StarCraft II's group tabs above the console; rows in the Party Bar) ----------
+    this.groupBars = [el('div', 'box group-bar sc'), el('div', 'group-bar party-groups')];
+    for (const bar of this.groupBars)
+      for (let g = 1; g <= 9; g++) {
+        const b = el('button', 'group-btn');
+        b.title = TEXT.groupLong(g);
+        b.append(el('span', 'group-num', `${g}`), img('', 'group-icon'), el('span', 'group-count', ''));
+        // tap or click selects (twice quickly jumps the camera); a long press saves the selection (touch)
+        let timer = 0, saved = false;
+        b.addEventListener('pointerdown', () => { saved = false; timer = window.setTimeout(() => { saved = true; this.controls.group(g, 'save'); navigator.vibrate?.(15); }, CONFIG.input.longPressMs); });
+        const cancel = () => clearTimeout(timer);
+        b.addEventListener('pointerup', cancel);
+        b.addEventListener('pointerleave', cancel);
+        b.addEventListener('click', (e) => { if (saved) return; this.controls.group(g, e.ctrlKey || e.metaKey ? 'save' : e.shiftKey ? 'add' : 'select'); });
+        bar.appendChild(b);
+      }
+    party.appendChild(this.groupBars[1]);
+
     this.status = el('div', 'box status');
     this.status.style.display = 'none';
     this.hint = el('div', 'box target-hint');
@@ -164,8 +184,8 @@ export class Hud {
     this.deselect = el('button', 'box deselect', TEXT.deselect);
     this.deselect.addEventListener('click', () => this.clearSelection());
 
-    root.append(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.status, this.hint, this.console, this.tooltip.el, this.deselect);
-    shield(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.console, this.tooltip.el, this.deselect);
+    root.append(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.groupBars[0], this.status, this.hint, this.console, this.tooltip.el, this.deselect);
+    shield(topLeft, topCenter, topRight, this.help, party, this.idleBtn, this.groupBars[0], this.console, this.tooltip.el, this.deselect);
 
     // keep the camera centred on the part of the screen the layout's bottom block leaves free
     const inset = () => this.measureInset();
@@ -269,6 +289,8 @@ export class Hud {
     if (c.id === 'back') { this.subs.pop(); this.tooltip.hide(); return; }
     if (c.sub) { this.subs.push(c.sub); this.tooltip.hide(); return; }
     if (c.wired === 'stop') { this.controls.stopSelected(); return; }
+    if (c.wired === 'hold') { this.controls.holdSelected(); return; }
+    if (c.wired === 'reinforce') { this.controls.reinforceSelected(); return; }
     if (c.wired) { this.controls.setTargeting(this.controls.targeting === c.wired ? null : c.wired); return; }
     // not built yet: say so (on touch there is no hover, so the tap shows the tooltip)
     this.showTip(c, true);
@@ -338,7 +360,23 @@ export class Hud {
       this.slowAcc = 0;
       this.drawPanel(sel);
       this.updateTop();
+      this.updateGroups();
     }
+  }
+
+  /** Group buttons: the first squad's portrait and how many squads, dim when empty. */
+  private updateGroups() {
+    const sel = this.ctx.sel, w = this.ctx.world;
+    for (const bar of this.groupBars)
+      bar.querySelectorAll<HTMLButtonElement>('.group-btn').forEach((b, k) => {
+        const ids = sel.groups[k + 1].filter((id) => w.squadById.has(id));
+        const first = ids.length ? w.squadById.get(ids[0])! : null;
+        b.classList.toggle('empty', !first);
+        const icon = b.querySelector<HTMLImageElement>('.group-icon')!;
+        const src = first ? this.ctx.sprites[first.species]?.portrait ?? '' : '';
+        if (icon.getAttribute('src') !== src) { if (src) icon.src = src; else icon.removeAttribute('src'); }
+        b.querySelector('.group-count')!.textContent = ids.length > 1 ? `${ids.length}` : '';
+      });
   }
 
   private updateTop() {

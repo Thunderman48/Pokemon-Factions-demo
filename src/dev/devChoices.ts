@@ -12,6 +12,10 @@ const CHOICES: DevChoice[] = [
   // values Claude proposed, waiting for the owner's pick
   { id: 'ballSize', options: ['small', 'large'], value: 'small' },
   { id: 'dmgSize', options: ['small', 'medium'], value: 'small' },
+  // the box drawn by a right drag (box attack): red like StarCraft's attack colour, or the same as box select
+  { id: 'attackBox', options: ['red', 'white'], value: 'red' },
+  // the sandbox Area blast shows its area as a ring for a moment, or nothing
+  { id: 'blastRing', options: ['ring', 'none'], value: 'ring' },
 ];
 
 export const devChoices = () => CHOICES;

@@ -101,6 +101,7 @@ export const en = {
   dmgNumbers: 'DAMAGE NUMBERS',
   dmgNumberModes: { off: 'Off', merged: 'Merged', perHit: 'Per hit' } as Record<string, string>,
   dmgNumbersLong: 'Numbers over Pokémon that are hit. Merged: a squad\'s hits over half a second add up into one number. Per hit: one number per hit',
+  groupLong: (g: number) => `Control group ${g}: tap or press ${g} to select (twice quickly: jump there). Long-press or Ctrl+${g}: save the selection. Shift+${g}: add to it`,
   fog: 'FOG',
   on: 'ON',
   off: 'OFF',

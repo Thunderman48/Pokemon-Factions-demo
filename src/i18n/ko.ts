@@ -103,6 +103,7 @@ export const ko: Strings = {
   dmgNumbers: '피해 숫자',
   dmgNumberModes: { off: '끄기', merged: '합쳐서', perHit: '공격마다' } as Record<string, string>,
   dmgNumbersLong: '맞은 포켓몬 위에 피해량을 보여 줍니다. 합쳐서: 한 부대가 0.5초 동안 받은 피해를 한 숫자로 더합니다. 공격마다: 공격 하나에 숫자 하나',
+  groupLong: (g: number) => `부대 지정 ${g}: 누르거나 ${g} 키로 선택 (빠르게 두 번: 그곳으로 이동). 길게 누르거나 Ctrl+${g}: 지금 선택을 저장. Shift+${g}: 추가`,
   fog: '전장의 안개',
   on: '켜기',
   off: '끄기',

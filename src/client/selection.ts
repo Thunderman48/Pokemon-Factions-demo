@@ -28,5 +28,14 @@ export class Selection {
   selectBuilding(b: Building | null) { this.ids.clear(); this.building = b; }
 
   /** Drops squads that no longer exist. */
-  prune(world: World) { for (const id of [...this.ids]) if (!world.squadById.has(id)) this.ids.delete(id); }
+  prune(world: World) {
+    for (const id of [...this.ids]) if (!world.squadById.has(id)) this.ids.delete(id);
+    for (let g = 0; g < this.groups.length; g++) this.groups[g] = this.groups[g].filter((id) => world.squadById.has(id));
+  }
+
+  // ---------- control groups 1–9 (StarCraft: Ctrl+n saves, n selects, Shift+n adds, double-tap jumps) ----------
+  readonly groups: number[][] = Array.from({ length: 10 }, () => []);
+  saveGroup(g: number) { this.groups[g] = [...this.ids]; }
+  addToGroup(g: number) { for (const id of this.ids) if (!this.groups[g].includes(id)) this.groups[g].push(id); }
+  selectGroup(g: number, world: World) { this.set(this.groups[g].map((id) => world.squadById.get(id)).filter((s): s is Squad => !!s)); }
 }

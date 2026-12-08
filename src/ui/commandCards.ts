@@ -18,7 +18,7 @@ export interface Cmd {
   icon: string;
   key?: string;
   /** The orders that work in this test. */
-  wired?: 'move' | 'attack' | 'stop';
+  wired?: 'move' | 'attack' | 'stop' | 'patrol' | 'hold' | 'reinforce';
   /** Opens another card. */
   sub?: string;
   /** Why it can't be used (padlock on the button). */
@@ -68,13 +68,13 @@ function squadCard(sq: Squad): Card {
     // workers can't fight (wiki: Normal workers can't attack): Gather and Return in Attack's place
     return pad([
       c('move', 'move', { key: 'M', wired: 'move' }), c('stop', 'stop', { key: 'S', wired: 'stop' }), c('gather', 'gather'), c('returnCargo', 'returnCargo'),
-      c('hold', 'hold'), c('reinforce', 'reinforce', { cost: ['berries'] }), evolveBtn(sq.species), c('build', 'build', { sub: 'build' }),
+      c('hold', 'hold', { key: 'H', wired: 'hold' }), c('reinforce', 'reinforce', { cost: ['berries'], wired: 'reinforce' }), evolveBtn(sq.species), c('build', 'build', { sub: 'build' }),
       ...skills(sq.species), c('shelter', 'shelter', { lock: TEXT.locks.research }),
     ]);
   }
   return pad([
-    c('move', 'move', { key: 'M', wired: 'move' }), c('stop', 'stop', { key: 'S', wired: 'stop' }), c('attack', 'attack', { key: 'A', wired: 'attack' }), c('patrol', 'patrol'),
-    c('hold', 'hold'), c('reinforce', 'reinforce', { cost: ['berries'] }), evolveBtn(sq.species), megaBtn,
+    c('move', 'move', { key: 'M', wired: 'move' }), c('stop', 'stop', { key: 'S', wired: 'stop' }), c('attack', 'attack', { key: 'A', wired: 'attack' }), c('patrol', 'patrol', { key: 'P', wired: 'patrol' }),
+    c('hold', 'hold', { key: 'H', wired: 'hold' }), c('reinforce', 'reinforce', { cost: ['berries'], wired: 'reinforce' }), evolveBtn(sq.species), megaBtn,
     ...skills(sq.species), null,
   ]);
 }

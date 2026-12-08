@@ -40,3 +40,8 @@ body[data-layout="party"] .card { margin-left: auto; }
   body[data-layout="party"] .selection { height: auto; align-self: stretch; margin-left: 0; }
   body[data-layout="party"] .idle-btn { bottom: auto; top: 500px; }
 }
+
+/* control groups as rows under the party rows (owner, 2026-12-07) */
+body[data-layout="party"] .group-bar.sc { display: none; }
+body[data-layout="party"] .party-groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 6px; }
+body[data-layout="party"] .party-groups .group-btn { width: auto; height: 30px; }

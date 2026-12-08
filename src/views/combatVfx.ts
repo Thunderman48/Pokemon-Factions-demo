@@ -135,7 +135,7 @@ export class CombatVfx {
       if (mode !== 'off') this.addNumber(e.squadId, e.damage, e.crit, x, y - 22, time, mode);
     } else if (e.t === 'sendOut') {
       this.sendOuts.set(e.memberId, time);
-    } else if (e.t === 'blast') {
+    } else if (e.t === 'blast' && devChoice('blastRing') === 'ring') {
       const [x, y] = at(e.x, e.y, e.z);
       this.blasts.push({ x, y, r: e.radius, start: time });
     }
