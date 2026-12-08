@@ -36,12 +36,14 @@ export interface Species {
   attackAnim?: 'attack' | 'shoot';
   /** Which original move its normal attack's effect copies (owner, 2026-12-08); missing = the shared impact. */
   attackFx?: AttackFx;
+  /** Ranged attacks: 'beam' hits at once on the hit frame (Porygon's Digital beam); otherwise a homing projectile. */
+  rangedKind?: 'beam' | 'projectile';
 }
 
 export type AttackFx = 'tackle' | 'headbutt' | 'bite' | 'cometPunch' | 'bodySlam';
 
 /** Seconds from the start of an attack animation to its hit frame, and its whole length (from the sprites). */
-export interface AnimTiming { hitSec: number; totalSec: number }
+export interface AnimTiming { hitSec: number; totalSec: number; /** when the hit frame ends (e.g. after a charge-up) */ hitEndSec?: number }
 
 export interface PartySlot { kind: 'worker' | 'free' | 'sub' | 'legend'; species: string | null; tier: number }
 

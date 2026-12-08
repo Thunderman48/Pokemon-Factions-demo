@@ -51,6 +51,11 @@ await p.keyboard.press('p');
 await p.mouse.click(300, 300);
 await p.waitForTimeout(200);
 r.patrol = await p.evaluate((ids) => ids.map((id) => window['pokemon-factions'].world.squadById.get(id)?.order?.type ?? null), ids.eevees);
+// G + click: move only (ignores enemies; owner, 2026-12-08)
+await p.keyboard.press('g');
+await p.mouse.click(320, 300);
+await p.waitForTimeout(200);
+r.moveOnly = await p.evaluate((ids) => ids.map((id) => window['pokemon-factions'].world.squadById.get(id)?.order?.type ?? null), ids.eevees);
 await p.screenshot({ path: `${out}/groups-sc.png` });
 await p.goto(url + '?play&lang=en&layout=party');
 await p.waitForFunction(() => window.__gameReady, null, { timeout: 90000 });

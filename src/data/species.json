@@ -346,7 +346,8 @@
         "porygon2"
       ],
       "attack": "ranged",
-      "attackAnim": "shoot"
+      "attackAnim": "shoot",
+      "rangedKind": "beam"
     },
     "porygon2": {
       "class": "ranged",
@@ -597,5 +598,6 @@
       "hero": "legend"
     }
   },
-  "_attackFx": "Which original move each Pokémon's normal-attack effect copies (owner, 2026-12-08). Missing: the shared impact only."
+  "_attackFx": "Which original move each Pokémon's normal-attack effect copies (owner, 2026-12-08). Missing: the shared impact only.",
+  "_rangedKind": "Ranged attacks: 'beam' hits at once on the hit frame; otherwise a homing projectile. Porygon: Digital beam (owner, 2026-12-08)."
 }

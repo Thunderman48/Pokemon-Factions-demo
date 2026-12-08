@@ -7,5 +7,6 @@
   "buildingVisionTiles": 6,
   "fogRecalcMs": 150,
   "doubleTapSeconds": 0.4,
-  "repathTicks": 10
+  "repathTicks": 10,
+  "retargetTicks": 4
 }

@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://localhost:5173/';
-const ALL = ['pixel', 'hd2d', 'smooth', 'toon', 'gameboy', 'pmd', 'lowres', 'dither'];
+const ALL = ['pmd', 'hd2d', 'smooth', 'toon', 'lowres', 'dither'];
 const styles = process.argv.slice(3).length ? process.argv.slice(3) : ALL;
 const b = await chromium.launch();
 const rows = [];
@@ -18,7 +18,7 @@ for (const style of styles) {
     const pf = window['pokemon-factions'], w = pf.world, P = w.map.play;
     // 'off': the same fight with no combat effects drawn (the baseline)
     if (style === 'off') { pf.view.combat.draw = () => {}; pf.view.combat.handle = () => {}; }
-    else (await import('/src/dev/devChoices.ts')).setDevChoice('vfxStyle', style);
+    else (await import('/src/vfx/settings.ts')).setVfxStyleId(style);
     pf.ctx.fog.enabled = false; pf.ctx.dmgNumbers = 'merged';
     const cx = P.x0 + 24, cy = P.y0 + 58;
     const mine = ['eevee', 'zigzagoon', 'porygon', 'kangaskhan', 'rattata'];

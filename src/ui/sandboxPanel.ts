@@ -247,7 +247,7 @@ export class SandboxPanel {
     for (const v of ['off', 'merged', 'perHit'] as const)
       this.opt(rn, TEXT.dmgNumberModes[v], () => this.actions.setDmgNumbers(v), () => this.ctx.dmgNumbers === v, TEXT.dmgNumbersLong);
     const rr = this.row(p, TEXT.sb.reset);
-    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); this.syncRangedModeAfterReset(); }, undefined, TEXT.sb.resetLong);
+    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); this.syncFireTiming(true); }, undefined, TEXT.sb.resetLong);
   }
 
   // ---------------- DEV: the owner's open choices ----------------
@@ -259,25 +259,20 @@ export class SandboxPanel {
       const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
-        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); if (c.id === 'porygonAttack') this.syncRangedMode(); }, () => c.value === o);
+        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); if (c.id === 'porygonFire') this.syncFireTiming(); }, () => c.value === o);
     }
     // one squad of every Pokémon that can attack, facing an enemy row, to compare every move at once
     const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong);
     this.opt(rt, TEXT.sb.testFightBtn, () => this.testFight(), undefined, TEXT.sb.testFightLong);
-    this.syncRangedMode();
+    this.syncFireTiming();
   }
 
-  /** Reset puts the match back to projectiles; Dev Mode keeps the beam picked for Porygon. */
-  private syncRangedModeAfterReset() {
+  /** Porygon's fire moment (Dev Mode test, owner 2026-12-08) is a match setting, so it goes through a command.
+   *  `afterReset`: a Reset puts it back to the hit frame, so send the choice again. */
+  private syncFireTiming(afterReset = false) {
     if (this.ctx.mode !== 'dev') return;
-    if (devChoice('porygonAttack').endsWith('Beam')) this.ctx.issue({ t: 'sbSetRangedMode', mode: 'beam' });
-  }
-
-  /** A beam picked for Porygon makes the match's ranged attacks instant beams (owner, 2026-12-08), through a command. */
-  private syncRangedMode() {
-    if (this.ctx.mode !== 'dev') return;
-    const mode = devChoice('porygonAttack').endsWith('Beam') ? 'beam' : 'projectile';
-    if (this.ctx.world.rangedMode !== mode) this.ctx.issue({ t: 'sbSetRangedMode', mode });
+    const late = devChoice('porygonFire') === 'afterCharge';
+    if (afterReset ? late : this.ctx.world.lateFire !== late) this.ctx.issue({ t: 'sbSetFireTiming', late });
   }
 
   private testFight() {

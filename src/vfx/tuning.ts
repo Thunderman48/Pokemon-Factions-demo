@@ -15,13 +15,13 @@ export const TUNE = {
   bodyLiftMax: 16,
 
   // ---------- hurt flash and hit nudge ----------
-  /** Hurt flash (owner, 2026-12-08: stronger, not longer): stays 0.15 s; 75% or 100% white is a Dev Mode choice. */
+  /** Hurt flash (owner, 2026-12-08: stronger, not longer, 75% white for 0.15 s). */
   flashSec: 0.15,
-  flashAlpha: { '75': 0.75, '100': 1 } as Record<string, number>,
+  flashAlpha: 0.75,
   /** Game Boy style: the flash blinks on and off (the Gen 1 blink) at this rate. */
   blinkHz: 30,
-  /** Hit nudge (owner chose to have it; size is a Dev Mode choice): pushed away from the attacker, then back. */
-  nudgePx: { small: 1, large: 2 } as Record<string, number>,
+  /** Hit nudge (owner, 2026-12-08: small): pushed away from the attacker, then back. */
+  nudgePx: 1,
   nudgeOutSec: 0.05,
   nudgeBackSec: 0.15,
   /** Headbutt pushes harder; Body Slam squashes the target (Showdown: half height for 200 ms). */
@@ -61,10 +61,8 @@ export const TUNE = {
   /** Height above the ground that projectiles and beams fly at, in levels. */
   lift: 0.45,
   digitalBolt: { trail: 6, step: 2, head: 2 },
-  triAttack: { orbit: 4, spin: 14, orbPx: 2 },
-  psybeam: { ringEverySec: 0.04, ringLife: 0.22, ringPx: 4 },
-  /** Beams (owner, 2026-12-08: instant hit): how long a beam stays on screen after it fires. */
-  beam: { sec: 0.22, width: 2, twist: 3, twistFreq: 0.45, ringSpacing: 7 },
+  /** Porygon's Digital beam (owner, 2026-12-08: instant hit): how long it stays on screen after it fires. */
+  beam: { sec: 0.22, width: 2 },
 
   // ---------- colours ----------
   /** Normal-type hits: white core, warm yellow mid, orange accent (one dominant hue, small accents). */
@@ -94,8 +92,8 @@ export const TUNE = {
   dmgMergeSec: 0.5,
 
   // ---------- Poké Balls (owner: a small 3D-looking ball beside the Pokémon, a drain in and out) ----------
-  /** Ball diameter in px (Dev Mode: small or large). */
-  ballPx: { small: 10, large: 14 } as Record<string, number>,
+  /** Ball diameter in px (owner, 2026-12-08: very small; 6 / 7 / 8 to try in Dev Mode). */
+  ballPx: { '6': 6, '7': 7, '8': 8 } as Record<string, number>,
   /** Where the ball sits: this far to the side of the Pokémon's feet. */
   ballSide: 11,
   /** Recall and send-out both take about 0.6 s (owner, 2026-12-07). */

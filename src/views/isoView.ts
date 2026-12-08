@@ -665,6 +665,7 @@ export class IsoView implements View {
       visible,
       tilePx: this.proj.T,
     };
+    // (the attack animation is drawn from the previous tick, like the units, so a hit shown now matches its hit frame)
     for (const e of w.events) {
       if (e.t === 'faint') this.addCorpse(e);
       else this.combat.handle(e, this.time, helpers, this.ctx.dmgNumbers);

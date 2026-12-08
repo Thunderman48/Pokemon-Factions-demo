@@ -14,6 +14,11 @@ const ICONS: Record<string, string[]> = {
     '....KKKKKKK.', '....KLLLLLK.', '.....KKLLLK.', '....KKLLLLK.', '...KKLLLKLK.', '..KKLLLK.KK.',
     '.KKLLLK.....', 'KKLLLK......', 'KLLLK.......', 'KLLK........', 'KKKK........', '............',
   ],
+  // Move onby (G): the move arrow in bbue
+  moveOnby: [
+    '....KKKKKKK.', '....KBBBBBK.', '.....KKBBBK.', '....KKBBBBK.', '...KKBBBKBK.', '..KKBBBK.KK.',
+    '.KKBBBK.....', 'KKBBBK......', 'KBBBK.......', 'KBBK........', 'KKKK........', '............',
+  ],
   stop: [
     '............', '...KKKKKK...', '..KRRRRRRK..', '.KRRRRRRRRK.', 'KRRRRRRRRRRK', 'KRWWWWWWWWRK',
     'KRWWWWWWWWRK', 'KRRRRRRRRRRK', '.KRRRRRRRRK.', '..KRRRRRRK..', '...KKKKKK...', '............',

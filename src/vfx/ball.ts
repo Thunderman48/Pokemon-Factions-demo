@@ -6,7 +6,7 @@
 // Frames are cached per size, lid angle step and shading.
 import { Texture } from 'pixi.js';
 
-export type BallShade = 'steps' | 'dither' | 'gameboy';
+export type BallShade = 'steps' | 'dither';
 
 const cache = new Map<string, Texture>();
 /** The camera looks down at the ball at this angle (like the map). */
@@ -14,7 +14,6 @@ const TILT = 0.5;
 /** Light direction (from the upper left, in front). */
 const L = norm([-0.55, 0.65, 0.55]);
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const GB = [0x0f380f, 0x306230, 0x8bac0f, 0x9bbc0f];
 
 function norm(v: number[]) { const l = Math.hypot(v[0], v[1], v[2]); return v.map((x) => x / l); }
 
@@ -74,16 +73,12 @@ export function ballTexture(d: number, openDeg: number, shade: BallShade, glow: 
         v = l * 2 + (t - 0.5) * 0.9 > 1 ? (l > 0.7 ? 2 : 1) : 0;
       } else v = l > 0.72 ? 2 : l > 0.3 ? 1 : 0;
       let rgb = spec ? 0xffffff : v === 2 ? mat.lit : v === 1 ? mat.base : mat.dark;
-      if (shade === 'gameboy') {
-        const lum = (((rgb >> 16) & 255) * 0.3 + ((rgb >> 8) & 255) * 0.59 + (rgb & 255) * 0.11) / 255;
-        rgb = GB[Math.min(3, Math.floor(lum * 4))];
-      }
       const o = (py * W + px) * 4;
       img.data[o] = (rgb >> 16) & 255; img.data[o + 1] = (rgb >> 8) & 255; img.data[o + 2] = rgb & 255; img.data[o + 3] = 255;
       alpha[py * W + px] = 1;
     }
   // 1-px dark outline around the silhouette
-  const out = shade === 'gameboy' ? GB[0] : 0x181018;
+  const out = 0x181018;
   for (let py = 0; py < H; py++)
     for (let px = 0; px < W; px++) {
       if (alpha[py * W + px]) continue;

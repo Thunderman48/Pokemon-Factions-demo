@@ -6,13 +6,12 @@
 // Touch: drag pan, pinch zoom, hold-then-drag box select, tap select / order; Attack then drag = box attack.
 import { CONFIG } from '../config';
 import { DATA } from '../data';
-import { devChoice } from '../dev/devChoices';
 import { quant } from '../sim/commands';
 import type { Squad } from '../sim/world';
 import type { View, ViewCtx } from '../views/View';
 
 type TouchMode = 'pending' | 'pan' | 'box' | 'attackBox' | 'pinch' | 'done';
-export type Targeting = 'move' | 'attack' | 'patrol';
+export type Targeting = 'move' | 'moveOnly' | 'attack' | 'patrol';
 
 export class Controls {
   private keys = new Set<string>();
@@ -84,6 +83,7 @@ export class Controls {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && this.ctx.sel.size) {
       const k = e.key.toLowerCase();
       if (k === 'm') this.setTargeting('move');
+      else if (k === 'g') this.setTargeting('moveOnly');
       else if (k === 'a') this.setTargeting('attack');
       else if (k === 'p') this.setTargeting('patrol');
       else if (k === 's') this.stopSelected();
@@ -377,7 +377,7 @@ export class Controls {
     if (!v) return;
     const sel = this.selection();
     if (!sel.length) return;
-    const target = kind === 'move' || kind === 'patrol' ? null : v.pickSquad(sx, sy);
+    const target = kind === 'move' || kind === 'moveOnly' || kind === 'patrol' ? null : v.pickSquad(sx, sy);
     const ids = sel.map((s) => s.id);
     if (target && target.team !== this.ctx.localTeam) {
       this.ctx.issue({ t: 'attack', squads: ids, target: target.id });
@@ -390,6 +390,10 @@ export class Controls {
     if (kind === 'attack') {
       this.ctx.issue({ t: 'attackMove', squads: ids, x, y });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0xf04848 });
+    } else if (kind === 'moveOnly') {
+      this.ctx.issue({ t: 'moveOnly', squads: ids, x, y });
+      this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0x58a0f8 });
+      return;
     } else if (kind === 'patrol') {
       this.ctx.issue({ t: 'patrol', squads: ids, x, y });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0xf8e060 });
@@ -429,7 +433,8 @@ export class Controls {
     s.width = `${Math.abs(x1 - x0)}px`;
     s.height = `${Math.abs(y1 - y0)}px`;
     // the attack box's colour is a Dev Mode choice
-    this.boxEl.classList.toggle('attack', attack && devChoice('attackBox') === 'red');
+    // a box attack's frame is red (owner, 2026-12-08)
+    this.boxEl.classList.toggle('attack', attack);
   }
 
   private hideBox() {

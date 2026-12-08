@@ -48,7 +48,10 @@ export interface Member {
 }
 
 export type Order =
+  /** Move: fights enemies met on the way, then carries on (owner, 2026-12-08). */
   | { type: 'move'; x: number; y: number }
+  /** Move only: ignores enemies (owner, 2026-12-08: the G order). */
+  | { type: 'moveOnly'; x: number; y: number }
   | { type: 'attack'; target: number }
   | { type: 'attackMove'; x: number; y: number }
   | { type: 'patrol'; ax: number; ay: number; bx: number; by: number; leg: 0 | 1 }
@@ -109,8 +112,6 @@ export type SimEvent =
 
 /** Who made a hit, for the view's effects only. */
 export interface HitSource { id: number; species: string; x: number; y: number; z: number; ranged: boolean }
-export type RangedMode = 'projectile' | 'beam';
-export const RANGED_MODES: RangedMode[] = ['projectile', 'beam'];
 
 export interface TeamState { res: [number, number, number]; tier: number }
 
@@ -138,8 +139,9 @@ export class World {
   readonly rng: Rng;
   private stress: NonNullable<SceneDef['stress']>;
   private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number; src: HitSource | null }[] = [];
-  /** How ranged attacks work (a match setting, changed by a sandbox command): flying projectiles, or instant beams. */
-  rangedMode: RangedMode = 'projectile';
+  /** Dev Mode test (a match setting, changed by a sandbox command): ranged attacks fire when their animation's
+   *  hit frame ends (after Porygon's charge-up) instead of on the hit frame. */
+  lateFire = false;
 
   constructor(private scene: SceneDef, seed: number) {
     this.map = scene.map;
@@ -154,7 +156,7 @@ export class World {
     this.squads.length = 0; this.members.length = 0; this.projectiles.length = 0;
     this.squadById.clear(); this.memberById.clear(); this.pendingHits = [];
     for (const t of this.teams) { t.res = [0, 0, 0]; t.tier = 1; }
-    this.rangedMode = 'projectile';
+    this.lateFire = false;
     for (const s of this.scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
 
@@ -224,10 +226,16 @@ export class World {
     for (const m of sq.members) m.targetId = 0;
   }
 
-  /** Move: ignores enemies on the way (StarCraft). */
+  /** Move: walks to a point and fights enemies met on the way (owner, 2026-12-08). */
   orderMove(squads: Squad[], x: number, y: number) {
     for (const sq of squads) this.clearFight(sq);
     this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'move', x: d.x, y: d.y }; });
+  }
+
+  /** Move only: ignores enemies on the way (StarCraft's move; owner, 2026-12-08). */
+  orderMoveOnly(squads: Squad[], x: number, y: number) {
+    for (const sq of squads) this.clearFight(sq);
+    this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'moveOnly', x: d.x, y: d.y }; });
   }
 
   /** Attack-move: walk to a point, fighting every enemy met on the way (StarCraft A + ground). */
@@ -484,7 +492,7 @@ export class World {
   private chooseTarget(sq: Squad): number {
     const o = sq.order;
     if (!canAttack(sq.species)) return 0;
-    if (o?.type === 'move') return 0;
+    if (o?.type === 'moveOnly') return 0;
     if (o?.type === 'attack') return this.squadById.has(o.target) ? o.target : 0;
     if (o?.type === 'attackList') {
       o.targets = o.targets.filter((id) => this.squadById.has(id));
@@ -492,7 +500,7 @@ export class World {
       for (const id of o.targets) { const t = this.squadById.get(id)!; const d = dist2(sq.x, sq.y, t.x, t.y); if (d < bd) { bd = d; best = id; } }
       return best;
     }
-    // idle, attack-move, patrol, hold: keep chasing while the enemy stays in sight, else look for a new one
+    // idle, move, attack-move, patrol, hold: keep chasing while the enemy stays in sight, else look for a new one
     const cur = this.squadById.get(sq.engaged);
     if (cur && this.canSee(sq, cur)) {
       if (o?.type !== 'hold') return cur.id;
@@ -532,13 +540,13 @@ export class World {
       if (before !== sq.engaged || this.tick >= sq.repathAt) this.repathToTarget(sq, target);
     } else if (before) {
       // the fight is over: attack-move and patrol carry on, others stand where they are
-      if (o?.type === 'attackMove') this.pathTo([sq], o.x, o.y, () => {});
+      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {});
       else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
       else sq.path = [];
     }
     this.walk(sq);
     if (!sq.path.length && !target) {
-      if (o?.type === 'move' || o?.type === 'attackMove') sq.order = null;
+      if (o?.type === 'move' || o?.type === 'moveOnly' || o?.type === 'attackMove') sq.order = null;
       else if (o?.type === 'patrol') {
         o.leg = o.leg ? 0 : 1;
         this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
@@ -569,17 +577,7 @@ export class World {
     if (m.hitTick === this.tick) this.release(m);
 
     if (fighting) {
-      // the nearest member of the target squad (ties: lowest id, because members are in id order)
-      let e = this.memberById.get(m.targetId);
-      if (!e || e.squad !== targetSquad) {
-        let best: Member | undefined, bd = Infinity;
-        for (const c of targetSquad.members) {
-          const d = dist2(m.x, m.y, c.x, c.y);
-          if (d < bd) { bd = d; best = c; }
-        }
-        e = best;
-        m.targetId = best ? best.id : 0;
-      }
+      const e = this.memberTarget(m, targetSquad);
       if (e) {
         const reach = this.reach(sq);
         const dx = e.x - m.x, dy = e.y - m.y;
@@ -651,6 +649,39 @@ export class World {
     m.z = map.heightAt(m.x, m.y);
   }
 
+  /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
+   *  workers, looked at again every few ticks so a closer enemy takes over. An Attack order (or a box attack)
+   *  keeps it to that squad's members. Ties: the lowest id (members are in id order). */
+  private memberTarget(m: Member, targetSquad: Squad): Member | undefined {
+    const sq = m.squad, o = sq.order;
+    const cur = this.memberById.get(m.targetId);
+    const fixed = o?.type === 'attack' || o?.type === 'attackList';
+    const recheck = (this.tick + m.id) % DATA.engine.retargetTicks === 0;
+    if (cur && !recheck && (!fixed || cur.squad === targetSquad)) return cur;
+    let best: Member | undefined, bd = Infinity, bestFighter = false;
+    const consider = (c: Member, fighter: boolean) => {
+      const d = dist2(m.x, m.y, c.x, c.y);
+      if ((fighter && !bestFighter) || (fighter === bestFighter && d < bd)) { best = c; bd = d; bestFighter = fighter; }
+    };
+    if (fixed) for (const c of targetSquad.members) consider(c, true);
+    else {
+      for (const t of this.squads) {
+        if (t.team === sq.team || !t.members.length || !this.canSee(sq, t)) continue;
+        const fighter = canAttack(t.species);
+        if (bestFighter && !fighter) continue;
+        for (const c of t.members) consider(c, fighter);
+      }
+    }
+    // keep the current target unless the new one is really closer (no flicker between two at the same distance)
+    if (cur && best && best !== cur && this.memberById.has(cur.id) && (!fixed || cur.squad === targetSquad)) {
+      const dc = dist2(m.x, m.y, cur.x, cur.y);
+      const curFighter = canAttack(cur.squad.species);
+      if (curFighter === bestFighter && dc <= bd + 0.0625) best = cur;
+    }
+    m.targetId = best ? best.id : 0;
+    return best;
+  }
+
   /** Ticks one attack animation lasts (sped up to fit the attack interval when it is longer). */
   private swingTicks(m: Member) {
     const t = attackTiming(m.squad.species);
@@ -659,11 +690,15 @@ export class World {
 
   private startAttack(m: Member, e: Member) {
     const t = attackTiming(m.squad.species);
-    const total = t ? t.totalSec : 0, hitSec = t ? t.hitSec : 0;
+    const ranged = DATA.species[m.squad.species]?.attack === 'ranged';
+    // Dev Mode test: ranged attacks can fire when the hit frame ends (after Porygon's charge-up)
+    const total = t ? t.totalSec : 0, hitSec = t ? (this.lateFire && ranged && t.hitEndSec ? t.hitEndSec : t.hitSec) : 0;
     const window = ATTACK_INTERVAL * DT;
     m.atkScale = total > window ? total / window : 1;
     m.atkStart = this.tick;
-    m.cooldown = ATTACK_INTERVAL;
+    // a small random wait, ± with the same average, so members don't all strike at once (owner, 2026-12-08)
+    const jitter = C.attackJitterSec / DT;
+    m.cooldown = ATTACK_INTERVAL + Math.round((this.rng.next() * 2 - 1) * jitter);
     // the hit lands (or the shot leaves) on the animation's hit frame
     m.hitTick = this.tick + Math.max(1, Math.round(hitSec / m.atkScale / DT));
     m.hitMemberId = e.id;
@@ -684,7 +719,7 @@ export class World {
     const ranged = DATA.species[m.squad.species]?.attack === 'ranged';
     const src: HitSource = { id: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, ranged };
     const e = this.memberById.get(m.hitMemberId);
-    if (ranged && this.rangedMode === 'beam') {
+    if (ranged && DATA.species[m.squad.species]?.rangedKind === 'beam') {
       // instant beam (owner, 2026-12-08): lands on the hit frame, like melee, if its target is still there
       if (!e) return;
       this.events.push({ t: 'beam', memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, targetId: e.id, tx: e.x, ty: e.y, tz: e.z });

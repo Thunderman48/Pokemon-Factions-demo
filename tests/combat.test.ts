@@ -4,7 +4,8 @@ import { DATA } from '../src/data';
 import { GameMap } from '../src/sim/map';
 import { Match } from '../src/sim/match';
 import type { SceneDef } from '../src/sim/scene';
-import { attackDamage, damageTaken, TICK_RATE, type World } from '../src/sim/world';
+import { ATTACK_INTERVAL, attackDamage, damageTaken, DT, TICK_RATE, type World } from '../src/sim/world';
+const C = DATA.combat;
 
 /** A flat open 40 × 40 field (all walkable, level 0). */
 function field(level?: (i: number, j: number) => number): SceneDef {
@@ -73,6 +74,9 @@ describe('fights', () => {
   });
 
   test('a ranged squad hits from range with homing bolts; workers cannot attack', () => {
+    // projectiles are kept for later ranged Pokémon; Porygon itself uses a beam, so switch it for this test
+    const kind = DATA.species.porygon.rangedKind;
+    DATA.species.porygon.rangedKind = 'projectile';
     const m = new Match(field(), 5);
     const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
     const w = spawn(m.world, 'bidoof', 0, 10, 30);
@@ -82,12 +86,12 @@ describe('fights', () => {
     expect(sawBolt).toBe(true);
     expect(e.hp).toBeLessThan(e.maxHp);
     expect(w.order).toBeNull(); // a worker can't take an attack order
+    DATA.species.porygon.rangedKind = kind;
   });
 
-  test('beam mode (owner, 2026-12-08): no projectile, the hit lands on the hit frame at range', () => {
+  test('Porygon\'s Digital beam (owner, 2026-12-08): no projectile, the hit lands on the hit frame at range', () => {
     const m = new Match(field(), 6);
     const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
-    cmd(m, 0, { t: 'sbSetRangedMode', mode: 'beam' });
     cmd(m, 0, { t: 'attack', squads: [p.id], target: e.id });
     let beams = 0, firstBeam = -1, firstHit = -1;
     for (let k = 0; k < 3 * TICK_RATE; k++) {
@@ -102,10 +106,46 @@ describe('fights', () => {
     expect(beams).toBeGreaterThan(0);
     expect(firstHit).toBe(firstBeam); // the same tick: no flight time
     expect(e.hp).toBeLessThan(e.maxHp);
-    // a bad mode is ignored
-    cmd(m, 0, { t: 'sbSetRangedMode', mode: 'laser' as 'beam' });
-    m.step();
-    expect(m.world.rangedMode).toBe('beam');
+  });
+
+  test('Dev Mode fire timing: "after charge" fires when Porygon\'s Shoot hit frame ends', () => {
+    const fireTick = (late: boolean) => {
+      const m = new Match(field(), 9);
+      const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
+      cmd(m, 0, { t: 'sbSetFireTiming', late });
+      cmd(m, 0, { t: 'attack', squads: [p.id], target: e.id });
+      for (let k = 0; k < 3 * TICK_RATE; k++) {
+        m.step();
+        const start = Math.min(...p.members.map((q) => (q.atkStart >= 0 ? q.atkStart : Infinity)));
+        if (m.world.events.some((ev) => ev.t === 'beam')) return m.world.tick - 1 - start;
+        m.world.events.length = 0;
+      }
+      return -1;
+    };
+    const early = fireTick(false), late = fireTick(true);
+    const t = DATA.anim.porygon.shoot;
+    expect(early).toBe(Math.max(1, Math.round(t.hitSec / DT)));
+    expect(late).toBe(Math.round(t.hitEndSec! / DT));
+    expect(late).toBeGreaterThan(early);
+  });
+
+  test('a small random wait after each attack (±0.1 s, same average), from the match generator', () => {
+    const m = new Match(field(), 10);
+    const a = spawn(m.world, 'eevee', 0, 10, 10);
+    spawn(m.world, 'kangaskhan', 1, 11, 10).hp = 1e9; // a target that doesn't faint
+    const waits: number[] = [];
+    const last = new Map<number, number>();
+    for (let k = 0; k < 60 * TICK_RATE; k++) {
+      m.step();
+      for (const q of a.members) {
+        if (q.atkStart === m.world.tick - 1) { const l = last.get(q.id); if (l !== undefined) waits.push(q.atkStart - l); last.set(q.id, q.atkStart); }
+      }
+    }
+    const avg = waits.reduce((x, y) => x + y, 0) / waits.length;
+    const spread = Math.round(C.attackJitterSec * TICK_RATE);
+    expect(Math.min(...waits)).toBe(ATTACK_INTERVAL - spread);
+    expect(Math.max(...waits)).toBe(ATTACK_INTERVAL + spread);
+    expect(Math.abs(avg - ATTACK_INTERVAL)).toBeLessThan(0.2);
   });
 });
 
@@ -128,15 +168,42 @@ describe('auto-attack', () => {
     expect(high.engaged).toBe(low.id); // can see down
   });
 
-  test('a move order ignores enemies; attack-move fights them', () => {
+  test('move only ignores enemies; move and attack-move fight them on the way (owner, 2026-12-08)', () => {
     const m = new Match(field(), 8);
-    const a = spawn(m.world, 'eevee', 0, 5, 10), b = spawn(m.world, 'eevee', 0, 5, 14);
+    const a = spawn(m.world, 'eevee', 0, 5, 10), b = spawn(m.world, 'eevee', 0, 5, 14), c = spawn(m.world, 'eevee', 0, 5, 12);
     spawn(m.world, 'rattata', 1, 12, 12);
-    cmd(m, 0, { t: 'move', squads: [a.id], x: 30, y: 10 });
+    cmd(m, 0, { t: 'moveOnly', squads: [a.id], x: 30, y: 10 });
     cmd(m, 0, { t: 'attackMove', squads: [b.id], x: 30, y: 14 });
+    cmd(m, 0, { t: 'move', squads: [c.id], x: 30, y: 12 });
     run(m, 1);
     expect(a.engaged).toBe(0);
     expect(b.engaged).not.toBe(0);
+    expect(c.engaged).not.toBe(0);
+    expect(c.order?.type).toBe('move'); // it carries on to the spot after the fight
+  });
+
+  test('each member goes for the closest enemy it can see, and switches when another comes closer', () => {
+    const m = new Match(field(), 11);
+    const a = spawn(m.world, 'eevee', 0, 10, 10);
+    const far = spawn(m.world, 'kangaskhan', 1, 13, 10);
+    far.hp = 1e9;
+    run(m, 1);
+    expect(a.members.every((q) => far.members.some((e) => e.id === q.targetId))).toBe(true);
+    // a second enemy walks right up to the squad: the members turn to it
+    const near = spawn(m.world, 'kangaskhan', 1, 10.6, 10.6);
+    near.hp = 1e9;
+    run(m, 1);
+    expect(a.members.some((q) => near.members.some((e) => e.id === q.targetId))).toBe(true);
+  });
+
+  test('an Attack order keeps the members on that squad even when another enemy is closer', () => {
+    const m = new Match(field(), 12);
+    const a = spawn(m.world, 'eevee', 0, 10, 10);
+    const target = spawn(m.world, 'kangaskhan', 1, 14, 10), near = spawn(m.world, 'kangaskhan', 1, 11, 11);
+    target.hp = near.hp = 1e9;
+    cmd(m, 0, { t: 'attack', squads: [a.id], target: target.id });
+    run(m, 2);
+    expect(a.members.every((q) => !q.targetId || target.members.some((e) => e.id === q.targetId))).toBe(true);
   });
 
   test('hold position never moves', () => {

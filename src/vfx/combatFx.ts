@@ -10,7 +10,8 @@ import type { Projection } from '../geo/projection';
 import type { Projectile, SimEvent } from '../sim/world';
 import { ballAnchor, ballTexture } from './ball';
 import { Painter } from './painter';
-import { drawFx, drawProjectile, fxLife, isBeam, type Fx, type PorygonFx } from './recipes';
+import { drawFx, drawProjectile, fxLife, type Fx, type PorygonFx } from './recipes';
+import { dmgSize, vfxStyleId } from './settings';
 import { STYLES, VfxPostFilter, type VfxStyle, type VfxStyleId } from './styles';
 import { TUNE as T } from './tuning';
 
@@ -52,8 +53,8 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const out3 = (f: number) => 1 - (1 - f) * (1 - f) * (1 - f);
 const in2 = (f: number) => f * f;
 
-export function vfxStyle(): VfxStyle { return STYLES[(devChoice('vfxStyle') || 'pixel') as VfxStyleId] ?? STYLES.pixel; }
-export function porygonFx(): PorygonFx { return (devChoice('porygonAttack') || 'digitalBolt') as PorygonFx; }
+/** The VFX style picked in Settings → Display (PMD by default; owner, 2026-12-08). */
+export function vfxStyle(): VfxStyle { return STYLES[vfxStyleId() as VfxStyleId] ?? STYLES.pmd; }
 
 export class CombatFx {
   /** World-space effects, drawn above the units. */
@@ -101,13 +102,14 @@ export class CombatFx {
       const [ax0, ay0] = e.attackerId ? h.at(e.ax, e.ay, e.az) : [x, y];
       const aly = e.attackerId ? h.lift(e.attackerId, e.attackerSpecies) : ly;
       const ax = ax0, ay = ay0 - (e.ranged ? 0 : aly);
-      const move = e.ranged ? porygonFx() : DATA.species[e.attackerSpecies]?.attackFx ?? null;
+      const sp = DATA.species[e.attackerSpecies];
+      const move = e.ranged ? (sp?.rangedKind === 'beam' ? 'digitalBeam' : 'digitalBolt') : sp?.attackFx ?? null;
       if (seen) {
         this.add({ kind: 'hit', start: time, x, y: y - ly, ax, ay: e.ranged ? ay0 - aly : ay, gy: y, crit: e.crit, move, seed: this.seed++, r: 0, lite });
         if (e.memberId) {
           this.flashes.set(e.memberId, time);
           const dx = x - ax0, dy = y - ay0, d = Math.sqrt(dx * dx + dy * dy) || 1;
-          const size = T.nudgePx[devChoice('hitNudge') || 'small'] ?? 1;
+          const size = T.nudgePx;
           this.nudges.set(e.memberId, { start: time, ux: dx / d, uy: dy / d, px: size * (move === 'headbutt' ? T.headbuttNudge : 1), squash: move === 'bodySlam' });
         }
         if (mode !== 'off') this.addNumber(e.squadId, e.damage, e.crit, x, y - ly - 14, time, mode);
@@ -118,13 +120,11 @@ export class CombatFx {
     } else if (e.t === 'fire' || e.t === 'beam') {
       if (!h.visible(e.x, e.y)) return;
       const [x, y] = h.at(e.x, e.y, e.z + T.lift);
-      const move = porygonFx();
+      const move: PorygonFx = e.t === 'beam' ? 'digitalBeam' : 'digitalBolt';
       this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, seed: this.seed++, r: 0, lite });
       if (e.t === 'beam') {
         const [tx, ty] = h.at(e.tx, e.ty, e.tz);
-        // a beam picked while the match runs projectiles (or the other way round) still draws as a beam
-        const bm = isBeam(move) ? move : (`${move === 'digitalBolt' ? 'digital' : move}Beam` as PorygonFx);
-        this.add({ kind: 'beam', start: time, x: tx, y: ty - h.lift(e.targetId, ''), ax: x, ay: y, gy: ty, crit: false, move: bm, seed: this.seed++, r: 0, lite });
+        this.add({ kind: 'beam', start: time, x: tx, y: ty - h.lift(e.targetId, ''), ax: x, ay: y, gy: ty, crit: false, move, seed: this.seed++, r: 0, lite });
       }
     } else if (e.t === 'blast') {
       const [x, y] = h.at(e.x, e.y, e.z);
@@ -151,7 +151,7 @@ export class CombatFx {
   }
 
   private styleNumber(n: Num, look: VfxStyle['numbers']) {
-    const size = (T.dmgSize[devChoice('dmgSize') || 'small'] ?? T.dmgSize.small) * (n.crit ? T.dmgCritScale : 1);
+    const size = (T.dmgSize[dmgSize()] ?? T.dmgSize.medium) * (n.crit ? T.dmgCritScale : 1);
     n.text.text = `${Math.round(n.value)}${n.crit ? '!' : ''}`;
     n.style = look;
     const fill = n.crit ? T.dmgYellow : T.dmgRed;
@@ -170,7 +170,7 @@ export class CombatFx {
     if (start === undefined) return 0;
     const t = time - start;
     if (t >= T.flashSec) { this.flashes.delete(memberId); return 0; }
-    const a = T.flashAlpha[devChoice('hurtFlash') || '75'] ?? 0.75;
+    const a = T.flashAlpha;
     if (vfxStyle().blink) return Math.floor(t * T.blinkHz) % 2 === 0 ? 1 : 0;
     return a;
   }
@@ -186,7 +186,7 @@ export class CombatFx {
     return { dx: Math.round(n.ux * n.px * k), dy: Math.round(n.uy * n.px * k * 0.6), sy };
   }
 
-  private ballPx() { return T.ballPx[devChoice('ballSize') || 'small'] ?? T.ballPx.small; }
+  private ballPx() { return T.ballPx[devChoice('ballSize') || '7'] ?? 7; }
 
   private newBall(kind: BallSeq['kind'], time: number, x: number, y: number, lift: number): BallSeq {
     const s = new Sprite();
@@ -263,9 +263,8 @@ export class CombatFx {
 
   private drawProjectiles(p: Painter, time: number, fr: FxFrame) {
     const alive = new Set<number>();
-    const move = porygonFx();
-    // projectiles in flight keep their look even if a beam is picked meanwhile
-    const look: PorygonFx = move === 'digitalBeam' ? 'digitalBolt' : isBeam(move) ? (move.replace(/Beam$/, '') as PorygonFx) : move;
+    // projectiles (later ranged Pokémon) use the digital bolt look; Porygon's attack is a beam
+    const look: PorygonFx = 'digitalBolt';
     const proj = fr.proj, a = fr.alpha;
     for (const q of fr.projectiles) {
       alive.add(q.id);
@@ -275,8 +274,7 @@ export class CombatFx {
       let tr = this.trails.get(q.id);
       if (!tr) this.trails.set(q.id, (tr = []));
       const last = tr[0];
-      const every = look === 'psybeam' ? T.psybeam.ringEverySec : 0;
-      if (!last || (every ? time - last.t >= every : Math.abs(last.x - x) + Math.abs(last.y - y) >= T.digitalBolt.step)) tr.unshift({ x, y, t: time });
+      if (!last || Math.abs(last.x - x) + Math.abs(last.y - y) >= T.digitalBolt.step) tr.unshift({ x, y, t: time });
       if (tr.length > 12) tr.length = 12;
       drawProjectile(p, look, x, y, tr, time, q.crit);
     }

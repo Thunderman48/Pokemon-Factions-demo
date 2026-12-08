@@ -96,7 +96,8 @@ for (const [key, e] of Object.entries(manifest)) {
   anim[key] = {};
   for (const name of ['attack', 'shoot']) {
     const a = e.anims[name];
-    if (a) anim[key][name] = { hitSec: secs(a, a.hit ?? 0), totalSec: secs(a, a.durations.length) };
+    // hitEndSec: when the hit frame ends (Porygon's Shoot marks its hit before a long charge-up frame)
+    if (a) anim[key][name] = { hitSec: secs(a, a.hit ?? 0), hitEndSec: secs(a, (a.hit ?? 0) + 1), totalSec: secs(a, a.durations.length) };
   }
 }
 await writeFile('src/data/anim.json', JSON.stringify(anim, null, 2) + '\n');

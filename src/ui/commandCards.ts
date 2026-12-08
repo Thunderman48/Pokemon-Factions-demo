@@ -18,7 +18,7 @@ export interface Cmd {
   icon: string;
   key?: string;
   /** The orders that work in this test. */
-  wired?: 'move' | 'attack' | 'stop' | 'patrol' | 'hold' | 'reinforce';
+  wired?: 'move' | 'moveOnly' | 'attack' | 'stop' | 'patrol' | 'hold' | 'reinforce';
   /** Opens another card. */
   sub?: string;
   /** Why it can't be used (padlock on the button). */
@@ -75,7 +75,8 @@ function squadCard(sq: Squad): Card {
   return pad([
     c('move', 'move', { key: 'M', wired: 'move' }), c('stop', 'stop', { key: 'S', wired: 'stop' }), c('attack', 'attack', { key: 'A', wired: 'attack' }), c('patrol', 'patrol', { key: 'P', wired: 'patrol' }),
     c('hold', 'hold', { key: 'H', wired: 'hold' }), c('reinforce', 'reinforce', { cost: ['berries'], wired: 'reinforce' }), evolveBtn(sq.species), megaBtn,
-    ...skills(sq.species), null,
+    // Move only (owner, 2026-12-08): walks past enemies; a plain Move now fights on the way
+    ...skills(sq.species), c('moveOnly', 'moveOnly', { key: 'G', wired: 'moveOnly' }),
   ]);
 }
 

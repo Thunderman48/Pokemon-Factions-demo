@@ -1,19 +1,17 @@
 // VFX contact sheets (owner, 2026-12-08): for each VFX style, one pair per move holding position (so they don't
 // chase), filmed at high zoom; plus a Poké Ball recall, a send-out and an Area blast. One sheet per style:
 // rows = effects, columns = frames about 60 ms apart.
-// Usage: node scripts/checks/vfx.mjs <url> <out dir> [style ...] [--porygon=<attack>]
+// Usage: node scripts/checks/vfx.mjs <url> <out dir> [style ...] [--late]   (--late: Porygon fires after its charge)
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
 const url = args[0] ?? 'http://localhost:5173/';
 const out = args[1] ?? '.';
-const porygon = (args.find((a) => a.startsWith('--porygon=')) ?? '--porygon=digitalBolt').split('=')[1];
+const late = args.includes('--late');
 const styles = args.slice(2).filter((a) => !a.startsWith('--'));
-// --porygon-all: instead of the moves, one row per Porygon attack (three projectiles, three beams)
-const porygonAll = args.includes('--porygon-all');
-const PORYGON = ['digitalBolt', 'triAttack', 'psybeam', 'digitalBeam', 'psybeamBeam', 'triAttackBeam'];
-const ALL = ['pixel', 'hd2d', 'smooth', 'toon', 'gameboy', 'pmd', 'lowres', 'dither'];
+
+const ALL = ['pmd', 'hd2d', 'smooth', 'toon', 'lowres', 'dither'];
 // filmed in slow motion (SLOW × real time), frames GAP ms apart (real), so each frame is about SLOW × GAP game time
 const SLOW = 0.12, FRAMES = 8, GAP = 300, CELL = { w: 150, h: 110 }, SCALE = 2;
 
@@ -41,15 +39,14 @@ for (const style of styles.length ? styles : ALL) {
     fx.sendOut = (...a) => { window.__fxSeen.send = performance.now(); return send(...a); };
   });
   // style, Porygon attack and test settings
-  await p.evaluate(async ([style, porygon]) => {
-    const d = await import('/src/dev/devChoices.ts');
-    d.setDevChoice('vfxStyle', style); d.setDevChoice('porygonAttack', porygon);
+  await p.evaluate(async ([style, late]) => {
+    (await import('/src/vfx/settings.ts')).setVfxStyleId(style);
     const pf = window['pokemon-factions'];
     pf.ctx.fog.enabled = false; pf.ctx.dmgNumbers = 'perHit';
     pf.world.critChance = 0.25; // so crits show up in the sheet (a test-only change of this match)
-    if (porygon.endsWith('Beam')) pf.ctx.issue({ t: 'sbSetRangedMode', mode: 'beam' });
+    if (late) pf.ctx.issue({ t: 'sbSetFireTiming', late: true });
     pf.view.setZoom(3);
-  }, [style, porygon]);
+  }, [style, late]);
   let seq = 100000;
   /** Spawns squads (all holding, so they stay put) and returns their ids. */
   const place = async (list) => {
@@ -94,15 +91,10 @@ for (const style of styles.length ? styles : ALL) {
   const P = await p.evaluate(() => window['pokemon-factions'].world.map.play);
   const sheet = [];
   // one pair per move, placed fresh right before it's filmed, far enough apart not to mix
-  const rows = porygonAll ? PORYGON.map((a) => ['porygon', a])
-    : [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'], ['porygon', porygon]];
+  const rows = [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'], ['porygon', 'Digital beam']];
   for (let k = 0; k < rows.length; k++) {
     const [sp, label] = rows[k];
-    if (porygonAll) await p.evaluate(async (a) => {
-      (await import('/src/dev/devChoices.ts')).setDevChoice('porygonAttack', a);
-      const pf = window['pokemon-factions'];
-      pf.ctx.issue({ t: 'sbSetRangedMode', mode: a.endsWith('Beam') ? 'beam' : 'projectile' });
-    }, label);
+
     const x = P.x0 + 9 + k * 5, y = P.y0 + 58;
     const ranged = sp === 'porygon';
     await place([[sp, 0, x, y], [ranged ? 'eevee' : sp, 1, x, y + (ranged ? 3 : 1)]]);
@@ -111,7 +103,6 @@ for (const style of styles.length ? styles : ALL) {
     await p.evaluate((sp) => { window.__fxSeen[sp] = 0; }, sp);
     sheet.push({ label, shots: await film(at, sp) });
   }
-  if (!porygonAll) {
   // Poké Ball recall (a squad knocked out) and send-out (a squad healed back), then an Area blast, on a cleared map
   await p.evaluate(() => window['pokemon-factions'].ctx.issue({ t: 'sbReset' }));
   await p.waitForTimeout(300);
@@ -126,7 +117,6 @@ for (const style of styles.length ? styles : ALL) {
   at = await aimAt(sx + 4, sy);
   await p.evaluate(([x, y]) => window['pokemon-factions'].ctx.issue({ t: 'sbBlast', x, y }), [sx + 4, sy]);
   sheet.push({ label: 'Area blast', shots: await film(at, null, FRAMES, 450) });
-  }
   // compose the sheet in the page (no image library needed)
   const png = await p.evaluate(async ([sheet, style, CELL, SCALE]) => {
     const W = CELL.w * 2 * SCALE / 2, H = CELL.h * 2 * SCALE / 2, LAB = 110;
@@ -147,8 +137,8 @@ for (const style of styles.length ? styles : ALL) {
     }
     return c.toDataURL('image/png');
   }, [sheet, style, CELL, SCALE]);
-  writeFileSync(`${out}/vfx-${style}${porygonAll ? '-porygon' : porygon !== 'digitalBolt' ? `-${porygon}` : ''}.png`, Buffer.from(png.split(',')[1], 'base64'));
-  console.log('sheet', style, porygon);
+  writeFileSync(`${out}/vfx-${style}${late ? '-late' : ''}.png`, Buffer.from(png.split(',')[1], 'base64'));
+  console.log('sheet', style, late ? 'late fire' : '');
   await p.close();
 }
 console.log('errors', errs);

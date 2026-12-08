@@ -5,9 +5,9 @@ import type { AttackFx } from '../data';
 import type { Painter } from './painter';
 import { TUNE as T } from './tuning';
 
-export type PorygonFx = 'digitalBolt' | 'triAttack' | 'psybeam' | 'digitalBeam' | 'psybeamBeam' | 'triAttackBeam';
-export const PORYGON_FX: PorygonFx[] = ['digitalBolt', 'triAttack', 'psybeam', 'digitalBeam', 'psybeamBeam', 'triAttackBeam'];
-export const isBeam = (f: PorygonFx) => f.endsWith('Beam');
+/** Ranged looks: Porygon's Digital beam (owner, 2026-12-08), and a digital bolt kept as the projectile look
+ *  for later ranged Pokémon that shoot projectiles. */
+export type PorygonFx = 'digitalBolt' | 'digitalBeam';
 
 /** One live effect. Positions are world px; `x, y` is where it lands, `ax, ay` the attacker (if any). */
 export interface Fx {
@@ -52,7 +52,7 @@ function moveLife(m: Fx['move']): number {
     case 'bite': return T.bite.sec;
     case 'cometPunch': return T.cometPunch.sec;
     case 'bodySlam': return T.bodySlam.sec;
-    default: return T.impact.sec * (m === 'triAttack' || m === 'triAttackBeam' ? 1.4 : 1);
+    default: return T.impact.sec;
   }
 }
 
@@ -107,8 +107,6 @@ function hit(p: Painter, fx: Fx, t: number) {
     case 'cometPunch': return cometPunch(p, fx, t);
     case 'bodySlam': return bodySlam(p, fx, t);
     case 'digitalBolt': case 'digitalBeam': return digitalImpact(p, fx, t);
-    case 'triAttack': case 'triAttackBeam': return triImpact(p, fx, t);
-    case 'psybeam': case 'psybeamBeam': return psyImpact(p, fx, t);
     default: return impact(p, fx, t, T.tackle.size, 1, T.hitCore, T.hitMid, T.tackle.sec);
   }
 }
@@ -216,9 +214,7 @@ function charge(p: Painter, fx: Fx, t: number) {
   p.disc(fx.ax, fx.ay, s * 0.35, 0xffffff, 1 - f, true);
 }
 
-function porygonColours(m: PorygonFx): [number, number] {
-  if (m === 'triAttack' || m === 'triAttackBeam') return [T.electric, T.fire];
-  if (m === 'psybeam' || m === 'psybeamBeam') return [T.psyPink, T.psyPurple];
+function porygonColours(_m: PorygonFx): [number, number] {
   return [T.cyan, T.magenta];
 }
 
@@ -233,45 +229,6 @@ function digitalImpact(p: Painter, fx: Fx, t: number) {
   }
 }
 
-/** Tri Attack: three bursts at once, fire, electric and ice (as the move's three elements). */
-function triImpact(p: Painter, fx: Fx, t: number) {
-  const sec = T.impact.sec * 1.4, f = clamp01(t / sec);
-  if (f >= 1) return;
-  const offs: [number, number, number][] = [[-5, 1, T.fire], [5, 1, T.electric], [0, -5, T.ice]];
-  offs.forEach(([dx, dy, c], k) => {
-    const tt = t - k * 0.04;
-    if (tt < 0) return;
-    const ff = clamp01(tt / (sec - 0.08));
-    const x = fx.x + dx, y = fx.y + dy;
-    const s = 6 * (fx.crit ? 1.4 : 1) * (0.5 + 0.5 * out3(clamp01(ff / 0.3)));
-    if (k === 0) {
-      // flame tongues rising
-      for (let j = 0; j < 3; j++) p.poly([x - 2 + j * 2 - 1.5, y, x - 2 + j * 2 + 1.5, y, x - 2 + j * 2, y - s * (0.8 + 0.4 * rnd(fx.seed, j)) * (1 - ff * 0.5)], c, fade(ff, 0.3));
-    } else if (k === 1) {
-      // a zigzag spark
-      const pts = [x - s, y - s * 0.6, x - s * 0.2, y - s * 0.2, x - s * 0.4, y + s * 0.2, x + s, y + s * 0.6];
-      for (let j = 0; j + 3 < pts.length; j += 2) p.line(pts[j], pts[j + 1], pts[j + 2], pts[j + 3], 1.5, c, fade(ff, 0.3));
-    } else {
-      // an ice shard (a diamond)
-      p.poly([x, y - s, x + s * 0.4, y, x, y + s * 0.6, x - s * 0.4, y], c, fade(ff, 0.3));
-    }
-    p.glow(x, y, s * 1.6, c, (1 - ff) * 0.6);
-  });
-  if (fx.crit) impact(p, fx, t, 0.9, 1, T.hitCore, T.critAccent);
-}
-
-function psyImpact(p: Painter, fx: Fx, t: number) {
-  const f = clamp01(t / T.impact.sec);
-  if (f >= 1) return;
-  for (let k = 0; k < 3; k++) {
-    const ff = clamp01((t - k * 0.03) / T.impact.sec);
-    if (ff <= 0 || ff >= 1) continue;
-    p.ring(fx.x, fx.y, 2 + 10 * out3(ff), 2 * (1 - ff) + 0.5, k % 2 ? T.psyPurple : T.psyPink, 1 - ff, 0.8);
-  }
-  p.disc(fx.x, fx.y, 4 * (1 - f), T.psyPink, 1 - f, true);
-  if (fx.crit) impact(p, fx, t, 0.9, 1, T.hitCore, T.critAccent);
-}
-
 /** Beams (owner, 2026-12-08: instant hit): drawn from Porygon to its target as the hit lands, then fading. */
 function beam(p: Painter, fx: Fx, t: number) {
   const B = T.beam, f = clamp01(t / B.sec);
@@ -284,77 +241,21 @@ function beam(p: Painter, fx: Fx, t: number) {
   const thin = 1 - clamp01((f - 0.4) / 0.6);
   const w = B.width * (fx.crit ? 1.5 : 1) * thin;
   const a = thin;
-  if (fx.move === 'digitalBeam') {
-    p.line(fx.ax, fx.ay, ex, ey, w * 2.2, T.magenta, a * 0.7);
-    p.line(fx.ax, fx.ay, ex, ey, w, T.cyan, a);
-    p.line(fx.ax, fx.ay, ex, ey, Math.max(1, w * 0.4), 0xffffff, a);
-    // pixel noise along the beam, a new pattern every 1/20 s
-    const frame = Math.floor(t * 20);
-    for (let k = 0; k < 6; k++) {
-      const s = rnd(fx.seed + frame, k) * reach;
-      const o = (rnd(fx.seed + frame, k + 9) - 0.5) * 6;
-      p.dot(fx.ax + dx * s + nx * o, fx.ay + dy * s + ny * o, 1.5, k % 2 ? T.cyan : T.magenta, a);
-    }
-  } else if (fx.move === 'psybeamBeam') {
-    p.line(fx.ax, fx.ay, ex, ey, w * 1.6, T.psyPurple, a * 0.6);
-    p.line(fx.ax, fx.ay, ex, ey, Math.max(1, w * 0.6), T.psyPink, a);
-    // rings rippling along the beam toward the target, pink and purple in turn
-    const n = Math.floor((len * reach) / B.ringSpacing);
-    const phase = (t * 60) % B.ringSpacing;
-    for (let k = 0; k < n; k++) {
-      const s = (k * B.ringSpacing + phase) / len;
-      if (s > reach) break;
-      const r = 2.5 + 1.2 * Math.sin(k + t * 30);
-      p.ring(fx.ax + dx * s, fx.ay + dy * s, r * thin + 0.5, 1, k % 2 ? T.psyPurple : T.psyPink, a, 1);
-    }
-  } else {
-    // Tri Attack: three thin beams twisting around one another
-    const cols = [T.fire, T.ice, T.electric];
-    for (let c = 0; c < 3; c++) {
-      let px = fx.ax, py = fx.ay;
-      const steps = Math.max(4, Math.floor((len * reach) / 3));
-      for (let k = 1; k <= steps; k++) {
-        const s = (k / steps) * reach;
-        const o = Math.sin(s * len * B.twistFreq - t * 25 + (c * TAU) / 3) * B.twist * thin;
-        const x = fx.ax + dx * s + nx * o, y = fx.ay + dy * s + ny * o;
-        p.line(px, py, x, y, Math.max(1, w * 0.6), cols[c], a);
-        px = x; py = y;
-      }
-    }
+  p.line(fx.ax, fx.ay, ex, ey, w * 2.2, T.magenta, a * 0.7);
+  p.line(fx.ax, fx.ay, ex, ey, w, T.cyan, a);
+  p.line(fx.ax, fx.ay, ex, ey, Math.max(1, w * 0.4), 0xffffff, a);
+  // pixel noise along the beam, a new pattern every 1/20 s
+  const frame = Math.floor(t * 20);
+  for (let k = 0; k < 6; k++) {
+    const s = rnd(fx.seed + frame, k) * reach;
+    const o = (rnd(fx.seed + frame, k + 9) - 0.5) * 6;
+    p.dot(fx.ax + dx * s + nx * o, fx.ay + dy * s + ny * o, 1.5, k % 2 ? T.cyan : T.magenta, a);
   }
 }
 
 /** Draws a flying projectile: its head and trail (`trail` = recent head positions, newest first). */
-export function drawProjectile(p: Painter, move: PorygonFx, x: number, y: number, trail: { x: number; y: number; t: number }[], time: number, crit: boolean) {
+export function drawProjectile(p: Painter, _move: PorygonFx, x: number, y: number, trail: { x: number; y: number; t: number }[], time: number, crit: boolean) {
   const s = crit ? 1.4 : 1;
-  if (move === 'triAttack') {
-    // three orbs, fire, ice and electric, spinning in a triangle around the flight path
-    const O = T.triAttack, cols = [T.fire, T.ice, T.electric];
-    for (let k = 0; k < 3; k++) {
-      const ang = time * O.spin + (k * TAU) / 3;
-      const ox = Math.cos(ang) * O.orbit, oy = Math.sin(ang) * O.orbit * 0.7;
-      for (let j = 1; j < Math.min(4, trail.length); j++) {
-        const q = trail[j], aj = time * O.spin - j * 0.5 + (k * TAU) / 3;
-        p.dot(q.x + Math.cos(aj) * O.orbit, q.y + Math.sin(aj) * O.orbit * 0.7, 1, cols[k], 0.6 * (1 - j / 4));
-      }
-      p.disc(x + ox, y + oy, O.orbPx * s, cols[k], 1, true);
-    }
-    return;
-  }
-  if (move === 'psybeam') {
-    // rings left behind the head, pink and purple in turn, each spreading and fading
-    const P = T.psybeam;
-    for (const q of trail) {
-      const age = time - q.t;
-      if (age > P.ringLife) continue;
-      const f = age / P.ringLife;
-      const k = Math.round(q.t / P.ringEverySec);
-      p.ring(q.x, q.y, P.ringPx * (0.4 + 0.8 * f), 1, k % 2 ? T.psyPurple : T.psyPink, 1 - f, 1);
-    }
-    p.disc(x, y, 2.5 * s, T.psyPink, 1, true);
-    p.disc(x, y, 1.2 * s, 0xffffff, 1);
-    return;
-  }
   // the digital bolt: a bright head with a pixel trail, cyan core and magenta edge
   const D = T.digitalBolt;
   for (let j = 1; j < trail.length && j <= D.trail; j++) {

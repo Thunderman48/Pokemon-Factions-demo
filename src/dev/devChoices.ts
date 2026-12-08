@@ -5,18 +5,14 @@
 export interface DevChoice { id: string; options: string[]; value: string }
 
 const CHOICES: DevChoice[] = [
-  // the VFX remake (owner, 2026-12-08): eight styles to compare; the liked ones later go to Settings → Display
-  { id: 'vfxStyle', options: ['pixel', 'hd2d', 'smooth', 'toon', 'gameboy', 'pmd', 'lowres', 'dither'], value: 'pixel' },
-  // Porygon's normal attack: three projectiles and three instant beams (a beam also switches the match to beams)
-  { id: 'porygonAttack', options: ['digitalBolt', 'triAttack', 'psybeam', 'digitalBeam', 'psybeamBeam', 'triAttackBeam'], value: 'digitalBolt' },
-  // the hurt flash, stronger but not longer (owner, 2026-12-08)
-  { id: 'hurtFlash', options: ['75', '100'], value: '75' },
-  // values Claude proposed, waiting for the owner's pick
-  { id: 'hitNudge', options: ['small', 'large'], value: 'small' },
-  { id: 'ballSize', options: ['small', 'large'], value: 'small' },
-  { id: 'dmgSize', options: ['small', 'medium'], value: 'small' },
-  // the box drawn by a right drag (box attack): red like StarCraft's attack colour, or the same as box select
-  { id: 'attackBox', options: ['red', 'white'], value: 'red' },
+  // the Poké Ball's size: very small (owner, 2026-12-08: smaller than 10 px; try 6 / 7 / 8)
+  { id: 'ballSize', options: ['6', '7', '8'], value: '7' },
+  // how damage numbers pop up (owner, 2026-12-08: try both)
+  { id: 'dmgPop', options: ['bounce', 'jump'], value: 'bounce' },
+  // when Porygon fires: its sprite's hit frame, or after its charge-up frame (a match setting: sent as a command)
+  { id: 'porygonFire', options: ['hitFrame', 'afterCharge'], value: 'hitFrame' },
+  // marks the walk frames where a Pokémon moves (estimated from the sprites; the owner checks them)
+  { id: 'stepFrames', options: ['hide', 'show'], value: 'hide' },
 ];
 
 export const devChoices = () => CHOICES;

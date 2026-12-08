@@ -3,52 +3,61 @@
   "eevee": {
     "attack": {
       "hitSec": 0.13333333333333333,
+      "hitEndSec": 0.16666666666666666,
       "totalSec": 0.5
     }
   },
   "zigzagoon": {
     "attack": {
       "hitSec": 0.23333333333333334,
+      "hitEndSec": 0.26666666666666666,
       "totalSec": 0.43333333333333335
     }
   },
   "snorlax": {
     "attack": {
       "hitSec": 0.18333333333333332,
+      "hitEndSec": 0.2,
       "totalSec": 0.38333333333333336
     }
   },
   "munchlax": {
     "attack": {
       "hitSec": 0.03333333333333333,
+      "hitEndSec": 0.13333333333333333,
       "totalSec": 0.45
     }
   },
   "porygon": {
     "attack": {
       "hitSec": 0.11666666666666667,
+      "hitEndSec": 0.13333333333333333,
       "totalSec": 0.31666666666666665
     },
     "shoot": {
       "hitSec": 0.06666666666666667,
+      "hitEndSec": 0.16666666666666666,
       "totalSec": 0.4666666666666667
     }
   },
   "rattata": {
     "attack": {
       "hitSec": 0.11666666666666667,
+      "hitEndSec": 0.13333333333333333,
       "totalSec": 0.31666666666666665
     }
   },
   "bidoof": {
     "attack": {
       "hitSec": 0.03333333333333333,
+      "hitEndSec": 0.13333333333333333,
       "totalSec": 0.35
     }
   },
   "kangaskhan": {
     "attack": {
       "hitSec": 0.16666666666666666,
+      "hitEndSec": 0.18333333333333332,
       "totalSec": 0.36666666666666664
     }
   }
