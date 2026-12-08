@@ -13,10 +13,11 @@ import { getPixelPack } from '../packs';
 import { CHUNK, type BakeResult } from '../render/bake';
 import { DATA } from '../data';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
+import { CombatVfx, FX, solidTex } from './combatVfx';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
-import { DT, type Member, type Squad } from '../sim/world';
+import { DT, type Member, type SimEvent, type Squad } from '../sim/world';
 import { len } from '../sim/fmath';
 import type { Building } from '../sim/map';
 import { frameAnchor, frameAt, type AnimName } from '../sprites/pmd';
@@ -50,7 +51,9 @@ function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): 
   return new Texture({ source });
 }
 
-interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; member: Member }
+interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; flash: Sprite; member: Member }
+/** A fainted member: plays Faint (or Hurt), then the Poké Ball recall. View only: it is out of the game. */
+interface Corpse { body: Sprite; red: Sprite; species: string; anim: AnimName; x: number; y: number; z: number; fx: number; fy: number; start: number; recall: number }
 
 export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
@@ -85,6 +88,9 @@ export class IsoView implements View {
   private frameDt = 0;
   /** HP bars, in screen space above the fog. */
   private bars = new Graphics();
+  /** Hit sparks, bolts, damage numbers and Poké Balls (src/views/combatVfx.ts). */
+  private combat = new CombatVfx();
+  private corpses: Corpse[] = [];
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
   private footSel = new Graphics();
   /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
@@ -123,7 +129,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer);
     this.root.addChild(this.worldLayer);
     this.top.addChild(this.root);
     for (const f of this.tilt) f.resolution = 'inherit';
@@ -234,7 +240,10 @@ export class IsoView implements View {
   private clearStatic() {
     this.xray.clear();
     this.waterLayer.filters = [this.water];
-    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); }
+    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); u.flash.destroy(); }
+    for (const c of this.corpses) { c.body.destroy(); c.red.destroy(); }
+    this.corpses = [];
+    this.combat.clear();
     this.units.clear();
     for (const m of this.markers) m.destroy();
     this.markers = [];
@@ -397,6 +406,7 @@ export class IsoView implements View {
     }
     this.root.addChild(this.fogSprite);
     this.top.addChild(this.bars); // HP bars stay above the fog and outside the tilt-shift
+    this.top.addChild(this.combat.screen); // damage numbers too
   }
 
   render(dt: number) {
@@ -432,7 +442,9 @@ export class IsoView implements View {
 
     this.vfx.update(dt, this.ctx.damaged, this.ctx.tileSize);
     this.ambient.update(dt);
+    this.syncCombat();
     this.syncUnits();
+    this.syncCorpses();
     this.syncMarkers();
     this.syncFog();
     this.syncFootSel();
@@ -562,12 +574,13 @@ export class IsoView implements View {
       seen.add(m.id);
       let u = this.units.get(m.id);
       if (!u) {
-        u = { body: new Sprite(), ring: new Sprite(), shadow: new Sprite(), member: m };
-        this.objects.addChild(u.shadow, u.ring, u.body);
+        u = { body: new Sprite(), ring: new Sprite(), shadow: new Sprite(), flash: new Sprite(), member: m };
+        this.objects.addChild(u.shadow, u.ring, u.body, u.flash);
         this.units.set(m.id, u);
       }
       const shown = memberShown(this.ctx, m);
       u.body.visible = u.ring.visible = u.shadow.visible = shown;
+      u.flash.visible = false;
       if (!shown) continue;
       const sp = sprites[m.squad.species];
       const [wx, wy, wz] = drawPos(this.ctx, m);
@@ -580,10 +593,22 @@ export class IsoView implements View {
       const rx = Math.round(sx), ry = Math.round(sy);
       // stand on the PMD Shadow-sheet marker of this frame; attacks keep only part of their lunge
       const [ax, ay] = frameAnchor(a, row, fr, st.anim === 'attack' || st.anim === 'shoot' ? CONFIG.units.attackLunge : 0);
-      // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled)
-      u.body.position.set(Math.round(rx - ax - a.fw / 2), Math.round(ry - ay - a.fh / 2));
+      // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled);
+      // a member being sent out grows from its feet
+      const grow = this.combat.growScale(m.id, this.time, () => [rx, ry]);
+      u.body.scale.set(grow);
+      u.body.position.set(Math.round(rx - (ax + a.fw / 2) * grow), Math.round(ry - (ay + a.fh / 2) * grow));
       const key = this.proj.keyAt(wx, wy, wz);
       u.body.zIndex = key + 0.0005;
+      // hurt flash: the same frame as a white shape over the body
+      const fl = this.combat.flashAlpha(m.id, this.time);
+      if (fl > 0 && grow === 1) {
+        u.flash.visible = true;
+        u.flash.texture = solidTex(`${m.squad.species}:${st.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
+        u.flash.position.copyFrom(u.body.position);
+        u.flash.alpha = fl;
+        u.flash.zIndex = key + 0.0006;
+      }
       const sel = this.ctx.sel.has(m.squad);
       const sil = silhouetteTex(`${m.squad.species}:${st.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
       this.xray.add(sil, u.body.x, u.body.y, a.fw, a.fh, key + 0.0005, sel ? SELECTED_COLOR : TEAM_COLORS[m.squad.team]);
@@ -600,7 +625,7 @@ export class IsoView implements View {
     }
     this.xray.end();
     if (seen.size !== this.units.size)
-      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); this.units.delete(id); this.unitAnims.delete(id); }
+      for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); u.flash.destroy(); this.units.delete(id); this.unitAnims.delete(id); }
   }
 
   /** Picks and advances a member's animation from what the simulation did: attacking, walking or standing. */
@@ -620,6 +645,64 @@ export class IsoView implements View {
     if (next !== st.anim) { st.anim = next; st.t = 0; }
     else st.t += this.frameDt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
     return st;
+  }
+
+  /** Takes what happened in the simulation since the last frame and draws the combat effects. */
+  private syncCombat() {
+    const w = this.ctx.world;
+    const at = (x: number, y: number, z: number) => this.proj.p(x, y, z);
+    for (const e of w.events) {
+      if (e.t === 'faint') this.addCorpse(e);
+      else this.combat.handle(e, this.time, at, this.ctx.dmgNumbers);
+    }
+    w.events.length = 0;
+    const z = this.zoom, ox = this.worldLayer.position.x, oy = this.worldLayer.position.y;
+    this.combat.draw(this.time, this.proj, w.projectiles, this.ctx.alpha, (x, y) => [x * z + ox, y * z + oy]);
+  }
+
+  private addCorpse(e: Extract<SimEvent, { t: 'faint' }>) {
+    // fog: enemies fainting where the local player can't see leave nothing on screen
+    if (e.team !== this.ctx.localTeam && !this.ctx.fog.visibleAt(e.x, e.y)) return;
+    const sp = this.ctx.sprites[e.species];
+    if (!sp) return;
+    // Faint where the sprite has it, else Hurt (owner, 2026-12-07)
+    const anim: AnimName = sp.anims.faint ? 'faint' : sp.anims.hurt ? 'hurt' : 'idle';
+    const body = new Sprite(), red = new Sprite();
+    red.tint = FX.recallRed;
+    red.alpha = 0;
+    this.objects.addChild(body, red);
+    this.corpses.push({ body, red, species: e.species, anim, x: e.x, y: e.y, z: e.z, fx: e.fx, fy: e.fy, start: this.time, recall: -1 });
+  }
+
+  /** Fainted members: their Faint / Hurt animation once, then the quick Poké Ball recall (owner, 2026-12-07). */
+  private syncCorpses() {
+    this.corpses = this.corpses.filter((c) => {
+      const sp = this.ctx.sprites[c.species];
+      const a = sp.anims[c.anim]!;
+      const t = this.time - c.start;
+      const [sx, sy] = this.proj.p(c.x, c.y, c.z);
+      const rx = Math.round(sx), ry = Math.round(sy);
+      if (c.recall < 0 && t >= a.total) { c.recall = this.time; this.combat.recallBall(rx, ry, this.time); }
+      const rt = c.recall < 0 ? 0 : (this.time - c.recall) / (FX.recallSec * 0.7);
+      if (rt >= 1) { c.body.destroy(); c.red.destroy(); return false; }
+      const [dx, dy] = this.proj.screenDir(c.fx, c.fy);
+      const row = pmdRow(dx, dy), fr = c.recall < 0 ? frameAt(a, t) : a.frames - 1;
+      c.body.texture = this.frameTex(c.species, c.anim, row, fr);
+      // during the recall the member turns red and shrinks toward the ball beside it
+      const sc = c.recall < 0 ? 1 : 1 - rt;
+      const [ax, ay] = frameAnchor(a, row, fr, 0);
+      const px = rx + (c.recall < 0 ? 0 : 8 * rt);
+      c.body.scale.set(sc);
+      c.body.position.set(Math.round(px - (ax + a.fw / 2) * sc), Math.round(ry - (ay + a.fh / 2) * sc));
+      const key = this.proj.keyAt(c.x, c.y, c.z);
+      c.body.zIndex = key + 0.0005;
+      c.red.texture = solidTex(`${c.species}:${c.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
+      c.red.scale.set(sc);
+      c.red.position.copyFrom(c.body.position);
+      c.red.alpha = c.recall < 0 ? 0 : Math.min(0.85, rt * 2);
+      c.red.zIndex = key + 0.0006;
+      return true;
+    });
   }
 
   private syncMarkers() {

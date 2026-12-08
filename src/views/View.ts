@@ -49,6 +49,10 @@ export interface ViewCtx {
   /** Squad under the mouse (shows its HP bar), and whether Alt is held (shows every HP bar). */
   hover: Squad | null;
   showAllBars: boolean;
+  /** Damage numbers (Settings): off, merged per squad, or one per hit. */
+  dmgNumbers: 'off' | 'merged' | 'perHit';
+  /** 'dev' in Dev Mode (the sandbox plus the DEV tab), 'sandbox', 'solo' or 'multi'. */
+  mode: 'solo' | 'multi' | 'sandbox' | 'dev';
 }
 
 export interface View {

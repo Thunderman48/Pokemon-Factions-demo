@@ -442,6 +442,8 @@ export class World {
     this.pendingHits = [];
     for (const h of hits) { const sq = this.squadById.get(h.squadId); if (sq) this.damage(sq, h.damage, h.memberId, h.x, h.y, h.crit); }
     this.stepReinforce();
+    // effects the view hasn't taken (e.g. headless tests) don't pile up
+    if (this.events.length > 4000) this.events.splice(0, this.events.length - 4000);
     this.tick++;
   }
 

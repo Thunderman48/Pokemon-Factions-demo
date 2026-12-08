@@ -39,6 +39,17 @@ export function saveTiltShift(on: boolean) {
   try { localStorage.setItem(TILT_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
 }
 
+const DMG_KEY = 'pokemon-factions.damageNumbers';
+type DmgMode = 'off' | 'merged' | 'perHit';
+/** Damage numbers: off by default (owner, 2026-12-07); the choice is remembered on this device. */
+export function loadDmgNumbers(): DmgMode {
+  try { const v = localStorage.getItem(DMG_KEY); if (v === 'merged' || v === 'perHit') return v; } catch { /* storage blocked */ }
+  return 'off';
+}
+function saveDmgNumbers(v: DmgMode) {
+  try { localStorage.setItem(DMG_KEY, v); } catch { /* storage blocked */ }
+}
+
 export type SettingsTab = 'display' | 'test' | 'about';
 const TABS: SettingsTab[] = ['display', 'test', 'about'];
 
@@ -160,6 +171,9 @@ export class Settings {
     const rs = this.row(p, TEXT.season);
     for (const s of ['summer', 'autumn'] as const)
       this.opt(rs, TEXT.seasons[s], () => a.setSeason(s), () => ctx.season === s, TEXT.seasonNote, () => GPU_PACKS.has(ctx.packId));
+    const rd = this.row(p, TEXT.dmgNumbers);
+    for (const v of ['off', 'merged', 'perHit'] as const)
+      this.opt(rd, TEXT.dmgNumberModes[v], () => { ctx.dmgNumbers = v; saveDmgNumbers(v); }, () => ctx.dmgNumbers === v, TEXT.dmgNumbersLong);
     const rt = this.row(p, TEXT.tiltShift);
     for (const on of [true, false])
       this.opt(rt, on ? TEXT.on : TEXT.off, () => a.setTiltShift(on), () => ctx.tiltShift === on, TEXT.tiltShiftNote, () => ctx.packId === 'miniature');

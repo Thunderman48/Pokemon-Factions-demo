@@ -17,7 +17,7 @@ import { showBenchResults } from './ui/benchBox';
 import { loadSprites } from './sprites/pmd';
 import { Hud } from './ui/hud';
 import { Screens } from './ui/screens';
-import { loadTiltShift, saveTiltShift, Settings, type SettingsActions } from './ui/settings';
+import { loadDmgNumbers, loadTiltShift, saveTiltShift, Settings, type SettingsActions } from './ui/settings';
 import { initialLanguage, language, setLanguage, TEXT, type Lang } from './ui/strings';
 import { applyUiStyle, initialUiStyle } from './ui/uiStyles';
 import { applyLayout, initialLayout, layoutPicker } from './ui/layouts';
@@ -109,7 +109,7 @@ async function main() {
   const issue = (c: Cmd) => match.schedule({ tick: match.tick, player: ctx.localTeam, seq: seq++, c });
   const ctx: ViewCtx = {
     world: first.match.world, fog: first.fog, sel: new Selection(), localTeam: PLAYER, issue, alpha: 1, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
-    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false,
+    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false, dmgNumbers: loadDmgNumbers(), mode: 'solo',
   };
   gameCtx = ctx;
   if (artParam && hasPack(artParam)) ctx.packId = artParam;
