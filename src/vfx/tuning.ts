@@ -1,0 +1,114 @@
+// Every visual number of the combat effects, in one place (CLAUDE.md: numbers are easy to tune after playtests).
+// Sizes are world px at zoom 1 (1 px = 1 pixel of the PMD sprites; a tile is about 32 px wide), times are seconds.
+// Values the owner chose are marked; the rest are proposals waiting for the owner's look in Dev Mode.
+// Research behind the shapes and timing (owner asked for research first, 2026-12-08):
+// - three stages: a short anticipation, a front-loaded impact (peak in the first quarter), a short fade;
+// - bright, sharp primary shapes over dimmer, softer secondary ones; size follows importance (crits, Body Slam);
+// - projectiles in three parts: muzzle (charge flash), head + trail, impact;
+// - the original move animations as recreated in Pokémon Showdown's client (Bite's closing fangs, Comet Punch's
+//   fists and puffs, Body Slam's sideways dust and squash, Tri Attack's three elements, Psybeam's alternating orbs).
+
+export const TUNE = {
+  /** The point on a Pokémon where hits land: this share of its sprite frame's height above its feet. */
+  bodyLift: 0.22,
+  bodyLiftMin: 6,
+  bodyLiftMax: 16,
+
+  // ---------- hurt flash and hit nudge ----------
+  /** Hurt flash (owner, 2026-12-08: stronger, not longer): stays 0.15 s; 75% or 100% white is a Dev Mode choice. */
+  flashSec: 0.15,
+  flashAlpha: { '75': 0.75, '100': 1 } as Record<string, number>,
+  /** Game Boy style: the flash blinks on and off (the Gen 1 blink) at this rate. */
+  blinkHz: 30,
+  /** Hit nudge (owner chose to have it; size is a Dev Mode choice): pushed away from the attacker, then back. */
+  nudgePx: { small: 1, large: 2 } as Record<string, number>,
+  nudgeOutSec: 0.05,
+  nudgeBackSec: 0.15,
+  /** Headbutt pushes harder; Body Slam squashes the target (Showdown: half height for 200 ms). */
+  headbuttNudge: 1.5,
+  squashY: 0.6,
+  squashSec: 0.18,
+
+  // ---------- shared impact ----------
+  impact: {
+    sec: 0.24,
+    /** The 1–2 frame high-contrast flash at the start. */
+    flashSec: 0.035,
+    size: 9,
+    spikes: 8,
+    innerRatio: 0.42,
+    ringFrom: 0.4, ringTo: 1.25,
+    debris: 5, debrisSpeed: 70, debrisGravity: 160, debrisPx: 1,
+  },
+  /** Crits (owner: bigger and different): a second, larger ring, an accent star and more debris. */
+  crit: { scale: 1.3, ringTo: 1.6, debris: 10, starSize: 10 },
+
+  // ---------- melee moves (owner's list, 2026-12-08) ----------
+  /** The swipe arc at the attacker (owner chose to have it). */
+  swipe: { sec: 0.16, radius: 8, width: 3, sweepDeg: 110 },
+  tackle: { sec: 0.26, size: 1 },
+  headbutt: { sec: 0.3, size: 1.15, stretch: 1.7 },
+  /** Bite: the fangs slide in and snap shut (Showdown: ±50 → ±10 px over 370–500 ms, scaled to our pace). */
+  bite: { sec: 0.32, from: 14, to: 6, closeSec: 0.09, width: 16, teeth: 2, toothH: 6 },
+  /** Comet Punch: quick punch impacts, each a fist that grows and fades with a puff (Showdown: fist 1→2, puff 0→3). */
+  cometPunch: { sec: 0.42, hits: 3, gapSec: 0.08, fistPx: 5, fistGrow: 1.5, puffPx: 4, puffGrow: 1.6, puffAlpha: 0.3, spread: 4 },
+  /** Body Slam: a heavy impact, a ring on the ground, dust spreading sideways (Showdown: ±70 px over 800 ms). */
+  bodySlam: { sec: 0.48, size: 1.2, groundRing: 18, dustPx: 6, dustSpread: 16 },
+
+  // ---------- Porygon ----------
+  /** Charge flash at Porygon when it fires (the muzzle; owner chose to have it). */
+  charge: { sec: 0.12, size: 6 },
+  /** Height above the ground that projectiles and beams fly at, in levels. */
+  lift: 0.45,
+  digitalBolt: { trail: 6, step: 2, head: 2 },
+  triAttack: { orbit: 4, spin: 14, orbPx: 2 },
+  psybeam: { ringEverySec: 0.04, ringLife: 0.22, ringPx: 4 },
+  /** Beams (owner, 2026-12-08: instant hit): how long a beam stays on screen after it fires. */
+  beam: { sec: 0.22, width: 2, twist: 3, twistFreq: 0.45, ringSpacing: 7 },
+
+  // ---------- colours ----------
+  /** Normal-type hits: white core, warm yellow mid, orange accent (one dominant hue, small accents). */
+  hitCore: 0xfff8e8, hitMid: 0xf8d860, hitAccent: 0xf89038, hitDark: 0x302820,
+  critAccent: 0xf8b020,
+  fang: 0xf8f8f0, fist: 0xf8f0e0,
+  dust: 0xc8b898,
+  cyan: 0x48f8f8, magenta: 0xf048f0,
+  fire: 0xf86830, ice: 0x88d8f8, electric: 0xf8e040,
+  psyPink: 0xf878c8, psyPurple: 0xa060f0,
+  outline: 0x281c24,
+
+  // ---------- area blast (sandbox) ----------
+  blast: { sec: 0.5, dust: 10 },
+
+  // ---------- damage numbers (owner: red, crits 1.5× and yellow with "!"; size is a Dev Mode choice) ----------
+  dmgRed: 0xf84040,
+  dmgYellow: 0xf8d830,
+  dmgOutline: 0x201010,
+  dmgSize: { small: 10, medium: 12 } as Record<string, number>,
+  dmgCritScale: 1.5,
+  dmgPopSec: 0.1,
+  dmgLifeSec: 0.8,
+  dmgFadeSec: 0.3,
+  dmgRisePx: 10,
+  /** Merged numbers add up a squad's hits over this long (owner: 0.5 s). */
+  dmgMergeSec: 0.5,
+
+  // ---------- Poké Balls (owner: a small 3D-looking ball beside the Pokémon, a drain in and out) ----------
+  /** Ball diameter in px (Dev Mode: small or large). */
+  ballPx: { small: 10, large: 14 } as Record<string, number>,
+  /** Where the ball sits: this far to the side of the Pokémon's feet. */
+  ballSide: 11,
+  /** Recall and send-out both take about 0.6 s (owner, 2026-12-07). */
+  ballSec: 0.6,
+  /** How far the lid opens. */
+  lidDeg: 60,
+  drainParticles: 12,
+  recallRed: 0xf83030,
+  sendWhite: 0xffffff,
+
+  // ---------- limits (many units fight at once) ----------
+  /** Most effects alive at once; past it, only the core of new hits is drawn. */
+  maxFx: 120,
+  /** Below this zoom, debris and swipe arcs are skipped. */
+  lodZoom: 0.75,
+};

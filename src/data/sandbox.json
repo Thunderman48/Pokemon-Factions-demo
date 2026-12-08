@@ -8,6 +8,11 @@
     0.25,
     1
   ],
+  "testFight": {
+    "_note": "Dev Mode TEST FIGHT: one squad of each Pokémon that can attack, in a row, facing the same row of enemies.",
+    "gapTiles": 3,
+    "apartTiles": 5
+  },
   "blast": {
     "hp": 100,
     "radiusTiles": 2

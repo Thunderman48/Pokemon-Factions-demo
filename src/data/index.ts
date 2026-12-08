@@ -34,7 +34,11 @@ export interface Species {
   kit?: Kit;
   /** The PMD animation its normal attack plays (default 'attack'; Porygon: 'shoot'). */
   attackAnim?: 'attack' | 'shoot';
+  /** Which original move its normal attack's effect copies (owner, 2026-12-08); missing = the shared impact. */
+  attackFx?: AttackFx;
 }
+
+export type AttackFx = 'tackle' | 'headbutt' | 'bite' | 'cometPunch' | 'bodySlam';
 
 /** Seconds from the start of an attack animation to its hit frame, and its whole length (from the sprites). */
 export interface AnimTiming { hitSec: number; totalSec: number }

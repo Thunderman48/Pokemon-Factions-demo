@@ -104,6 +104,7 @@ describe('determinism', () => {
       at(80, ENEMY, { t: 'sbDamage', squad: blue[2], fraction: 0.25 }),
       at(90, PLAYER, { t: 'sbBlast', x: cx + 2, y: cy + 11 }),
       at(120, ENEMY, { t: 'sbHeal', squad: red[0], fraction: 1 }),
+      at(150, PLAYER, { t: 'sbSetRangedMode', mode: 'beam' }),
       at(300, PLAYER, { t: 'sbReset' }),
       at(310, PLAYER, { t: 'sbSpawn', species: 'porygon', team: PLAYER, x: cx, y: cy }),
     ];

@@ -13,7 +13,9 @@ import { getPixelPack } from '../packs';
 import { CHUNK, type BakeResult } from '../render/bake';
 import { DATA } from '../data';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
-import { CombatVfx, FX, solidTex } from './combatVfx';
+import { CombatFx } from '../vfx/combatFx';
+import { solidTex } from '../vfx/solid';
+import { TUNE } from '../vfx/tuning';
 import { BakeClient } from '../render/client';
 import { makeProj, terrainPolys } from '../render/terrain';
 import { EXPLORED, UNEXPLORED, VISIBLE } from '../sim/fog';
@@ -53,7 +55,7 @@ function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): 
 
 interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; flash: Sprite; member: Member }
 /** A fainted member: plays Faint (or Hurt), then the Poké Ball recall. View only: it is out of the game. */
-interface Corpse { body: Sprite; red: Sprite; species: string; anim: AnimName; x: number; y: number; z: number; fx: number; fy: number; start: number; recall: number }
+interface Corpse { id: number; body: Sprite; red: Sprite; species: string; anim: AnimName; x: number; y: number; z: number; fx: number; fy: number; start: number; recall: number }
 
 export class IsoView implements View {
   readonly canvas: HTMLCanvasElement;
@@ -88,8 +90,8 @@ export class IsoView implements View {
   private frameDt = 0;
   /** HP bars, in screen space above the fog. */
   private bars = new Graphics();
-  /** Hit sparks, bolts, damage numbers and Poké Balls (src/views/combatVfx.ts). */
-  private combat = new CombatVfx();
+  /** Combat effects in the chosen VFX style (src/vfx/). */
+  private combat = new CombatFx();
   private corpses: Corpse[] = [];
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
   private footSel = new Graphics();
@@ -595,17 +597,23 @@ export class IsoView implements View {
       const [ax, ay] = frameAnchor(a, row, fr, st.anim === 'attack' || st.anim === 'shoot' ? CONFIG.units.attackLunge : 0);
       // whole-pixel top-left corner, so the sprite's pixels sit on the art-pixel grid (never resampled);
       // a member being sent out grows from its feet
-      const grow = this.combat.growScale(m.id, this.time, () => [rx, ry]);
-      u.body.scale.set(grow);
-      u.body.position.set(Math.round(rx - (ax + a.fw / 2) * grow), Math.round(ry - (ay + a.fh / 2) * grow));
+      // a member being sent out comes out of the ball beside it as white light; a hit one is nudged or squashed
+      const send = this.combat.sendState(m.id, this.time, rx, ry, this.bodyLift(m.squad.species));
+      const grow = send ? send.scale : 1;
+      const nd = this.combat.nudge(m.id, this.time);
+      const bx = rx + nd.dx + (send ? send.ox : 0), by = ry + nd.dy + (send ? send.oy : 0);
+      u.body.scale.set(grow, grow * nd.sy);
+      u.body.position.set(Math.round(bx - (ax + a.fw / 2) * grow), Math.round(by - (ay + a.fh / 2) * grow * nd.sy));
+      u.body.visible = grow > 0;
       const key = this.proj.keyAt(wx, wy, wz);
       u.body.zIndex = key + 0.0005;
-      // hurt flash: the same frame as a white shape over the body
-      const fl = this.combat.flashAlpha(m.id, this.time);
-      if (fl > 0 && grow === 1) {
+      // hurt flash (or the send-out's white light): the same frame as a white shape over the body
+      const fl = Math.max(this.combat.flashAlpha(m.id, this.time), send ? send.white : 0);
+      if (fl > 0 && grow > 0) {
         u.flash.visible = true;
         u.flash.texture = solidTex(`${m.squad.species}:${st.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
         u.flash.position.copyFrom(u.body.position);
+        u.flash.scale.copyFrom(u.body.scale);
         u.flash.alpha = fl;
         u.flash.zIndex = key + 0.0006;
       }
@@ -649,15 +657,32 @@ export class IsoView implements View {
 
   /** Takes what happened in the simulation since the last frame and draws the combat effects. */
   private syncCombat() {
-    const w = this.ctx.world;
-    const at = (x: number, y: number, z: number) => this.proj.p(x, y, z);
+    const w = this.ctx.world, fog = this.ctx.fog;
+    const visible = (x: number, y: number) => fog.visibleAt(x, y);
+    const helpers = {
+      at: (x: number, y: number, z: number) => this.proj.p(x, y, z),
+      lift: (memberId: number, species?: string) => this.bodyLift(species || w.memberById.get(memberId)?.squad.species || ''),
+      visible,
+      tilePx: this.proj.T,
+    };
     for (const e of w.events) {
       if (e.t === 'faint') this.addCorpse(e);
-      else this.combat.handle(e, this.time, at, this.ctx.dmgNumbers);
+      else this.combat.handle(e, this.time, helpers, this.ctx.dmgNumbers);
     }
     w.events.length = 0;
-    const z = this.zoom, ox = this.worldLayer.position.x, oy = this.worldLayer.position.y;
-    this.combat.draw(this.time, this.proj, w.projectiles, this.ctx.alpha, (x, y) => [x * z + ox, y * z + oy]);
+    const z = this.zoom, ox = this.sw / 2 - this.cam.x * z, oy = this.sh / 2 - this.cam.y * z;
+    const r = this.viewRect();
+    this.combat.draw(this.time, {
+      renderer: this.app.renderer, proj: this.proj, projectiles: w.projectiles, alpha: this.ctx.alpha, zoom: z,
+      rect: { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 }, screenOf: (x, y) => [x * z + ox, y * z + oy], visible,
+    });
+  }
+
+  /** How high a Pokémon's body centre is above its feet, in px (where hits land). */
+  private bodyLift(species: string) {
+    const a = this.ctx.sprites[species]?.anims.idle;
+    if (!a) return TUNE.bodyLiftMin;
+    return Math.max(TUNE.bodyLiftMin, Math.min(TUNE.bodyLiftMax, Math.round(a.fh * TUNE.bodyLift)));
   }
 
   private addCorpse(e: Extract<SimEvent, { t: 'faint' }>) {
@@ -668,10 +693,10 @@ export class IsoView implements View {
     // Faint where the sprite has it, else Hurt (owner, 2026-12-07)
     const anim: AnimName = sp.anims.faint ? 'faint' : sp.anims.hurt ? 'hurt' : 'idle';
     const body = new Sprite(), red = new Sprite();
-    red.tint = FX.recallRed;
+    red.tint = TUNE.recallRed;
     red.alpha = 0;
     this.objects.addChild(body, red);
-    this.corpses.push({ body, red, species: e.species, anim, x: e.x, y: e.y, z: e.z, fx: e.fx, fy: e.fy, start: this.time, recall: -1 });
+    this.corpses.push({ id: e.memberId, body, red, species: e.species, anim, x: e.x, y: e.y, z: e.z, fx: e.fx, fy: e.fy, start: this.time, recall: -1 });
   }
 
   /** Fainted members: their Faint / Hurt animation once, then the quick Poké Ball recall (owner, 2026-12-07). */
@@ -682,24 +707,28 @@ export class IsoView implements View {
       const t = this.time - c.start;
       const [sx, sy] = this.proj.p(c.x, c.y, c.z);
       const rx = Math.round(sx), ry = Math.round(sy);
-      if (c.recall < 0 && t >= a.total) { c.recall = this.time; this.combat.recallBall(rx, ry, this.time); }
-      const rt = c.recall < 0 ? 0 : (this.time - c.recall) / (FX.recallSec * 0.7);
-      if (rt >= 1) { c.body.destroy(); c.red.destroy(); return false; }
+      if (c.recall < 0 && t >= a.total) { c.recall = this.time; this.combat.startRecall(c.id, this.time, rx, ry, this.bodyLift(c.species)); }
+      // the recall (owner, 2026-12-08): a ball opens beside it, the Pokémon turns into red light and drains in
+      const rs = c.recall < 0 ? { scale: 1, red: 0, ox: 0, oy: 0, done: false } : this.combat.recallState(c.id, this.time);
+      if (rs.done) { c.body.destroy(); c.red.destroy(); return false; }
       const [dx, dy] = this.proj.screenDir(c.fx, c.fy);
       const row = pmdRow(dx, dy), fr = c.recall < 0 ? frameAt(a, t) : a.frames - 1;
       c.body.texture = this.frameTex(c.species, c.anim, row, fr);
-      // during the recall the member turns red and shrinks toward the ball beside it
-      const sc = c.recall < 0 ? 1 : 1 - rt;
+      const sc = rs.scale;
       const [ax, ay] = frameAnchor(a, row, fr, 0);
-      const px = rx + (c.recall < 0 ? 0 : 8 * rt);
+      // it shrinks toward its body centre, which drifts to the ball's opening
+      const lift = this.bodyLift(c.species);
+      const cx = rx + rs.ox, cy = ry - lift + rs.oy;
       c.body.scale.set(sc);
-      c.body.position.set(Math.round(px - (ax + a.fw / 2) * sc), Math.round(ry - (ay + a.fh / 2) * sc));
+      c.body.position.set(Math.round(cx - (ax + a.fw / 2) * sc), Math.round(cy + lift * sc - (ay + a.fh / 2) * sc));
+      c.body.visible = sc > 0.02;
       const key = this.proj.keyAt(c.x, c.y, c.z);
       c.body.zIndex = key + 0.0005;
       c.red.texture = solidTex(`${c.species}:${c.anim}:${row}:${fr}`, a.img, fr * a.fw, row * a.fh, a.fw, a.fh);
       c.red.scale.set(sc);
       c.red.position.copyFrom(c.body.position);
-      c.red.alpha = c.recall < 0 ? 0 : Math.min(0.85, rt * 2);
+      c.red.alpha = rs.red;
+      c.red.visible = c.body.visible;
       c.red.zIndex = key + 0.0006;
       return true;
     });

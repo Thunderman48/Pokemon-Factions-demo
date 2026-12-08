@@ -90,14 +90,27 @@ export interface Projectile {
   squadId: number;
   damage: number;
   crit: boolean;
+  /** The member that fired it and its species (they decide the look and the hit's source). */
+  srcId: number;
+  species: string;
 }
 
 /** What happened in a tick, for effects in the view (not part of the game state). */
 export type SimEvent =
-  | { t: 'hit'; squadId: number; memberId: number; x: number; y: number; z: number; damage: number; crit: boolean }
+  /** A hit landed. The attacker fields are for the view's effects (0 / '' when there's no attacker, e.g. the sandbox). */
+  | { t: 'hit'; squadId: number; memberId: number; x: number; y: number; z: number; damage: number; crit: boolean; attackerId: number; attackerSpecies: string; ax: number; ay: number; az: number; ranged: boolean }
+  /** A ranged member fired a projectile (for the view's charge flash and projectile look). */
+  | { t: 'fire'; projectileId: number; memberId: number; species: string; x: number; y: number; z: number }
+  /** A ranged member fired an instant beam at a target member (beam mode). */
+  | { t: 'beam'; memberId: number; species: string; x: number; y: number; z: number; targetId: number; tx: number; ty: number; tz: number }
   | { t: 'faint'; species: string; team: number; memberId: number; x: number; y: number; z: number; fx: number; fy: number }
   | { t: 'sendOut'; squadId: number; memberId: number }
   | { t: 'blast'; x: number; y: number; z: number; radius: number };
+
+/** Who made a hit, for the view's effects only. */
+export interface HitSource { id: number; species: string; x: number; y: number; z: number; ranged: boolean }
+export type RangedMode = 'projectile' | 'beam';
+export const RANGED_MODES: RangedMode[] = ['projectile', 'beam'];
 
 export interface TeamState { res: [number, number, number]; tier: number }
 
@@ -124,7 +137,9 @@ export class World {
   nextId = 1;
   readonly rng: Rng;
   private stress: NonNullable<SceneDef['stress']>;
-  private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number }[] = [];
+  private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number; src: HitSource | null }[] = [];
+  /** How ranged attacks work (a match setting, changed by a sandbox command): flying projectiles, or instant beams. */
+  rangedMode: RangedMode = 'projectile';
 
   constructor(private scene: SceneDef, seed: number) {
     this.map = scene.map;
@@ -139,6 +154,7 @@ export class World {
     this.squads.length = 0; this.members.length = 0; this.projectiles.length = 0;
     this.squadById.clear(); this.memberById.clear(); this.pendingHits = [];
     for (const t of this.teams) { t.res = [0, 0, 0]; t.tier = 1; }
+    this.rangedMode = 'projectile';
     for (const s of this.scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
 
@@ -288,11 +304,14 @@ export class World {
   // ---------- HP ----------
 
   /** Damage to a squad's shared HP. Members faint as it drops past each member's line, the hit one first. */
-  damage(sq: Squad, amount: number, hitMemberId: number, hx: number, hy: number, crit = false) {
+  damage(sq: Squad, amount: number, hitMemberId: number, hx: number, hy: number, crit = false, src: HitSource | null = null) {
     if (!this.squadById.has(sq.id) || amount <= 0) return;
     const hit = this.memberById.get(hitMemberId);
     const at = hit && hit.squad === sq ? hit : null;
-    this.events.push({ t: 'hit', squadId: sq.id, memberId: at?.id ?? 0, x: at?.x ?? hx, y: at?.y ?? hy, z: at?.z ?? this.map.heightAt(hx, hy), damage: amount, crit });
+    this.events.push({
+      t: 'hit', squadId: sq.id, memberId: at?.id ?? 0, x: at?.x ?? hx, y: at?.y ?? hy, z: at?.z ?? this.map.heightAt(hx, hy), damage: amount, crit,
+      attackerId: src?.id ?? 0, attackerSpecies: src?.species ?? '', ax: src?.x ?? hx, ay: src?.y ?? hy, az: src?.z ?? 0, ranged: src?.ranged ?? false,
+    });
     sq.hp = Math.max(0, sq.hp - amount);
     const alive = Math.ceil(sq.hp / C.memberHp);
     while (sq.members.length > alive) {
@@ -442,7 +461,7 @@ export class World {
     // hits land after everyone has moved, in the order they happened (member id order)
     const hits = this.pendingHits;
     this.pendingHits = [];
-    for (const h of hits) { const sq = this.squadById.get(h.squadId); if (sq) this.damage(sq, h.damage, h.memberId, h.x, h.y, h.crit); }
+    for (const h of hits) { const sq = this.squadById.get(h.squadId); if (sq) this.damage(sq, h.damage, h.memberId, h.x, h.y, h.crit, h.src); }
     this.stepReinforce();
     // effects the view hasn't taken (e.g. headless tests) don't pile up
     if (this.events.length > 4000) this.events.splice(0, this.events.length - 4000);
@@ -662,13 +681,21 @@ export class World {
     let crit = false;
     if (this.critChance > 0 && this.rng.next() < this.critChance) { dmg *= C.critMultiplier; crit = true; }
     dmg = damageTaken(dmg, C.defense);
-    if (DATA.species[m.squad.species]?.attack === 'ranged') {
-      const e = this.memberById.get(m.hitMemberId);
+    const ranged = DATA.species[m.squad.species]?.attack === 'ranged';
+    const src: HitSource = { id: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, ranged };
+    const e = this.memberById.get(m.hitMemberId);
+    if (ranged && this.rangedMode === 'beam') {
+      // instant beam (owner, 2026-12-08): lands on the hit frame, like melee, if its target is still there
+      if (!e) return;
+      this.events.push({ t: 'beam', memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, targetId: e.id, tx: e.x, ty: e.y, tz: e.z });
+      this.pendingHits.push({ squadId: sq.id, memberId: e.id, damage: dmg, crit, x: e.x, y: e.y, src });
+    } else if (ranged) {
       if (!e) return; // its target already fainted: no shot
-      this.projectiles.push({ id: this.nextId++, team: m.squad.team, x: m.x, y: m.y, z: m.z, px: m.x, py: m.y, pz: m.z, targetId: e.id, squadId: sq.id, damage: dmg, crit });
+      const id = this.nextId++;
+      this.projectiles.push({ id, team: m.squad.team, x: m.x, y: m.y, z: m.z, px: m.x, py: m.y, pz: m.z, targetId: e.id, squadId: sq.id, damage: dmg, crit, srcId: m.id, species: m.squad.species });
+      this.events.push({ t: 'fire', projectileId: id, memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z });
     } else {
-      const e = this.memberById.get(m.hitMemberId);
-      this.pendingHits.push({ squadId: sq.id, memberId: m.hitMemberId, damage: dmg, crit, x: e?.x ?? m.x, y: e?.y ?? m.y });
+      this.pendingHits.push({ squadId: sq.id, memberId: m.hitMemberId, damage: dmg, crit, x: e?.x ?? m.x, y: e?.y ?? m.y, src });
     }
   }
 
@@ -682,7 +709,7 @@ export class World {
       const dx = e.x - p.x, dy = e.y - p.y, dz = e.z - p.z;
       const d = len(dx, dy);
       if (d <= step) {
-        this.pendingHits.push({ squadId: p.squadId, memberId: e.id, damage: p.damage, crit: p.crit, x: e.x, y: e.y });
+        this.pendingHits.push({ squadId: p.squadId, memberId: e.id, damage: p.damage, crit: p.crit, x: e.x, y: e.y, src: { id: p.srcId, species: p.species, x: p.x, y: p.y, z: p.z, ranged: true } });
         this.projectiles.splice(k--, 1);
         continue;
       }

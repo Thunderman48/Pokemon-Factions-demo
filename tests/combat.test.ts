@@ -26,10 +26,10 @@ describe('damage numbers (wiki/Combat.md placeholders)', () => {
 });
 
 describe('fights', () => {
-  // Combat.md says "about 12 seconds", which is 400 HP ÷ 32 damage a second with all four members attacking
-  // to the end. With members fainting one by one (also Combat.md) the damage falls as the fight goes on:
-  // 100/32 + 100/24 + 100/16 + 100/8 ≈ 26 s. Reported to the owner (balance is theirs); this checks the rules.
-  test('two identical full squads of 4: about 26 s with members fainting (Combat.md estimate: 12 s)', () => {
+  // With members fainting one by one (Combat.md) the damage falls as the fight goes on:
+  // 100/32 + 100/24 + 100/16 + 100/8 ≈ 26 s with the placeholder numbers. (The "about 12 seconds" line in
+  // Combat.md is not the owner's, 2026-12-08; this checks the rules as they are.)
+  test('two identical full squads of 4: about 26 s with members fainting', () => {
     const m = new Match(field(), 1);
     const a = spawn(m.world, 'zigzagoon', 0, 18, 20), b = spawn(m.world, 'zigzagoon', 1, 21, 20);
     let t = 0;
@@ -82,6 +82,30 @@ describe('fights', () => {
     expect(sawBolt).toBe(true);
     expect(e.hp).toBeLessThan(e.maxHp);
     expect(w.order).toBeNull(); // a worker can't take an attack order
+  });
+
+  test('beam mode (owner, 2026-12-08): no projectile, the hit lands on the hit frame at range', () => {
+    const m = new Match(field(), 6);
+    const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
+    cmd(m, 0, { t: 'sbSetRangedMode', mode: 'beam' });
+    cmd(m, 0, { t: 'attack', squads: [p.id], target: e.id });
+    let beams = 0, firstBeam = -1, firstHit = -1;
+    for (let k = 0; k < 3 * TICK_RATE; k++) {
+      m.step();
+      expect(m.world.projectiles.length).toBe(0);
+      for (const ev of m.world.events) {
+        if (ev.t === 'beam') { beams++; if (firstBeam < 0) firstBeam = m.world.tick; }
+        if (ev.t === 'hit' && firstHit < 0) { firstHit = m.world.tick; expect(ev.ranged).toBe(true); expect(ev.attackerSpecies).toBe('porygon'); }
+      }
+      m.world.events.length = 0;
+    }
+    expect(beams).toBeGreaterThan(0);
+    expect(firstHit).toBe(firstBeam); // the same tick: no flight time
+    expect(e.hp).toBeLessThan(e.maxHp);
+    // a bad mode is ignored
+    cmd(m, 0, { t: 'sbSetRangedMode', mode: 'laser' as 'beam' });
+    m.step();
+    expect(m.world.rangedMode).toBe('beam');
   });
 });
 

@@ -139,7 +139,8 @@
           "rest",
           "bellyDrum"
         ]
-      }
+      },
+      "attackFx": "tackle"
     },
     "snorlax": {
       "class": "tank",
@@ -158,7 +159,8 @@
           "rest",
           "bellyDrum"
         ]
-      }
+      },
+      "attackFx": "bodySlam"
     },
     "wooloo": {
       "class": "tank",
@@ -236,7 +238,8 @@
           "dizzyPunch",
           "fakeOut"
         ]
-      }
+      },
+      "attackFx": "cometPunch"
     },
     "whismur": {
       "class": "bruiser",
@@ -397,7 +400,8 @@
           "bellyDrumLinoone",
           "extremeSpeed"
         ]
-      }
+      },
+      "attackFx": "headbutt"
     },
     "linoone": {
       "class": "assassin",
@@ -451,7 +455,8 @@
           "thief",
           "suckerPunch"
         ]
-      }
+      },
+      "attackFx": "bite"
     },
     "raticate": {
       "class": "assassin",
@@ -488,7 +493,8 @@
           "babyDollEyes",
           "eeveelution"
         ]
-      }
+      },
+      "attackFx": "tackle"
     },
     "sylveon": {
       "class": "supporter",
@@ -590,5 +596,6 @@
       "attack": null,
       "hero": "legend"
     }
-  }
+  },
+  "_attackFx": "Which original move each Pokémon's normal-attack effect copies (owner, 2026-12-08). Missing: the shared impact only."
 }

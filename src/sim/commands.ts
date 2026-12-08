@@ -2,7 +2,7 @@
 // network all go through here, so a match can be replayed (and checked) from its command list alone.
 // Coordinates are rounded to 1/256 tile when a command is made, so they survive any serialization exactly.
 import { DATA } from '../data';
-import type { World } from './world';
+import { RANGED_MODES, type RangedMode, type World } from './world';
 
 export type Cmd =
   | { t: 'move'; squads: number[]; x: number; y: number }
@@ -22,6 +22,7 @@ export type Cmd =
   | { t: 'sbBlast'; x: number; y: number }
   | { t: 'sbSetRes'; team: number; res: [number, number, number] }
   | { t: 'sbSetTier'; team: number; tier: number }
+  | { t: 'sbSetRangedMode'; mode: RangedMode }
   | { t: 'sbReset' };
 
 export interface Command {
@@ -66,6 +67,7 @@ export function applyCommand(world: World, cmd: Command) {
     case 'sbBlast': world.blast(c.x, c.y, DATA.sandbox.blast.radiusTiles, DATA.sandbox.blast.hp); break;
     case 'sbSetRes': if (world.teams[c.team]) world.teams[c.team].res = [c.res[0], c.res[1], c.res[2]]; break;
     case 'sbSetTier': if (world.teams[c.team] && c.tier >= 1 && c.tier <= 6) world.teams[c.team].tier = c.tier; break;
+    case 'sbSetRangedMode': if (RANGED_MODES.includes(c.mode)) world.rangedMode = c.mode; break;
     case 'sbReset': world.reset(); break;
   }
 }

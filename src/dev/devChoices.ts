@@ -5,17 +5,18 @@
 export interface DevChoice { id: string; options: string[]; value: string }
 
 const CHOICES: DevChoice[] = [
-  // the hit spark on the member that's hit (owner asked to see all three, 2026-12-07)
-  { id: 'hitSpark', options: ['star', 'ring', 'cross'], value: 'star' },
-  // Porygon's digital bolt
-  { id: 'bolt', options: ['small', 'medium'], value: 'small' },
+  // the VFX remake (owner, 2026-12-08): eight styles to compare; the liked ones later go to Settings → Display
+  { id: 'vfxStyle', options: ['pixel', 'hd2d', 'smooth', 'toon', 'gameboy', 'pmd', 'lowres', 'dither'], value: 'pixel' },
+  // Porygon's normal attack: three projectiles and three instant beams (a beam also switches the match to beams)
+  { id: 'porygonAttack', options: ['digitalBolt', 'triAttack', 'psybeam', 'digitalBeam', 'psybeamBeam', 'triAttackBeam'], value: 'digitalBolt' },
+  // the hurt flash, stronger but not longer (owner, 2026-12-08)
+  { id: 'hurtFlash', options: ['75', '100'], value: '75' },
   // values Claude proposed, waiting for the owner's pick
+  { id: 'hitNudge', options: ['small', 'large'], value: 'small' },
   { id: 'ballSize', options: ['small', 'large'], value: 'small' },
   { id: 'dmgSize', options: ['small', 'medium'], value: 'small' },
   // the box drawn by a right drag (box attack): red like StarCraft's attack colour, or the same as box select
   { id: 'attackBox', options: ['red', 'white'], value: 'red' },
-  // the sandbox Area blast shows its area as a ring for a moment, or nothing
-  { id: 'blastRing', options: ['ring', 'none'], value: 'ring' },
 ];
 
 export const devChoices = () => CHOICES;

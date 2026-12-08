@@ -3,8 +3,8 @@
 // OPTIONS look (label on the left, choices on the right, the chosen one marked with ▶).
 // Every action that changes the match is a command, so it works the same in multiplayer later.
 // Dev Mode (owner's rule, CLAUDE.md) adds the DEV tab: the choices waiting for the owner, session only.
-import { DATA } from '../data';
-import { devChoices, setDevChoice } from '../dev/devChoices';
+import { canAttack, DATA } from '../data';
+import { devChoice, devChoices, setDevChoice } from '../dev/devChoices';
 import type { Controls } from '../input/controls';
 import { quant } from '../sim/commands';
 import { TEAM_COLORS } from '../views/rings';
@@ -247,7 +247,7 @@ export class SandboxPanel {
     for (const v of ['off', 'merged', 'perHit'] as const)
       this.opt(rn, TEXT.dmgNumberModes[v], () => this.actions.setDmgNumbers(v), () => this.ctx.dmgNumbers === v, TEXT.dmgNumbersLong);
     const rr = this.row(p, TEXT.sb.reset);
-    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); }, undefined, TEXT.sb.resetLong);
+    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); this.syncRangedModeAfterReset(); }, undefined, TEXT.sb.resetLong);
   }
 
   // ---------------- DEV: the owner's open choices ----------------
@@ -259,8 +259,39 @@ export class SandboxPanel {
       const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
-        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => setDevChoice(c.id, o), () => c.value === o);
+        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); if (c.id === 'porygonAttack') this.syncRangedMode(); }, () => c.value === o);
     }
+    // one squad of every Pokémon that can attack, facing an enemy row, to compare every move at once
+    const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong);
+    this.opt(rt, TEXT.sb.testFightBtn, () => this.testFight(), undefined, TEXT.sb.testFightLong);
+    this.syncRangedMode();
+  }
+
+  /** Reset puts the match back to projectiles; Dev Mode keeps the beam picked for Porygon. */
+  private syncRangedModeAfterReset() {
+    if (this.ctx.mode !== 'dev') return;
+    if (devChoice('porygonAttack').endsWith('Beam')) this.ctx.issue({ t: 'sbSetRangedMode', mode: 'beam' });
+  }
+
+  /** A beam picked for Porygon makes the match's ranged attacks instant beams (owner, 2026-12-08), through a command. */
+  private syncRangedMode() {
+    if (this.ctx.mode !== 'dev') return;
+    const mode = devChoice('porygonAttack').endsWith('Beam') ? 'beam' : 'projectile';
+    if (this.ctx.world.rangedMode !== mode) this.ctx.issue({ t: 'sbSetRangedMode', mode });
+  }
+
+  private testFight() {
+    const v = this.getView();
+    if (!v) return;
+    const c = v.getCenter();
+    const fighters = Object.keys(DATA.species).filter((sp) => this.ctx.sprites[sp] && canAttack(sp));
+    const me = this.ctx.localTeam, them = 1 - me;
+    const gap = DATA.sandbox.testFight.gapTiles, apart = DATA.sandbox.testFight.apartTiles;
+    fighters.forEach((sp, k) => {
+      const x = quant(c.x + (k - (fighters.length - 1) / 2) * gap);
+      this.ctx.issue({ t: 'sbSpawn', species: sp, team: me, x, y: quant(c.y - apart / 2) });
+      this.ctx.issue({ t: 'sbSpawn', species: sp, team: them, x, y: quant(c.y + apart / 2) });
+    });
   }
 
   /** Marks the chosen options and shows the hint for the tool that's on. Called after changes and a few times a second. */

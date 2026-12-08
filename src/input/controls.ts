@@ -162,12 +162,14 @@ export class Controls {
     if (this.keys.has('ArrowRight')) dx += sp;
     if (this.keys.has('ArrowUp')) dy -= sp;
     if (this.keys.has('ArrowDown')) dy += sp;
-    if (CONFIG.camera.edgePanEnabled && this.mouse.inside && !this.midDrag && this.mouse.x >= 0) {
+    // edge panning only while the pointer is over the game area (not over a docked panel beside it)
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    if (CONFIG.camera.edgePanEnabled && this.mouse.inside && !this.midDrag && this.mouse.x >= 0 && this.mouse.x < W && this.mouse.y < H) {
       const m = CONFIG.camera.edgeMarginPx;
       if (this.mouse.x <= m) dx -= sp;
-      if (this.mouse.x >= this.host.clientWidth - 1 - m) dx += sp;
+      if (this.mouse.x >= W - 1 - m) dx += sp;
       if (this.mouse.y <= m) dy -= sp;
-      if (this.mouse.y >= this.host.clientHeight - 1 - m) dy += sp;
+      if (this.mouse.y >= H - 1 - m) dy += sp;
     }
     if (dx || dy) v.panBy(dx, dy);
     // hovered squad (its HP bar shows, like WC3)

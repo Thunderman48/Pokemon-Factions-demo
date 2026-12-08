@@ -303,7 +303,8 @@ async function main() {
   let last = performance.now();
   let drift = 0, slow = 0;
   const frame = (now: number) => {
-    const dt = Math.min(0.25, (now - last) / 1000);
+    // __timeScale: slow motion for automated checks that film short effects (scripts/checks/vfx.mjs)
+    const dt = Math.min(0.25, (now - last) / 1000) * ((window as unknown as { __timeScale?: number }).__timeScale ?? 1);
     last = now;
     const inGame = screens.current === 'game';
     // the match only runs during play; behind the title and menus it stands still
