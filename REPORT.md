@@ -1,5 +1,50 @@
 # View style comparison
 
+## VFX remake (2026-12-08)
+
+The owner asked for every combat effect to be remade from scratch, after research, in several styles to compare. All choices are in **Dev Mode → DEV** (title screen → DEV button). The styles the owner likes later become a permanent VFX row in Settings → Display.
+
+**Research used**
+
+- **Timing:** every effect has three stages: a short anticipation, an impact that peaks in its first quarter, and a short fade ([League of Legends VFX style guide](https://nexus.leagueoflegends.com/en-us/2017/10/dev-leagues-vfx-style-guide/); [summary](https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips); [80.lv on shape, colour and motion](https://80.lv/articles/vfx-staples-shape-color-and-motion/)).
+- **Readability:** bright, sharp primary shapes over softer secondary ones; size follows importance (crits, Body Slam); short fades so effects don't hide units.
+- **Pixel-art hits:** a 1–2 frame high-contrast flash; smears and debris from a few pixels and 2–3 colours ([GamineAI on pixel combat effects](https://gamineai.com/blog/pixel-art-combat-fx-hitstop-smear-frames-impact-timing-2026); [Kenney on particle sprites](https://www.kenney.nl/learn/drawing-particle-effect-sprites)).
+- **What I left out:** hit-stop and screen shake. Action games use them, but in an RTS many units fight at once.
+- **Projectiles:** three parts: a muzzle (charge) flash, the head with a trail, and the impact.
+- **The original moves**, from Pokémon Showdown's open-source battle animations:
+  - Bite: fangs slide in and snap shut.
+  - Comet Punch: a fist and puffs.
+  - Body Slam: dust spreading sideways and a squashed target.
+  - Tri Attack: fire, ice and electric orbs.
+  - Psybeam: alternating pink and purple orbs.
+- **Poké Ball:** the recall is red energy drawn into the ball; the send-out is white light ([Bulbapedia: Recall](https://bulbapedia.bulbagarden.net/wiki/Recall), [Poké Ball](https://bulbapedia.bulbagarden.net/wiki/Poké_Ball)). The 3D look comes from shading a real sphere and rounding its light to a few pixel shades ([pixelizing 3D objects](https://medium.com/@elliotbentine/pixelizing-3d-objects-b55ec33328f1)).
+- **Pixel mix (HD-2D):** crisp pixel art with soft glow on top ([HD-2D](https://en.wikipedia.org/wiki/HD-2D)).
+
+**Built**
+
+| Part | What |
+| --- | --- |
+| Moves | Eevee and Munchlax **Tackle**, Zigzagoon **Headbutt** (a heavier hit and push), Rattata **Bite** (curved jaws with fangs snapping shut), Kangaskhan **Comet Punch** (three quick fists with puffs), Snorlax **Body Slam** (heavy hit, a ring on the ground, sideways dust, a squashed target). Set per Pokémon in `species.json` (`attackFx`). |
+| Extras | A swipe arc at the melee attacker, Porygon's charge flash, bigger crits (a second ring and an accent star), and a small hit nudge away from the attacker. |
+| Porygon | Six attacks: Digital bolt, Tri Attack and Psybeam as projectiles; Digital beam, Psybeam and Tri Attack as **instant beams**. A beam hits on the attack's hit frame with no flight time: a match setting (`sbSetRangedMode`), so multiplayer stays in sync. |
+| Hurt flash | Stronger, not longer: 0.15 s, 75% or 100% white. |
+| Poké Ball | A small 3D-shaded ball beside the Pokémon. The lid opens on a hinge. On a recall, the Pokémon turns red and drains into it along a stream. On a send-out, white light streams out and forms the Pokémon. About 0.6 s each. |
+| Area blast, damage numbers | Remade per style (numbers keep the owner's colours). |
+| Styles | **Pixel** (Gen 4/5 battle effects), **Pixel mix (HD-2D)** (plus soft bloom), **Modern smooth** (soft additive light), **Toon / anime** (outlined cel shapes), **Game Boy retro** (4 greens, blinking), **PMD style** (chunky, outlined), **Chunky low-res** (a third of the resolution), **Dithered 16-bit** (Bayer dither, 16 colours). |
+| Tools | DEV tab **TEST FIGHT**: one squad of every Pokémon against an enemy row. `scripts/checks/vfx.mjs` films a contact sheet per style (or `--porygon-all`); `scripts/checks/vfxperf.mjs` measures a 100-squad fight per style. |
+
+**Waiting for the owner's choice in Dev Mode → DEV** (the first option is used now): VFX style (8), Porygon attack (6), hurt flash (75% / 100%), hit nudge (1 / 2 px), Poké Ball size, damage number size, box attack frame.
+
+**Proposed values to confirm** (all in `src/vfx/tuning.ts`):
+- effect lengths (Tackle 0.26 s, Bite 0.32 s, Body Slam 0.48 s, beams 0.22 s)
+- sizes
+- colours
+- the effect cap (120 at once; past it, only the core of new hits is drawn)
+
+**Performance** (100 squads fighting, desktop headless browser with software graphics, so compare the numbers with each other only): about 9 fps without effects and 7–8 fps with them in every style, with up to about 145 effects alive. A real iPad was not measured.
+
+**Wiki note for the planning Claude:** the owner says the "about 12 seconds" fight time in `wiki/Combat.md` is not theirs. With the placeholder numbers a 4 v 4 fight takes about 26 s. The wiki and numbers were not changed.
+
 ## Demo Phase 2: combat and sandbox (2026-12-08)
 
 The second phase of `plans/Roadmap.md`. Every open point was asked before building; the answers are in the plan. Numbers are the wiki's placeholders (`src/data/combat.json`, `sandbox.json`).
@@ -17,16 +62,7 @@ The second phase of `plans/Roadmap.md`. Every open point was asked before buildi
 | Dev Mode | The small **DEV** button at the bottom right of the title screen: the sandbox plus a **DEV** tab with the choices waiting for the owner (session only). |
 | Tests | Combat rules with hand-worked numbers, orders, reinforce, and a determinism run of a full fight with every order and sandbox tool (crits on), directly and through JSON. 49 tests. |
 
-**Waiting for the owner's choice in Dev Mode → DEV**
-
-| Entry | Options (first = used now) |
-| --- | --- |
-| Hit spark | Star · Ring · Pixel cross |
-| Porygon bolt | Small (short pixel trail) · Medium (long smooth trail) |
-| Poké Ball size | Small (10 px) · Large (14 px) |
-| Damage number size | Small · Medium |
-| Box attack frame | Red · White (same as box select) |
-| Area blast ring | Ring · None |
+**Dev Mode entries:** replaced by the VFX remake above.
 
 **Found while building (the owner's call):** Combat.md says two full squads of 4 finish in about 12 seconds. That is 400 HP ÷ 32 damage a second, which assumes all four members keep attacking. Members faint as HP drops, so the damage falls (32 → 24 → 16 → 8 a second) and the fight takes about **26 seconds** with the placeholder numbers. The numbers were not changed.
 

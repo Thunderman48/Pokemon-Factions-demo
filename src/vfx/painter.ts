@@ -64,8 +64,9 @@ export class Painter {
   /** Lights add up in the soft styles; flat styles paint. */
   private gl(light: boolean) { return light && this.style.soft ? this.ga : this.g; }
 
-  private outline(g: Graphics, w = 1.5) {
-    if (this.style.outline) g.stroke({ color: TUNE.outline, width: w, alpha: 1, join: 'round' });
+  /** The toon outline, as see-through as the shape it edges (so fading dust doesn't leave dark rings). */
+  private outline(g: Graphics, w = 1.5, a = 1) {
+    if (this.style.outline) g.stroke({ color: TUNE.outline, width: w, alpha: a, join: 'round' });
   }
 
   /** A soft glow (light). In flat styles a small solid disc instead, so pixel styles stay crisp. */
@@ -91,7 +92,7 @@ export class Painter {
     if (this.style.soft && light) { this.glow(x, y, r * 1.4, color, a * 0.55); return; }
     const g = this.gl(light);
     g.circle(this.snap(x), this.snap(y), r).fill({ color, alpha: a });
-    if (r >= 3) this.outline(g, 1.2);
+    if (r >= 3) this.outline(g, 1.2, a);
   }
 
   /** An impact star: `spikes` points between radii `rIn` and `rOut`; `sx` stretches it along `dir`.
@@ -120,7 +121,7 @@ export class Painter {
       pts.push(this.snap(x + Math.cos(ang) * r * st), this.snap(y + Math.sin(ang) * r * st * 0.8));
     }
     this.g.poly(pts).fill({ color, alpha: a });
-    if (edge) this.outline(this.g, 1.2);
+    if (edge) this.outline(this.g, 1.2, a);
   }
 
   /** A shockwave ring, flattened to lie on the ground (`squash` = height / width). */
@@ -155,7 +156,7 @@ export class Painter {
     }
     const g = this.gl(true);
     g.poly([...out, ...inn]).fill({ color, alpha: a });
-    this.outline(g);
+    this.outline(g, 1.5, a);
     if (this.style.soft) this.glow(cx + Math.cos((a0 + a1) / 2) * r, cy + Math.sin((a0 + a1) / 2) * r * 0.75, r * 0.6, color, a * 0.5);
   }
 

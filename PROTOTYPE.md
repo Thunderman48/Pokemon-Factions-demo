@@ -45,7 +45,7 @@ Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age 
 | **Units** | SIDE: You / Enemy (whose units you place and command; the fog follows that side). The Pokémon grid: pick one, then click the map to place full squads; right click, Esc or the same button again stops. |
 | **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
 | **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
-| **Dev** | Dev Mode only (title screen → DEV): looks waiting for the owner's choice, one row each; the choice lasts for the session. |
+| **Dev** | Dev Mode only (title screen → DEV): looks waiting for the owner's choice, one row each, lasting for the session: VFX STYLE (8 styles), PORYGON ATTACK (3 projectiles, 3 instant beams), HURT FLASH, HIT NUDGE, POKÉ BALL SIZE, DAMAGE NUMBER SIZE, BOX ATTACK FRAME. **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
 
 Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 
