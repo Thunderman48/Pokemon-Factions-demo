@@ -224,15 +224,19 @@ export class Hud {
 
   private measureInset() {
     // the bottom block: every visible HUD part that sits on the bottom edge (strip or floating panels)
+    // measured from the HUD's own bottom edge (it sits inside the safe area, above the home-indicator strip)
     let h = 0;
-    const H = window.innerHeight, W = this.root.clientWidth;
+    const root = this.root.getBoundingClientRect();
+    const H = root.bottom, W = root.width;
     for (const e of document.querySelectorAll<HTMLElement>('#hud .console, #hud .console > *')) {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom < H - 24 || r.width > W * 0.9 && e !== this.console) continue;
-      if (r.height > H * 0.6) continue; // side bars are not a bottom block
+      if (r.height > root.height * 0.6) continue; // side bars are not a bottom block
       h = Math.max(h, H - r.top);
     }
-    this.ctx.viewInsetBottom = h;
+    // the camera centre sits in the middle of the map area above the console (and above the safe strip)
+    const gameH = document.getElementById('game')?.clientHeight ?? window.innerHeight;
+    this.ctx.viewInsetBottom = h + Math.max(0, gameH - H);
     document.documentElement.style.setProperty('--inset', `${Math.round(h)}px`);
   }
 

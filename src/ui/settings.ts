@@ -49,6 +49,26 @@ export function saveDmgNumbers(v: DmgMode) {
   try { localStorage.setItem(DMG_KEY, v); } catch { /* storage blocked */ }
 }
 
+/** Window, visible area, safe areas (from a probe element), pixel ratio, game area and orientation. */
+function screenInfo(): string {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const safe = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map((v) => Math.round(parseFloat(v) || 0));
+  probe.remove();
+  const vv = window.visualViewport;
+  const g = document.getElementById('game');
+  return TEXT.screenInfo({
+    win: `${window.innerWidth}×${window.innerHeight}`,
+    visible: vv ? `${Math.round(vv.width)}×${Math.round(vv.height)}` : '-',
+    safe: safe.join(' '),
+    dpr: `${window.devicePixelRatio}`,
+    game: g ? `${g.clientWidth}×${g.clientHeight}` : '-',
+    landscape: window.innerWidth > window.innerHeight,
+  });
+}
+
 export type SettingsTab = 'display' | 'test' | 'about';
 const TABS: SettingsTab[] = ['display', 'test', 'about'];
 
@@ -204,6 +224,11 @@ export class Settings {
     bench.title = TEXT.benchLong;
     bench.addEventListener('click', () => { this.close(); a.benchmark(); });
     rbm.appendChild(bench);
+    // what the browser reports about the screen (owner, 2026-12-08: for a screenshot if the iPad is cut off)
+    const rsc = this.row(p, TEXT.screen);
+    const info = el('span', 'opt plain screen-info');
+    rsc.appendChild(info);
+    this.actives.push(() => { info.textContent = screenInfo(); });
     p.appendChild(this.stats);
   }
 

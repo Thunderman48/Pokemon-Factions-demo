@@ -131,6 +131,27 @@ async function main() {
   app.ticker.stop();
   host.appendChild(app.canvas);
 
+  // The visible screen (owner, 2026-12-08: the iPad was cut off in landscape). Safari's 100vh can be taller than
+  // what shows under its bars, and after a turn it reports the new size late: measure the visual viewport, and
+  // again once the turn has settled, then resize the canvas and the HUD.
+  const fitScreen = () => {
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vh', `${Math.round(vv ? vv.height : window.innerHeight)}px`);
+    app.resize();
+    hudRef?.refresh();
+  };
+  let hudRef: { refresh(): void } | null = null;
+  let fitTimers: number[] = [];
+  const fitSoon = () => {
+    fitScreen();
+    for (const t of fitTimers) clearTimeout(t);
+    fitTimers = [150, 400, 800].map((ms) => window.setTimeout(fitScreen, ms));
+  };
+  window.addEventListener('resize', fitSoon);
+  window.addEventListener('orientationchange', fitSoon);
+  window.visualViewport?.addEventListener('resize', fitSoon);
+  fitScreen();
+
   const view = new IsoView(app, ctx);
   const loop = new FixedLoop();
   const controls = new Controls(host, ctx, () => view);
@@ -208,6 +229,7 @@ async function main() {
   };
   settings = makeSettings();
   let hud = makeHud(settings);
+  hudRef = { refresh: () => hud.refresh() };
 
   // ---------- Sandbox panel (Sandbox and Dev Mode) ----------
   /** The tier shown (buildings, unlocks) follows the local side's tier in the match (set in the sandbox). */

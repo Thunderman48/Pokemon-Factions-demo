@@ -1,5 +1,16 @@
 # View style comparison
 
+## iPad landscape fit (2026-12-08)
+
+The owner reported that the iPad screen was cut off in landscape, on every screen. Chrome's iPad emulation doesn't copy Safari, and there is no real iPad here, so every cause the code showed was fixed:
+
+- **Safe areas:** the page draws under the iPad's rounded corners and home-indicator strip (`viewport-fit=cover`). The HUD, menus, windows and the sandbox panel now stay inside the safe area (`env(safe-area-inset-*)`); the map is still drawn full screen behind them.
+- **Visible height:** the Settings and Credits windows used `100vh`, which in Safari can be taller than what shows under its bars. They now use the measured visible height.
+- **Turning the iPad:** after a turn, Safari reports the new size late. The game now re-measures the screen, canvas and HUD right away and again as the turn settles.
+- **Short screens:** under Safari's bars, an iPad in landscape shows about 690–760 px of height. The Party Bar rows now get shorter there, so the party list and group buttons no longer run off the bottom. Menus and windows can be scrolled by touch if they don't fit.
+- **Settings → Test → SCREEN:** shows what the browser reports (window, visible area, safe areas, pixel ratio, game area). If anything is still cut off, a screenshot of it shows the cause.
+- **New check:** `scripts/checks/fit.mjs` checks iPad sizes from 1024 × 690 up to 1366 × 1024 and portrait, with a simulated 20 px home-indicator strip. It covers the title, menu, lobby, Credits, Settings, the game in both layouts, the sandbox, Dev Mode, and a portrait-to-landscape turn. Every window and button must lie inside the safe area.
+
 ## VFX remake (2026-12-08)
 
 The owner asked for every combat effect to be remade from scratch, after research, in several styles to compare. All choices are in **Dev Mode → DEV** (title screen → DEV button). The styles the owner likes later become a permanent VFX row in Settings → Display.

@@ -373,6 +373,9 @@ export const en = {
     'Drag: pan · Pinch: zoom',
   ],
   // sandbox panel (AoE II scenario-editor style, docked right) and Dev Mode
+  screen: 'SCREEN',
+  screenInfo: (s: { win: string; visible: string; safe: string; dpr: string; game: string; landscape: boolean }) =>
+    `${s.landscape ? 'Landscape' : 'Portrait'} · window ${s.win} · visible ${s.visible} · safe area ${s.safe} · ×${s.dpr} · game ${s.game}`,
   sb: {
     title: 'SANDBOX',
     devTitle: 'DEV MODE',

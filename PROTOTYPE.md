@@ -31,7 +31,7 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 | Tab | Rows |
 | --- | --- |
 | **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · DAMAGE NUMBERS (Off / Merged / Per hit, remembered) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
-| **Test** | BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · FPS and counts |
+| **Test** | BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · SCREEN (what the browser reports: window and visible size, safe areas, pixel ratio, game area; for a screenshot if a tablet cuts the screen off) · FPS and counts |
 | **About** | Version, credits note |
 
 In the game, the window also has **QUIT TO TITLE**. The small wrench button next to MENU opens just the Test tab, so the art-test controls stay one click away.

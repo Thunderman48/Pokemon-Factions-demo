@@ -2,7 +2,8 @@
    to the map: icon, name, slot kind, squads alive and their HP. Click a row to select all its squads.
    Resources and minimap top-right, the selection bottom-centre, the command card bottom-right. */
 body[data-layout="party"] { --pb: 196px; }
-body[data-layout="party"] .party-strip { display: flex; flex-direction: column; position: absolute; left: 8px; top: 52px; width: var(--pb); gap: 4px; padding: 6px; align-items: stretch; }
+body[data-layout="party"] .party-strip { display: flex; flex-direction: column; position: absolute; left: 8px; top: 52px; width: var(--pb); gap: 4px; padding: 6px; align-items: stretch;
+  max-height: calc(100% - 60px); overflow-y: auto; touch-action: pan-y; }
 body[data-layout="party"] .party-slot { width: auto; height: 50px; border-radius: 8px 24px 24px 8px; justify-content: flex-start; gap: 6px; padding: 2px 10px 6px 4px; }
 body[data-layout="party"] .party-slot.worker { border-radius: 8px 24px 24px 8px; }
 body[data-layout="party"] .party-slot-icon { flex: none; }
@@ -17,7 +18,7 @@ body[data-layout="party"] .idle-btn { display: flex; left: 8px; top: auto; botto
 body[data-layout="party"] .top-center { display: flex; position: absolute; right: 8px; top: 54px; padding: 3px 10px; font-size: 14px; }
 body[data-layout="party"] .console { background: none !important; border: 0 !important; box-shadow: none !important; height: auto; pointer-events: none; align-items: flex-end; gap: 8px; padding-left: calc(var(--pb) + 24px); }
 body[data-layout="party"] .console > * { pointer-events: auto; }
-body[data-layout="party"] .minimap-box { position: fixed; right: 8px; top: 94px; }
+body[data-layout="party"] .minimap-box { position: fixed; right: calc(8px + var(--safe-r) + var(--dock-now)); top: calc(94px + var(--safe-t)); }
 body[data-layout="party"] .minimap { width: 128px; height: 128px; }
 body[data-layout="party"] .selection { margin-left: auto; flex: 0 1 460px; height: 140px; }
 body[data-layout="party"] .portrait-box { width: 140px; height: 140px; }
@@ -33,12 +34,20 @@ body[data-layout="party"] .card { margin-left: auto; }
   body[data-layout="party"] .party-slot-count { position: absolute; right: 1px; bottom: -1px; font-size: 11px; }
   body[data-layout="party"] .party-slot .over-lock { right: 1px; top: auto; bottom: 1px; transform: none; }
   body[data-layout="party"] .minimap { width: 84px; height: 84px; }
-  body[data-layout="party"] .minimap-box { top: 84px; }
+  body[data-layout="party"] .minimap-box { top: calc(84px + var(--safe-t)); }
   body[data-layout="party"] .top-center { top: 44px; font-size: 11px; }
   body[data-layout="party"] .top-center .res-icon { display: none; }
   body[data-layout="party"] .console { padding-left: 8px; }
   body[data-layout="party"] .selection { height: auto; align-self: stretch; margin-left: 0; }
   body[data-layout="party"] .idle-btn { bottom: auto; top: 500px; }
+}
+
+/* short landscape screens (an iPad under Safari's bars is about 690–760 px tall): shorter party rows */
+@media (min-width: 701px) and (max-height: 800px) {
+  body[data-layout="party"] .party-slot { height: 40px; padding-bottom: 5px; }
+  body[data-layout="party"] .party-slot-icon { width: 32px; height: 32px; }
+  body[data-layout="party"] .party-slot-kind { display: none; }
+  body[data-layout="party"] .party-groups .group-btn { height: 24px; }
 }
 
 /* control groups as rows under the party rows (owner, 2026-12-07) */

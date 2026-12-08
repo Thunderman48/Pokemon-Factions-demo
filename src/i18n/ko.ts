@@ -374,6 +374,9 @@ export const ko: Strings = {
     '공격 후 드래그: 상자 안의 적 모두 공격 · 부대 버튼: 터치로 선택, 길게 눌러 지정',
     '드래그: 화면 이동 · 두 손가락: 확대/축소',
   ],
+  screen: '화면',
+  screenInfo: (s: { win: string; visible: string; safe: string; dpr: string; game: string; landscape: boolean }) =>
+    `${s.landscape ? '가로' : '세로'} · 창 ${s.win} · 보이는 영역 ${s.visible} · 안전 영역 ${s.safe} · ×${s.dpr} · 게임 ${s.game}`,
   sb: {
     title: '샌드박스',
     devTitle: '개발 모드',
