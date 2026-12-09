@@ -4,7 +4,7 @@
 // object references, and everything is iterated in id order, so every browser gets the same result.
 // Combat follows wiki/Combat.md with its placeholder numbers (src/data/combat.json) and the owner's
 // answers of 2026-12-07 (see plans and REPORT.md → Demo Phase 2).
-import { attackTiming, canAttack, DATA, squadSize } from '../data';
+import { attackTiming, canAttack, DATA, squadSize, walkGait } from '../data';
 import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, lineWalkable, nearestReachable, reachable } from './path';
@@ -47,6 +47,10 @@ export interface Member {
   hitSquadId: number;
   /** Its own short path, when the straight line to where it's going is blocked (a hill, a cliff corner). */
   nav: { x: number; y: number }[];
+  /** Where it is in its walk animation (1/60 s units), and at the previous tick (for drawing). Movement happens
+   *  only on the walk's push frames (owner, 2026-12-08), so the walk is part of the game state. */
+  gait: number;
+  pg: number;
 }
 
 export type Order =
@@ -185,7 +189,7 @@ export class World {
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
     const m: Member = {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
-      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [],
+      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], gait: 0, pg: 0,
     };
     if (!this.map.walkable(Math.floor(m.x), Math.floor(m.y))) { m.x = sq.x; m.y = sq.y; }
     m.z = this.map.heightAt(m.x, m.y);
@@ -456,7 +460,7 @@ export class World {
 
   /** Advances the world by one tick (commands for this tick must already be applied). */
   step() {
-    for (const m of this.members) { m.px = m.x; m.py = m.y; m.pz = m.z; }
+    for (const m of this.members) { m.px = m.x; m.py = m.y; m.pz = m.z; m.pg = m.gait; }
     for (const p of this.projectiles) { p.px = p.x; p.py = p.y; p.pz = p.z; }
     // spatial grid for separation (cells filled in member id order)
     this.grid.clear();
@@ -618,7 +622,18 @@ export class World {
     let mx = 0, my = 0;
     const dx = tx - m.x, dy = ty - m.y;
     const dist = len(dx, dy);
-    const speed = sq.speed * DATA.engine.catchUpFactor;
+    // walking: the walk animation runs with the speed (slower movement, slower steps) and the member only moves on
+    // the frames where a foot pushes, faster then, so its average speed stays the same (owner, 2026-12-08)
+    let pushK = 1;
+    const gait = walkGait(sq.species);
+    if (dist > 0.03 && !swinging && gait) {
+      const rate = Math.max(0.6, sq.speed * DATA.engine.walkAnimRate);
+      m.gait = (m.gait + 60 * DT * rate) % gait.total;
+      let t = m.gait, f = 0;
+      while (f < gait.durations.length - 1 && t >= gait.durations[f]) { t -= gait.durations[f]; f++; }
+      if (gait.mean > 0) pushK = (gait.push[f] ?? 1) / gait.mean;
+    }
+    const speed = sq.speed * DATA.engine.catchUpFactor * pushK;
     if (dist > 0.03) {
       const s = Math.min(dist, speed * DT);
       mx = (dx / dist) * s;
@@ -663,7 +678,7 @@ export class World {
    *  Checked every few ticks (staggered by id); a few paths at most are worked out per tick. */
   private navigate(m: Member, tx: number, ty: number): [number, number] {
     const map = this.map;
-    const far = dist2(m.x, m.y, tx, ty) > 0.36;
+    const far = dist2(m.x, m.y, tx, ty) > 0.0225;
     // a path it already has is kept until walked, unless the spot has moved well away from its end
     if (m.nav.length) {
       const end = m.nav[m.nav.length - 1];

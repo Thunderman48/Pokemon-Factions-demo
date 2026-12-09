@@ -2,6 +2,7 @@
 // and writes public/sprites/manifest.json + CREDITS.md.
 // Run: npm run sprites
 import { mkdir, writeFile } from 'node:fs/promises';
+import { stepFrames } from './step-frames.mjs';
 
 const BASE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master';
 const SPECIES = [
@@ -101,6 +102,8 @@ for (const [key, e] of Object.entries(manifest)) {
   }
 }
 await writeFile('src/data/anim.json', JSON.stringify(anim, null, 2) + '\n');
+// walk step frames, estimated from the Walk sheets (owner, 2026-12-08)
+stepFrames();
 
 const who = (id) => {
   if (id === 'CHUNSOFT') return 'Spike Chunsoft';

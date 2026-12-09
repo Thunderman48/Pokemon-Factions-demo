@@ -11,7 +11,8 @@ import { makeCanvas } from '../art/pixel';
 import { fbm } from '../render/util';
 import { getPixelPack } from '../packs';
 import { CHUNK, type BakeResult } from '../render/bake';
-import { DATA } from '../data';
+import { DATA, walkGait } from '../data';
+import { devChoice } from '../dev/devChoices';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
 import { CombatFx } from '../vfx/combatFx';
 import { solidTex } from '../vfx/solid';
@@ -95,6 +96,8 @@ export class IsoView implements View {
   private corpses: Corpse[] = [];
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
   private footSel = new Graphics();
+  /** Dev Mode: marks at the feet of walking Pokémon (green: a push frame, it moves; red: feet in the air). */
+  private stepMarks = new Graphics();
   /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
   private pickList: { obj: Sprite | Mesh; key: number; id: number; data?: Uint8Array | Uint8ClampedArray; tw?: number; th?: number }[] = [];
   private portraits = new Map<number, string>();
@@ -131,7 +134,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer, this.stepMarks);
     this.root.addChild(this.worldLayer);
     this.top.addChild(this.root);
     for (const f of this.tilt) f.resolution = 'inherit';
@@ -632,8 +635,23 @@ export class IsoView implements View {
       u.shadow.zIndex = key + 0.0001;
     }
     this.xray.end();
+    this.drawStepMarks();
     if (seen.size !== this.units.size)
       for (const [id, u] of this.units) if (!seen.has(id)) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); u.flash.destroy(); this.units.delete(id); this.unitAnims.delete(id); }
+  }
+
+  private drawStepMarks() {
+    const g = this.stepMarks;
+    g.clear();
+    if (devChoice('stepFrames') !== 'show') return;
+    for (const m of this.ctx.world.members) {
+      const gait = walkGait(m.squad.species);
+      if (!gait || m.gait === m.pg || !memberShown(this.ctx, m)) continue;
+      let t = m.gait, f = 0;
+      while (f < gait.durations.length - 1 && t >= gait.durations[f]) { t -= gait.durations[f]; f++; }
+      const [x, y] = this.proj.p(...drawPos(this.ctx, m));
+      g.rect(Math.round(x) - 2, Math.round(y) - 1, 4, 2).fill({ color: gait.push[f] ? 0x48e848 : 0xf04040 });
+    }
   }
 
   /** Picks and advances a member's animation from what the simulation did: attacking, walking or standing. */
@@ -649,9 +667,17 @@ export class IsoView implements View {
       const t = (this.ctx.world.tick - 1 - m.atkStart + this.ctx.alpha) * DT * m.atkScale;
       if (t >= 0 && t < sp.anims[atk]!.total) { st.anim = atk; st.t = t; return st; }
     }
-    const next: AnimName = len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25 ? 'walk' : 'idle';
+    // walking: the frame comes from the member's walk in the simulation (it moves only on its push frames, so the
+    // feet and the movement match; owner, 2026-12-08). It walks while that walk advances, even on a frame where
+    // it doesn't move forward.
+    const gait = walkGait(sq.species);
+    const walking = gait ? m.gait !== m.pg : len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25;
+    const next: AnimName = walking ? 'walk' : 'idle';
     if (next !== st.anim) { st.anim = next; st.t = 0; }
-    else st.t += this.frameDt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
+    if (next === 'walk' && gait) {
+      const g = m.gait < m.pg ? m.gait + gait.total : m.gait;
+      st.t = ((m.pg + (g - m.pg) * this.ctx.alpha) % gait.total) / 60;
+    } else st.t += this.frameDt;
     return st;
   }
 

@@ -28,8 +28,6 @@ export const CONFIG = {
     /** How much of a PMD attack's forward lunge is kept (0 = attack in place, 1 = full lunge; Snorlax's
      *  body slam moves 21 px, more than a tile, so the full lunge slides through the target). */
     attackLunge: 0.3,
-    /** Walk animation plays this much faster per tile/s of speed. */
-    walkAnimRate: 0.35,
   },
 
   fog: {
