@@ -84,10 +84,8 @@ export const TUNE = {
   dmgOutline: 0x201010,
   dmgSize: { small: 10, medium: 12 } as Record<string, number>,
   dmgCritScale: 1.5,
-  /** Pop up (owner, 2026-12-08; Dev Mode: bounce or jump). Bounce: from a tiny size to an overshoot, then settles. */
+  /** Pop up with a bounce (owner, 2026-12-09): from a tiny size to an overshoot, then settles. */
   dmgBounce: { from: 0.2, over: 1.4, upSec: 0.08, settleSec: 0.1 },
-  /** Jump: hops up (screen px/s), pulled back by gravity (px/s²), growing in at the start. */
-  dmgJump: { up: 70, gravity: 160, growSec: 0.06, from: 0.5 },
   dmgLifeSec: 0.8,
   dmgFadeSec: 0.3,
   dmgRisePx: 10,
@@ -95,8 +93,8 @@ export const TUNE = {
   dmgMergeSec: 0.5,
 
   // ---------- Poké Balls (owner: a small 3D-looking ball beside the Pokémon, a drain in and out) ----------
-  /** Ball diameter in px (owner, 2026-12-08: very small; 6 / 7 / 8 to try in Dev Mode). */
-  ballPx: { '6': 6, '7': 7, '8': 8 } as Record<string, number>,
+  /** Ball diameter in px (owner, 2026-12-09: 5 px). */
+  ballPx: 5,
   /** Where the ball sits: this far to the side of the Pokémon's feet. */
   ballSide: 9,
   /** Recall and send-out both take about 0.6 s (owner, 2026-12-07). */

@@ -411,13 +411,10 @@ export const en = {
     testFightLong: 'Places one squad of every Pokémon that can attack, facing the same row of enemies, at the middle of the screen',
     devNote: 'Choices waiting for the owner. Try each one; they last only for this session.',
     devLabels: {
-      ballSize: 'Poké Ball size', dmgPop: 'Damage number pop', porygonFire: 'Porygon fires', stepFrames: 'Step frames',
+      porygonFire: 'Porygon fires',
     } as Record<string, string>,
     devOptions: {
-      'ballSize.6': '6 px', 'ballSize.7': '7 px', 'ballSize.8': '8 px',
-      'dmgPop.bounce': 'Bounce', 'dmgPop.jump': 'Jump',
       'porygonFire.hitFrame': 'On the sprite\'s hit frame', 'porygonFire.afterCharge': 'After its charge-up',
-      'stepFrames.hide': 'Hide', 'stepFrames.show': 'Show',
     } as Record<string, string>,
   },
   devButton: 'DEV',

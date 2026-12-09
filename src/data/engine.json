@@ -11,7 +11,5 @@
   "retargetTicks": 4,
   "navCheckTicks": 5,
   "navPathsPerTick": 12,
-  "_nav": "Members find their own short path when the straight line to their spot is blocked: checked every navCheckTicks, at most navPathsPerTick paths a tick (owner, 2026-12-08: hill corners).",
-  "walkAnimRate": 0.35,
-  "_walkAnimRate": "Walk animation speed per tile/s of movement (was CONFIG.units.walkAnimRate): slower movement, slower steps."
+  "_nav": "Members find their own short path when the straight line to their spot is blocked: checked every navCheckTicks, at most navPathsPerTick paths a tick (owner, 2026-12-08: hill corners)."
 }

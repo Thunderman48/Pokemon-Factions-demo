@@ -5,7 +5,6 @@
 // into an off-screen texture on the sprites' pixel grid, given their pass (styles.ts) and shown scaled up.
 import { BlurFilter, Container, Matrix, RenderTexture, Sprite, Text, type Renderer } from 'pixi.js';
 import { DATA } from '../data';
-import { devChoice } from '../dev/devChoices';
 import type { Projection } from '../geo/projection';
 import type { Projectile, SimEvent } from '../sim/world';
 import { ballAnchor, ballTexture } from './ball';
@@ -186,7 +185,7 @@ export class CombatFx {
     return { dx: Math.round(n.ux * n.px * k), dy: Math.round(n.uy * n.px * k * 0.6), sy };
   }
 
-  private ballPx() { return T.ballPx[devChoice('ballSize') || '7'] ?? 7; }
+  private ballPx() { return T.ballPx; }
 
   private newBall(kind: BallSeq['kind'], time: number, x: number, y: number, lift: number): BallSeq {
     const s = new Sprite();
@@ -378,20 +377,11 @@ export class CombatFx {
       const t = time - n.start;
       if (t >= T.dmgLifeSec) { n.text.destroy(); return false; }
       const [sx, sy] = fr.screenOf(n.wx, n.wy);
-      // numbers pop up (owner, 2026-12-08; two ways to try in Dev Mode)
-      let scale = 1, rise = 0;
-      if (devChoice('dmgPop') === 'jump') {
-        // hops up out of the Pokémon in an arc, falls back a little, then fades
-        const P = T.dmgJump;
-        rise = P.up * t - 0.5 * P.gravity * t * t;
-        scale = t < P.growSec ? P.from + (1 - P.from) * (t / P.growSec) : 1;
-      } else {
-        // starts tiny, overshoots, settles, then rises
-        const P = T.dmgBounce, over = n.style === 'toon' ? P.over * 1.15 : P.over;
-        scale = t < P.upSec ? P.from + (over - P.from) * (t / P.upSec)
-          : t < P.upSec + P.settleSec ? over - (over - 1) * ((t - P.upSec) / P.settleSec) : 1;
-        rise = T.dmgRisePx * (t / T.dmgLifeSec);
-      }
+      // numbers pop up with a bounce (owner, 2026-12-09): start tiny, overshoot, settle, then rise
+      const P = T.dmgBounce, over = n.style === 'toon' ? P.over * 1.15 : P.over;
+      const scale = t < P.upSec ? P.from + (over - P.from) * (t / P.upSec)
+        : t < P.upSec + P.settleSec ? over - (over - 1) * ((t - P.upSec) / P.settleSec) : 1;
+      const rise = T.dmgRisePx * (t / T.dmgLifeSec);
       n.text.scale.set(scale);
       n.text.position.set(Math.round(sx), Math.round(sy - rise));
       n.text.alpha = vfxStyle().blink ? (t > T.dmgLifeSec - T.dmgFadeSec && Math.floor(t * T.blinkHz) % 2 ? 0 : 1)

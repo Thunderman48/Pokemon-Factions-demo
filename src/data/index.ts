@@ -43,9 +43,6 @@ export interface Species {
 export type AttackFx = 'tackle' | 'headbutt' | 'bite' | 'cometPunch' | 'bodySlam';
 
 /** Seconds from the start of an attack animation to its hit frame, and its whole length (from the sprites). */
-/** A walk: frame lengths (1/60 s) and which frames push the Pokémon forward (1) or not (0). */
-export interface WalkGait { durations: number[]; push: number[] }
-
 export interface AnimTiming { hitSec: number; totalSec: number; /** when the hit frame ends (e.g. after a charge-up) */ hitEndSec?: number }
 
 export interface PartySlot { kind: 'worker' | 'free' | 'sub' | 'legend'; species: string | null; tier: number }
@@ -59,18 +56,9 @@ export const DATA = {
   buildings,
   research: research as unknown as { lines: Record<string, [string, 'stones' | 'mega'][]>; classLines: string[]; plates: string[] },
   items: items.items as Record<string, string[]>,
-  anim: anim as unknown as Record<string, Record<string, AnimTiming> & { walk?: WalkGait }>,
+  anim: anim as unknown as Record<string, Record<string, AnimTiming>>,
   sandbox,
 };
-
-/** A species' walk: its frames, push flags and the average push (by time), or null if it has none. */
-export function walkGait(species: string): (WalkGait & { total: number; mean: number }) | null {
-  const w = DATA.anim[species]?.walk;
-  if (!w || !w.durations.length) return null;
-  const total = w.durations.reduce((a, b) => a + b, 0);
-  const pushed = w.durations.reduce((a, d, k) => a + d * (w.push[k] ?? 1), 0);
-  return { ...w, total, mean: total ? pushed / total : 1 };
-}
 
 /** Attack timing of a species' normal attack, or null if it has no attack animation. */
 export function attackTiming(species: string): AnimTiming | null {

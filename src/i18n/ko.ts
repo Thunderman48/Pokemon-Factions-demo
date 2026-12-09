@@ -412,13 +412,10 @@ export const ko: Strings = {
     testFightLong: '공격할 수 있는 모든 포켓몬의 부대를 하나씩, 같은 적 줄과 마주 보게 화면 가운데에 배치합니다',
     devNote: '주인의 선택을 기다리는 항목입니다. 하나씩 써 보세요. 이번 세션에만 유지됩니다.',
     devLabels: {
-      ballSize: '몬스터볼 크기', dmgPop: '피해 숫자 등장', porygonFire: '폴리곤 발사 시점', stepFrames: '걸음 프레임',
+      porygonFire: '폴리곤 발사 시점',
     } as Record<string, string>,
     devOptions: {
-      'ballSize.6': '6 px', 'ballSize.7': '7 px', 'ballSize.8': '8 px',
-      'dmgPop.bounce': '튕기기', 'dmgPop.jump': '점프',
       'porygonFire.hitFrame': '스프라이트 타격 프레임', 'porygonFire.afterCharge': '충전 후',
-      'stepFrames.hide': '숨기기', 'stepFrames.show': '보이기',
     } as Record<string, string>,
   },
   devButton: 'DEV',
