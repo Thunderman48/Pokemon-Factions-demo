@@ -30,7 +30,7 @@ The in-game **MENU** button (top-left in most layouts, **F10**) opens a Settings
 
 | Tab | Rows |
 | --- | --- |
-| **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · DAMAGE NUMBERS (Off / Merged / Per hit, remembered) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
+| **Display** | LAYOUT (StarCraft / Party Bar) · LANGUAGE (English / 한국어; the default follows the browser, the choice is remembered, and changing it redraws every menu and the HUD at once) · UI (Gen 4 / Gen 5) · ART (**Classic**, **Pixel**, **Retro**, **Toon**, **Painted**, **Miniature**) · SEASON (Summer / Autumn, Toon, Painted and Miniature only) · VFX (**PMD style** by default, Pixel mix (HD-2D), Modern smooth, Toon / anime, Chunky low-res, Dithered 16-bit; remembered) · DAMAGE NUMBERS (Off / Merged / Per hit, remembered) · NUMBER SIZE (Small / **Medium**, remembered) · TILT-SHIFT (On / Off, Miniature only, remembered in this browser) |
 | **Test** | BUILD (Finished / Damaged / Construction) · SCENE (Map / Gallery) · TEST MAP (64 hand-made, or generated 96 / 128 / 192 / 256, for measuring big maps) · FOG on/off · +100 squads stress test · BENCHMARK (pans the map at five zoom levels with 100 squads and shows speed and memory, with a Copy button) · SCREEN (what the browser reports: window and visible size, safe areas, pixel ratio, game area; for a screenshot if a tablet cuts the screen off) · FPS and counts |
 | **About** | Version, credits note |
 
@@ -45,7 +45,7 @@ Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age 
 | **Units** | SIDE: You / Enemy (whose units you place and command; the fog follows that side). The Pokémon grid: pick one, then click the map to place full squads; right click, Esc or the same button again stops. |
 | **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
 | **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
-| **Dev** | Dev Mode only (title screen → DEV): looks waiting for the owner's choice, one row each, lasting for the session: VFX STYLE (8 styles), PORYGON ATTACK (3 projectiles, 3 instant beams), HURT FLASH, HIT NUDGE, POKÉ BALL SIZE, DAMAGE NUMBER SIZE, BOX ATTACK FRAME. **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
+| **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, one row each, lasting for the session: POKÉ BALL SIZE (6 / 7 / 8 px), DAMAGE NUMBER POP (Bounce / Jump), PORYGON FIRES (on the sprite's hit frame / after its charge-up; a match setting sent as a command), STEP FRAMES (show the walk frames where a Pokémon moves). **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
 
 Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 
@@ -118,9 +118,9 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 **PC (StarCraft / Warcraft III style)**
 - Left click a Pokémon: select its squad. Left drag: box select. Shift adds to the selection.
 - Left click a building: select it (its outline lights up in your team colour). Units in front of a building win the click.
-- Right click on the ground: move. Right click on an enemy: attack.
+- Right click on the ground: move (fighting enemies met on the way). Right click on an enemy: attack.
 - Right drag a box: attack every enemy squad in it (nearest first, then the next).
-- Command card or hotkeys: **M** then click = move, **A** then click = attack an enemy or attack-move to a spot, **P** then click = patrol, **S** = stop, **H** = hold position. Esc closes a sub-card, then cancels targeting.
+- Command card or hotkeys: **M** then click = move (fights on the way), **G** then click = move only (ignores enemies), **A** then click = attack an enemy or attack-move to a spot, **P** then click = patrol, **S** = stop, **H** = hold position. Esc closes a sub-card, then cancels targeting.
 - Reinforce button: one press heals 10% after 5 s; two quick presses turn on repeat until full.
 - **Ctrl+1–9**: save a control group · **1–9**: select it (twice quickly: jump the camera) · **Shift+1–9**: add to it. The group buttons above the console do the same.
 - Double-click or Ctrl+click a Pokémon: select every squad of that Pokémon on screen.

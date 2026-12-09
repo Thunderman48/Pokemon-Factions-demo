@@ -54,7 +54,7 @@ describe('fights', () => {
     expect(m.world.squadById.has(s.id)).toBe(false);
   });
 
-  test('healing past a member line brings a member back at the squad centre', () => {
+  test('healing past a member line brings a member back at its own place in the squad (owner, 2026-12-08)', () => {
     const m = new Match(field(), 3);
     const s = spawn(m.world, 'eevee', 0, 10, 10);
     m.world.damage(s, 250, 0, 10, 10);
@@ -62,7 +62,9 @@ describe('fights', () => {
     m.world.heal(s, 120);
     expect(s.members.length).toBe(3);
     const back = s.members[s.members.length - 1];
-    expect([back.x, back.y]).toEqual([s.x, s.y]);
+    const slot = s.slots[back.slot];
+    expect(back.x).toBeCloseTo(s.x + slot.ox, 9);
+    expect(back.y).toBeCloseTo(s.y + slot.oy, 9);
     expect(m.world.events.some((e) => e.t === 'sendOut')).toBe(true);
   });
 

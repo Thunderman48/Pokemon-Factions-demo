@@ -9,6 +9,7 @@ import { TEST_MAP_SIZES } from '../sim/testMapGen';
 import { el, shield } from './dom';
 import { language, LANGS, TEXT, type Lang } from './strings';
 import { applyUiStyle, UI_STYLES, uiStyle } from './uiStyles';
+import { dmgSize, setDmgSize, setVfxStyleId, VFX_STYLE_IDS, vfxStyleId } from '../vfx/settings';
 
 export interface SettingsActions {
   setPack(p: PackId): void;
@@ -190,9 +191,14 @@ export class Settings {
     const rs = this.row(p, TEXT.season);
     for (const s of ['summer', 'autumn'] as const)
       this.opt(rs, TEXT.seasons[s], () => a.setSeason(s), () => ctx.season === s, TEXT.seasonNote, () => GPU_PACKS.has(ctx.packId));
+    // combat effects style (owner, 2026-12-08: PMD style by default), remembered on this device
+    const rv = this.row(p, TEXT.vfx);
+    for (const v of VFX_STYLE_IDS) this.opt(rv, TEXT.vfxStyles[v], () => setVfxStyleId(v), () => vfxStyleId() === v, TEXT.vfxLong);
     const rd = this.row(p, TEXT.dmgNumbers);
     for (const v of ['off', 'merged', 'perHit'] as const)
       this.opt(rd, TEXT.dmgNumberModes[v], () => { ctx.dmgNumbers = v; saveDmgNumbers(v); }, () => ctx.dmgNumbers === v, TEXT.dmgNumbersLong);
+    const rds = this.row(p, TEXT.dmgSize);
+    for (const v of ['small', 'medium'] as const) this.opt(rds, TEXT.dmgSizes[v], () => setDmgSize(v), () => dmgSize() === v);
     const rt = this.row(p, TEXT.tiltShift);
     for (const on of [true, false])
       this.opt(rt, on ? TEXT.on : TEXT.off, () => a.setTiltShift(on), () => ctx.tiltShift === on, TEXT.tiltShiftNote, () => ctx.packId === 'miniature');

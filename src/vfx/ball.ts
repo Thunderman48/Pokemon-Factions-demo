@@ -1,26 +1,33 @@
-// The Poké Ball (owner, 2026-12-08: a small ball that looks round and 3D, a sphere with pixel shading,
-// not a flat front view). Each pixel casts a ray at a real sphere seen from the game's camera angle. The
-// bottom half is white with the black band and the button; the red top half is hinged at the back and
-// opens by an angle. Light comes from the upper left and is rounded to a few shades (pixel shading;
-// dithered between shades for the Dithered 16-bit style, 4 shades for Game Boy), with a 1-px dark outline.
+// The Poké Ball (owner, 2026-12-08: very small, round and 3D with pixel shading, seen from the side at 45°, a white
+// bottom, a dark inside). Each pixel casts a ray at a real sphere seen from the game's camera angle, turned 45°
+// so the band and the button show from the side. The bottom half is white with the black band and the button;
+// the red top half is hinged at the back and opens by an angle. Light comes from the upper left and is rounded
+// to a few shades (dithered between shades in the Dithered 16-bit style), with a 1-px dark outline.
 // Frames are cached per size, lid angle step and shading.
 import { Texture } from 'pixi.js';
 
 export type BallShade = 'steps' | 'dither';
 
 const cache = new Map<string, Texture>();
-/** The camera looks down at the ball at this angle (like the map). */
+/** The camera looks down at the ball at this angle (like the map), and from 45° to its side. */
 const TILT = 0.5;
+const YAW = -Math.PI / 4;
 /** Light direction (from the upper left, in front). */
 const L = norm([-0.55, 0.65, 0.55]);
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 function norm(v: number[]) { const l = Math.hypot(v[0], v[1], v[2]); return v.map((x) => x / l); }
 
-/** Rotate a view-space point into ball space: undo the camera tilt (around x). */
+/** Turn around the vertical axis. */
+function rotY(v: number[], a: number): [number, number, number] {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+}
+
+/** Rotate a view-space point into ball space: undo the camera tilt (around x), then the 45° turn. */
 function toBall(p: number[], tilt: number): [number, number, number] {
   const c = Math.cos(tilt), s = Math.sin(tilt);
-  return [p[0], p[1] * c + p[2] * s, -p[1] * s + p[2] * c];
+  return rotY([p[0], p[1] * c + p[2] * s, -p[1] * s + p[2] * c], YAW);
 }
 
 /** Ball-space point into the lid's own space (the lid turns about the hinge at the back, around x). */
@@ -33,19 +40,16 @@ function toLid(p: number[], open: number): [number, number, number] {
 
 interface Mat { base: number; lit: number; dark: number }
 const RED: Mat = { base: 0xe03030, lit: 0xf87870, dark: 0x981820 };
-const WHITE: Mat = { base: 0xe8e8e8, lit: 0xffffff, dark: 0xa0a0b0 };
+/** Neutral white and greys (owner, 2026-12-08: the bottom is white, not pink). */
+const WHITE: Mat = { base: 0xf0f0f0, lit: 0xffffff, dark: 0xc8c8c8 };
 const BLACK: Mat = { base: 0x282830, lit: 0x484858, dark: 0x101018 };
-/** The light inside an open ball: the glow colour, brighter where lit. */
-function glowMat(c: number): Mat {
-  const mix = (k: number) => { const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return (Math.round(r + (255 - r) * k) << 16) | (Math.round(g + (255 - g) * k) << 8) | Math.round(b + (255 - b) * k); };
-  return { base: mix(0.35), lit: mix(0.6), dark: c };
-}
-const INNER: Mat = { base: 0xf8f0f0, lit: 0xffffff, dark: 0xd8c8c8 };
+/** The inside of the shell is dark (owner, 2026-12-08). */
+const INNER: Mat = { base: 0x302c34, lit: 0x44404a, dark: 0x1c1a20 };
 
-/** A ball `d` px wide; `openDeg` 0 = closed. `glow` tints the inside (red for a recall, white for a send-out). */
-export function ballTexture(d: number, openDeg: number, shade: BallShade, glow: number | null = null): Texture {
+/** A ball `d` px wide; `openDeg` 0 = closed. */
+export function ballTexture(d: number, openDeg: number, shade: BallShade): Texture {
   const step = Math.round(openDeg / 10) * 10;
-  const key = `${d}:${step}:${shade}:${glow ?? '-'}`;
+  const key = `${d}:${step}:${shade}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const open = (step * Math.PI) / 180;
@@ -61,7 +65,7 @@ export function ballTexture(d: number, openDeg: number, shade: BallShade, glow: 
   for (let py = 0; py < H; py++)
     for (let px = 0; px < W; px++) {
       const ox = (px + 0.5 - cx) / r, oy = -(py + 0.5 - cy) / r;
-      const col = shadeAt(ox, oy, open, glow);
+      const col = shadeAt(ox, oy, open);
       if (col === null) continue;
       const [mat, n] = col;
       let l = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
@@ -72,7 +76,7 @@ export function ballTexture(d: number, openDeg: number, shade: BallShade, glow: 
         const t = (BAYER[(px % 4) + (py % 4) * 4] + 0.5) / 16;
         v = l * 2 + (t - 0.5) * 0.9 > 1 ? (l > 0.7 ? 2 : 1) : 0;
       } else v = l > 0.72 ? 2 : l > 0.3 ? 1 : 0;
-      let rgb = spec ? 0xffffff : v === 2 ? mat.lit : v === 1 ? mat.base : mat.dark;
+      const rgb = spec && mat !== INNER ? 0xffffff : v === 2 ? mat.lit : v === 1 ? mat.base : mat.dark;
       const o = (py * W + px) * 4;
       img.data[o] = (rgb >> 16) & 255; img.data[o + 1] = (rgb >> 8) & 255; img.data[o + 2] = rgb & 255; img.data[o + 3] = 255;
       alpha[py * W + px] = 1;
@@ -102,7 +106,7 @@ export function ballAnchor(d: number): [number, number] {
 }
 
 /** What a view ray at (ox, oy) (sphere radius 1) hits: material and normal (view space), or null. */
-function shadeAt(ox: number, oy: number, open: number, glow: number | null): [Mat, number[]] | null {
+function shadeAt(ox: number, oy: number, open: number): [Mat, number[]] | null {
   let best: [Mat, number[]] | null = null, bestZ = -Infinity;
   // the camera ray in ball space: origin (ox, oy, 10) along -z, both tilted
   const o = toBall([ox, oy, 10], TILT), dir = toBall([0, 0, -1], TILT);
@@ -118,7 +122,7 @@ function shadeAt(ox: number, oy: number, open: number, glow: number | null): [Ma
       const outside = tt === -b - Math.sqrt(disc);
       const viewZ = 10 - tt; // larger is nearer the camera
       let mat: Mat;
-      if (!outside) mat = upper ? WHITE : (glow !== null ? glowMat(glow) : INNER); // inside of the shell
+      if (!outside) mat = INNER; // inside of the shell (dark)
       else if (!upper && p[2] > 0.72 && Math.hypot(p[0], p[1]) < 0.36) mat = Math.hypot(p[0], p[1]) < 0.2 ? WHITE : BLACK; // the button
       else if (Math.abs(p[1]) < 0.11) mat = BLACK; // the band
       else mat = upper ? RED : WHITE;
@@ -135,7 +139,7 @@ function shadeAt(ox: number, oy: number, open: number, glow: number | null): [Ma
   if (open > 0 && dir[1] !== 0) {
     const tt = -o[1] / dir[1];
     const p = add(o, mul(dir, tt));
-    if (p[0] * p[0] + p[2] * p[2] < 0.86) consider(10 - tt, glow !== null ? glowMat(glow) : INNER, toView([0, 1, 0]));
+    if (p[0] * p[0] + p[2] * p[2] < 0.86) consider(10 - tt, INNER, toView([0, 1, 0]));
   }
   return best;
 }
@@ -146,8 +150,9 @@ function fromLid(p: number[], open: number): number[] {
   return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
 }
 function toView(n: number[]): number[] {
+  const m = rotY(n, -YAW);
   const c = Math.cos(TILT), s = Math.sin(TILT);
-  return [n[0], n[1] * c - n[2] * s, n[1] * s + n[2] * c];
+  return [m[0], m[1] * c - m[2] * s, m[1] * s + m[2] * c];
 }
 const add = (a: number[], b: number[]) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

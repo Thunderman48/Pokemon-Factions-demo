@@ -290,10 +290,11 @@ export class CombatFx {
     // timeline (fractions of the 0.6 s): pop in, open, stream, close, wobble (recall), fade
     const pop = out3(clamp01(f / 0.12));
     const openK = recall ? clamp01((f - 0.08) / 0.14) * (1 - clamp01((f - 0.72) / 0.1)) : clamp01((f - 0.08) / 0.14) * (1 - clamp01((f - 0.6) / 0.12));
-    const glow = recall ? T.recallRed : T.sendWhite;
+    // the drain light: red going in (recall), blue coming out (send-out; owner, 2026-12-08)
+    const glow = recall ? T.recallRed : T.sendBlue;
     const s = b.sprite;
     s.visible = true;
-    s.texture = ballTexture(d, openK * T.lidDeg, vfxStyle().ball, openK > 0 ? glow : null);
+    s.texture = ballTexture(d, openK * T.lidDeg, vfxStyle().ball);
     const [axr, ayr] = ballAnchor(d);
     s.anchor.set(axr, ayr);
     const bx = b.x + b.side * T.ballSide, by = b.y - d / 2;
@@ -377,10 +378,22 @@ export class CombatFx {
       const t = time - n.start;
       if (t >= T.dmgLifeSec) { n.text.destroy(); return false; }
       const [sx, sy] = fr.screenOf(n.wx, n.wy);
-      const popFrom = n.style === 'toon' ? 1.8 : 1.4;
-      const pop = t < T.dmgPopSec ? popFrom - (popFrom - 1) * (t / T.dmgPopSec) : 1;
-      n.text.scale.set(pop);
-      n.text.position.set(Math.round(sx), Math.round(sy - T.dmgRisePx * (t / T.dmgLifeSec)));
+      // numbers pop up (owner, 2026-12-08; two ways to try in Dev Mode)
+      let scale = 1, rise = 0;
+      if (devChoice('dmgPop') === 'jump') {
+        // hops up out of the Pokémon in an arc, falls back a little, then fades
+        const P = T.dmgJump;
+        rise = P.up * t - 0.5 * P.gravity * t * t;
+        scale = t < P.growSec ? P.from + (1 - P.from) * (t / P.growSec) : 1;
+      } else {
+        // starts tiny, overshoots, settles, then rises
+        const P = T.dmgBounce, over = n.style === 'toon' ? P.over * 1.15 : P.over;
+        scale = t < P.upSec ? P.from + (over - P.from) * (t / P.upSec)
+          : t < P.upSec + P.settleSec ? over - (over - 1) * ((t - P.upSec) / P.settleSec) : 1;
+        rise = T.dmgRisePx * (t / T.dmgLifeSec);
+      }
+      n.text.scale.set(scale);
+      n.text.position.set(Math.round(sx), Math.round(sy - rise));
       n.text.alpha = vfxStyle().blink ? (t > T.dmgLifeSec - T.dmgFadeSec && Math.floor(t * T.blinkHz) % 2 ? 0 : 1)
         : t > T.dmgLifeSec - T.dmgFadeSec ? (T.dmgLifeSec - t) / T.dmgFadeSec : 1;
       return true;

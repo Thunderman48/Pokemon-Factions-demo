@@ -1,5 +1,26 @@
 # View style comparison
 
+## Owner's feedback round (2026-12-09)
+
+Every open point was asked first; the answers are in the plan.
+
+**Built**
+
+| Part | What |
+| --- | --- |
+| Targeting | Each member attacks the **closest** enemy member it can see, and switches when another comes closer (checked every 4 ticks). Fighters still come before workers. An Attack order or box attack keeps the members on that squad. |
+| Attack timing | A small random wait after each attack, **±0.1 s with the same average**, from the match's one random generator, so members don't all strike at once. Porygon's fire moment is a Dev Mode test: on the sprite's hit frame (0.07 s) or after its charge-up (0.17 s). |
+| Orders | A plain **Move** (right-click, M) now fights enemies met on the way and then carries on. A new **Move only** (G, bottom-right of a fighter's card) ignores them. |
+| Porygon | **Digital beam** is its attack (an instant hit on the hit frame, set per Pokémon in `species.json`). The projectile code stays for later ranged Pokémon. |
+| Walking | Pokémon move only on the walk frames where a foot pushes, faster then, so the average speed stays the data's. The walk runs slower when the movement is slower. The push frames are estimated from each sprite by `scripts/step-frames.mjs` and stored in `anim.json` (`walk.push`), where they can be changed by hand. Dev Mode → STEP FRAMES marks them: green = moving, red = feet in the air. |
+| Hill corners | Fixed getting stuck, crossing cliff corners, jitter and detours. Members find their own short path when the straight line to their place is blocked. Movement treats a raised tile's cut-off corner as low ground, as it is drawn. Paths keep clear of cliff edges. The squad centre no longer jumps onto another level in a fight. New `tests/hills.test.ts`: 80 trips and 30 four-squad groups across the test map's levels. |
+| Poké Ball | Very small (6 / 7 / 8 px in Dev Mode), seen from the side at 45°, with a white bottom and a dark inside. The recall drains red; the send-out streams **blue**. A member that comes back appears at **its own place** in the squad, not the centre. |
+| Looks now fixed | Hurt flash 75%, small hit nudge, red box-attack frame. **PMD style** is the default VFX; Pixel and Game Boy retro were removed. The VFX style and the damage-number size (**Medium** by default) are in **Settings → Display**. Damage numbers pop up: Bounce or Jump, in Dev Mode. |
+
+**Waiting for the owner in Dev Mode → DEV:** Poké Ball size (6 / 7 / 8 px), number pop (Bounce / Jump), Porygon's fire moment, and a check of each Pokémon's step frames. Porygon floats, so its estimate pauses on half its frames: it may need every frame set to move.
+
+**Looked into:** the "hit effects come out instantly" impression. The view already shows each hit when the animation reaches its hit frame. The early feel comes from Porygon's Shoot marking its hit very early (frame 2), which is what the fire-moment test is for.
+
 ## iPad landscape fit (2026-12-08)
 
 The owner reported that the iPad screen was cut off in landscape, on every screen. Chrome's iPad emulation doesn't copy Safari, and there is no real iPad here, so every cause the code showed was fixed:

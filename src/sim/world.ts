@@ -340,7 +340,7 @@ export class World {
     if (sq.hp <= 0) this.removeSquad(sq);
   }
 
-  /** Healing: members come back at the squad centre as the HP passes each member's line (owner, 2026-12-07). */
+  /** Healing: members come back at their own place in the squad as the HP passes each member's line. */
   heal(sq: Squad, amount: number) {
     if (!this.squadById.has(sq.id) || amount <= 0) return;
     sq.hp = Math.min(sq.maxHp, sq.hp + amount);
@@ -349,7 +349,12 @@ export class World {
       const used = new Set(sq.members.map((m) => m.slot));
       let slot = 0;
       while (used.has(slot)) slot++;
-      const m = this.addMember(sq, slot, sq.x, sq.y);
+      // at its own place in the squad, not the centre (owner, 2026-12-08: less clustered), if it can stand there
+      const off = sq.slots[slot] ?? { ox: 0, oy: 0 };
+      let x = sq.x + off.ox, y = sq.y + off.oy;
+      const [ti, tj] = this.map.tileAt(x, y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
+      if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, x, y, 0)) { x = sq.x; y = sq.y; }
+      const m = this.addMember(sq, slot, x, y);
       this.events.push({ t: 'sendOut', squadId: sq.id, memberId: m.id });
     }
   }
