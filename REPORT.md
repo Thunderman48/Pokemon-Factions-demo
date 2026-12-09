@@ -1,5 +1,19 @@
 # View style comparison
 
+## Second feedback round (2026-12-09)
+
+- **Move by walk frame removed.** Movement is smooth again; the walk animation runs with the speed as before.
+- **Poké Ball:** 5 px, facing the Pokémon beside it (its button and opening toward the Pokémon), not the screen.
+- **Better recall and send-out** (the owner picked all four):
+  - **Ball motion:** it drops in with a bounce, wobbles after closing, and shrinks away with a glint.
+  - **Pop-open burst:** a flash and a ring of sparkles.
+  - **Beam from the ball:** a beam from the ball's button hits the Pokémon (red going in, blue coming out).
+  - **Dissolve into light:** the Pokémon breaks into particles that swirl into the opening, or swirl out and form it.
+  - Still about 0.6 s in all.
+- **Damage numbers** pop with the Bounce (the owner's pick).
+- **Porygon's beam** leaves from the front of its face (its nose) in each of its 8 drawn directions, not the middle of the sprite (`muzzle` in `src/vfx/tuning.ts`).
+- **Dev Mode** now only holds Porygon's fire moment (hit frame / after the charge-up).
+
 ## Owner's feedback round (2026-12-09)
 
 Every open point was asked first; the answers are in the plan.

@@ -9,9 +9,13 @@ import { Texture } from 'pixi.js';
 export type BallShade = 'steps' | 'dither';
 
 const cache = new Map<string, Texture>();
-/** The camera looks down at the ball at this angle (like the map), and from 45° to its side. */
+/** The camera looks down at the ball at this angle (like the map). */
 const TILT = 0.5;
-const YAW = -Math.PI / 4;
+/** How the ball is turned: its front (button, opening) faces the Pokémon beside it, to the screen's left or right
+ *  (owner, 2026-12-09: it faces the Pokémon, not the screen). */
+export type BallFacing = 'left' | 'right';
+const YAWS: Record<BallFacing, number> = { left: Math.PI / 2, right: -Math.PI / 2 };
+let YAW = YAWS.left;
 /** Light direction (from the upper left, in front). */
 const L = norm([-0.55, 0.65, 0.55]);
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -47,12 +51,13 @@ const BLACK: Mat = { base: 0x282830, lit: 0x484858, dark: 0x101018 };
 const INNER: Mat = { base: 0x302c34, lit: 0x44404a, dark: 0x1c1a20 };
 
 /** A ball `d` px wide; `openDeg` 0 = closed. */
-export function ballTexture(d: number, openDeg: number, shade: BallShade): Texture {
+export function ballTexture(d: number, openDeg: number, shade: BallShade, facing: BallFacing = 'left'): Texture {
   const step = Math.round(openDeg / 10) * 10;
-  const key = `${d}:${step}:${shade}`;
+  const key = `${d}:${step}:${shade}:${facing}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const open = (step * Math.PI) / 180;
+  YAW = YAWS[facing];
   const pad = Math.ceil(d * 0.9); // room for the open lid above
   const W = d + 2, H = d + pad + 2;
   const c = document.createElement('canvas');

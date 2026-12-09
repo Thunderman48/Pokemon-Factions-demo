@@ -79,8 +79,8 @@ r.hudBerries = await pf(() => document.querySelector('.resources .res-val').text
 await p.screenshot({ path: `${out}/sb-players.png` });
 // DEV tab
 await p.click('.sb-panel .tab:nth-child(4)');
-await toolBtn(1, 3); // hit spark: pixel cross
-r.devSpark = await pf(() => document.querySelector('.sb-dev-row .opt.active')?.textContent);
+await toolBtn(1, 2); // Porygon fires after its charge-up
+r.devFire = await pf(() => document.querySelector('.sb-dev-row .opt.active')?.textContent);
 await p.screenshot({ path: `${out}/sb-dev.png` });
 // Reset
 await p.click('.sb-panel .tab:nth-child(3)');

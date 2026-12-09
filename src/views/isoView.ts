@@ -53,6 +53,9 @@ function bufTex(w: number, h: number, data: Uint8ClampedArray, smooth = false): 
   return new Texture({ source });
 }
 
+/** Unit screen vectors of the PMD sheet rows: down, down-right, right, up-right, up, up-left, left, down-left. */
+const FACING8 = [[0, 1], [Math.SQRT1_2, Math.SQRT1_2], [1, 0], [Math.SQRT1_2, -Math.SQRT1_2], [0, -1], [-Math.SQRT1_2, -Math.SQRT1_2], [-1, 0], [-Math.SQRT1_2, Math.SQRT1_2]];
+
 interface UnitSprites { body: Sprite; ring: Sprite; shadow: Sprite; flash: Sprite; member: Member }
 /** A fainted member: plays Faint (or Hurt), then the Poké Ball recall. View only: it is out of the game. */
 interface Corpse { id: number; body: Sprite; red: Sprite; species: string; anim: AnimName; x: number; y: number; z: number; fx: number; fy: number; start: number; recall: number }
@@ -664,6 +667,11 @@ export class IsoView implements View {
       lift: (memberId: number, species?: string) => this.bodyLift(species || w.memberById.get(memberId)?.squad.species || ''),
       visible,
       tilePx: this.proj.T,
+      facing: (fx: number, fy: number): [number, number] => {
+        const [dx, dy] = this.proj.screenDir(fx, fy);
+        const d = FACING8[pmdRow(dx, dy)];
+        return [d[0], d[1]];
+      },
     };
     // (the attack animation is drawn from the previous tick, like the units, so a hit shown now matches its hit frame)
     for (const e of w.events) {

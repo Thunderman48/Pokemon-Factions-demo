@@ -105,9 +105,9 @@ export type SimEvent =
   /** A hit landed. The attacker fields are for the view's effects (0 / '' when there's no attacker, e.g. the sandbox). */
   | { t: 'hit'; squadId: number; memberId: number; x: number; y: number; z: number; damage: number; crit: boolean; attackerId: number; attackerSpecies: string; ax: number; ay: number; az: number; ranged: boolean }
   /** A ranged member fired a projectile (for the view's charge flash and projectile look). */
-  | { t: 'fire'; projectileId: number; memberId: number; species: string; x: number; y: number; z: number }
+  | { t: 'fire'; projectileId: number; memberId: number; species: string; x: number; y: number; z: number; fx: number; fy: number }
   /** A ranged member fired an instant beam at a target member (beam mode). */
-  | { t: 'beam'; memberId: number; species: string; x: number; y: number; z: number; targetId: number; tx: number; ty: number; tz: number }
+  | { t: 'beam'; memberId: number; species: string; x: number; y: number; z: number; fx: number; fy: number; targetId: number; tx: number; ty: number; tz: number }
   | { t: 'faint'; species: string; team: number; memberId: number; x: number; y: number; z: number; fx: number; fy: number }
   | { t: 'sendOut'; squadId: number; memberId: number }
   | { t: 'blast'; x: number; y: number; z: number; radius: number };
@@ -765,13 +765,13 @@ export class World {
     if (ranged && DATA.species[m.squad.species]?.rangedKind === 'beam') {
       // instant beam (owner, 2026-12-08): lands on the hit frame, like melee, if its target is still there
       if (!e) return;
-      this.events.push({ t: 'beam', memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, targetId: e.id, tx: e.x, ty: e.y, tz: e.z });
+      this.events.push({ t: 'beam', memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, fx: m.fx, fy: m.fy, targetId: e.id, tx: e.x, ty: e.y, tz: e.z });
       this.pendingHits.push({ squadId: sq.id, memberId: e.id, damage: dmg, crit, x: e.x, y: e.y, src });
     } else if (ranged) {
       if (!e) return; // its target already fainted: no shot
       const id = this.nextId++;
       this.projectiles.push({ id, team: m.squad.team, x: m.x, y: m.y, z: m.z, px: m.x, py: m.y, pz: m.z, targetId: e.id, squadId: sq.id, damage: dmg, crit, srcId: m.id, species: m.squad.species });
-      this.events.push({ t: 'fire', projectileId: id, memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z });
+      this.events.push({ t: 'fire', projectileId: id, memberId: m.id, species: m.squad.species, x: m.x, y: m.y, z: m.z, fx: m.fx, fy: m.fy });
     } else {
       this.pendingHits.push({ squadId: sq.id, memberId: m.hitMemberId, damage: dmg, crit, x: e?.x ?? m.x, y: e?.y ?? m.y, src });
     }

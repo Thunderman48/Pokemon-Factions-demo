@@ -60,6 +60,9 @@ export const TUNE = {
   charge: { sec: 0.12, size: 6 },
   /** Height above the ground that projectiles and beams fly at, in levels. */
   lift: 0.45,
+  /** Where a shot leaves the shooter: px forward along the way its sprite faces, and px above its body centre
+   *  (owner, 2026-12-09: Porygon's beam comes out of its nose). */
+  muzzle: { porygon: { forward: 9, up: 3 }, default: { forward: 6, up: 0 } } as Record<string, { forward: number; up: number }>,
   digitalBolt: { trail: 6, step: 2, head: 2 },
   /** Porygon's Digital beam (owner, 2026-12-08: instant hit): how long it stays on screen after it fires. */
   beam: { sec: 0.22, width: 2 },
@@ -96,12 +99,23 @@ export const TUNE = {
   /** Ball diameter in px (owner, 2026-12-09: 5 px). */
   ballPx: 5,
   /** Where the ball sits: this far to the side of the Pokémon's feet. */
-  ballSide: 9,
+  ballSide: 8,
   /** Recall and send-out both take about 0.6 s (owner, 2026-12-07). */
   ballSec: 0.6,
   /** How far the lid opens. */
   lidDeg: 60,
-  drainParticles: 12,
+  /** The recall / send-out sequence, as fractions of ballSec (owner, 2026-12-09: ball motion, a pop-open burst,
+   *  a beam from the ball, the Pokémon dissolving into light). Sizes in px. */
+  ballSeq: {
+    landAt: 0.09, dropPx: 8, bounceFor: 0.04, bouncePx: 1.5,
+    openAt: 0.13, openFor: 0.07, burstFor: 0.18, burstFlash: 4, burstRing: 9, sparkles: 8,
+    beamFrom: 0.16, beamToRecall: 0.6, beamToSend: 0.48, beamWidth: 1.5,
+    dissolveFrom: 0.3, dissolveTo: 0.7, emergeFrom: 0.2, formFrom: 0.26, formTo: 0.56,
+    particles: 16, particleFor: 0.18, swirl: 3,
+    closeRecall: 0.72, closeSend: 0.62, closeFor: 0.05, clickFor: 0.06,
+    wobbleRecall: 0.8, wobbleSend: 0.7, wobbleFor: 0.1,
+    awayAt: 0.9, glint: 4,
+  },
   recallRed: 0xf83030,
   /** The send-out light is blue (owner, 2026-12-08); the recall stays red. */
   sendBlue: 0x58b8f8,

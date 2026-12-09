@@ -40,6 +40,8 @@ export interface FxHelpers {
   visible: (x: number, y: number) => boolean;
   /** Width of a tile in px (the Area blast's radius is in tiles). */
   tilePx: number;
+  /** The screen direction a Pokémon's sprite is drawn facing (one of its 8 directions), as a unit vector. */
+  facing: (fx: number, fy: number) => [number, number];
 }
 
 interface Num { text: Text; squadId: number; value: number; crit: boolean; start: number; wx: number; wy: number; style: string }
@@ -118,7 +120,11 @@ export class CombatFx {
         this.add({ kind: 'swipe', start: time, x, y: y - ly, ax, ay, gy: y, crit: e.crit, move, seed: this.seed++, r: 0, lite });
     } else if (e.t === 'fire' || e.t === 'beam') {
       if (!h.visible(e.x, e.y)) return;
-      const [x, y] = h.at(e.x, e.y, e.z + T.lift);
+      // the shot leaves from the front of the face (Porygon's nose; owner, 2026-12-09), not the middle of the sprite
+      const [bx, by] = h.at(e.x, e.y, e.z);
+      const mz = T.muzzle[e.species] ?? T.muzzle.default;
+      const [ux, uy] = h.facing(e.fx, e.fy);
+      const x = bx + ux * mz.forward, y = by - h.lift(e.memberId, e.species) - mz.up + uy * mz.forward * 0.6;
       const move: PorygonFx = e.t === 'beam' ? 'digitalBeam' : 'digitalBolt';
       this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, seed: this.seed++, r: 0, lite });
       if (e.t === 'beam') {
@@ -200,14 +206,15 @@ export class CombatFx {
     b.x = fx; b.y = fy; b.lift = lift; b.placed = true;
     const f = (time - b.start) / T.ballSec;
     if (f >= 1) { b.sprite.destroy(); this.sends.delete(memberId); return null; }
-    // the light streams out of the ball (0.2–0.55) and forms the Pokémon as a white shape, which then takes its colours
-    const grow = out3(clamp01((f - 0.22) / 0.33));
+    // light particles swirl out of the ball and gather into the Pokémon as a white shape, which then takes its colours
+    const B = T.ballSeq;
+    const grow = out3(clamp01((f - B.formFrom) / (B.formTo - B.formFrom)));
     const [mx, my] = this.mouth(b);
     const k = 1 - grow;
     return {
-      scale: f < 0.22 ? 0 : 0.15 + 0.85 * grow,
-      white: f < 0.55 ? 1 : 1 - clamp01((f - 0.55) / 0.2),
-      ox: (mx - fx) * k, oy: (my - (fy - lift)) * k,
+      scale: f < B.formFrom ? 0 : 0.15 + 0.85 * grow,
+      white: f < B.formTo ? 1 : 1 - clamp01((f - B.formTo) / 0.2),
+      ox: (mx - fx) * k * 0.5, oy: (my - (fy - lift)) * k * 0.5,
     };
   }
 
@@ -222,20 +229,28 @@ export class CombatFx {
     if (!b) return { scale: 1, red: 0, ox: 0, oy: 0, done: false };
     const f = (time - b.start) / T.ballSec;
     if (f >= 1) { b.sprite.destroy(); this.recalls.delete(key); return { scale: 0, red: 1, ox: 0, oy: 0, done: true }; }
-    const shrink = in2(clamp01((f - 0.25) / 0.45));
+    // the beam hits it, it glows red, then breaks up into light drawn into the opening
+    const B = T.ballSeq;
+    const shrink = in2(clamp01((f - B.dissolveFrom) / (B.dissolveTo - B.dissolveFrom)));
     const [mx, my] = this.mouth(b);
     return {
       scale: 1 - shrink,
-      red: Math.min(0.9, clamp01((f - 0.12) / 0.18) * 0.9),
+      red: Math.min(0.9, clamp01((f - B.beamFrom) / 0.12) * 0.9),
       ox: (mx - b.x) * shrink, oy: (my - (b.y - b.lift)) * shrink,
       done: false,
     };
   }
 
-  /** The ball's opening, in world px. */
-  private mouth(b: BallSeq): [number, number] {
+  /** Where the ball sits (its centre), in world px: on the ground beside the Pokémon. */
+  private ballAt(b: BallSeq): [number, number] {
     const d = this.ballPx();
-    return [b.x + b.side * T.ballSide, b.y - d * 0.75];
+    return [b.x + b.side * T.ballSide, b.y - d / 2];
+  }
+
+  /** The ball's opening, in world px: it faces the Pokémon (owner, 2026-12-09). */
+  private mouth(b: BallSeq): [number, number] {
+    const d = this.ballPx(), [bx, by] = this.ballAt(b);
+    return [bx - b.side * d * 0.3, by - d * 0.6];
   }
 
   // ---------------------------------------------------------------- drawing
@@ -280,55 +295,93 @@ export class CombatFx {
     for (const id of [...this.trails.keys()]) if (!alive.has(id)) this.trails.delete(id);
   }
 
-  /** The ball beside the Pokémon, its lid, and the drain stream between the Pokémon and the opening. */
+  /** The ball beside the Pokémon and its whole sequence (owner, 2026-12-09: ball motion, a pop-open burst, a beam
+   *  from the ball, and the Pokémon dissolving into light): it drops in with a bounce, pops open with a flash and a
+   *  ring of sparkles, shoots a beam from its button at the Pokémon, the Pokémon breaks into light that swirls into
+   *  the opening (recall, red) or swirls out of it and forms the Pokémon (send-out, blue), the lid snaps shut with a
+   *  click flash, the ball wobbles and shrinks away with a glint. */
   private drawBall(p: Painter, b: BallSeq, time: number) {
     const f = (time - b.start) / T.ballSec;
     if (f < 0 || f >= 1 || !b.placed) { b.sprite.visible = false; return; }
-    const d = this.ballPx();
+    const B = T.ballSeq, d = this.ballPx();
     const recall = b.kind === 'recall';
-    // timeline (fractions of the 0.6 s): pop in, open, stream, close, wobble (recall), fade
-    const pop = out3(clamp01(f / 0.12));
-    const openK = recall ? clamp01((f - 0.08) / 0.14) * (1 - clamp01((f - 0.72) / 0.1)) : clamp01((f - 0.08) / 0.14) * (1 - clamp01((f - 0.6) / 0.12));
-    // the drain light: red going in (recall), blue coming out (send-out; owner, 2026-12-08)
     const glow = recall ? T.recallRed : T.sendBlue;
+    // ---- the ball: drop with a bounce, open, close, wobble, shrink away
+    const closeAt = recall ? B.closeRecall : B.closeSend;
+    const openK = clamp01((f - B.openAt) / B.openFor) * (1 - clamp01((f - closeAt) / B.closeFor));
     const s = b.sprite;
     s.visible = true;
-    s.texture = ballTexture(d, openK * T.lidDeg, vfxStyle().ball);
+    s.texture = ballTexture(d, openK * T.lidDeg, vfxStyle().ball, b.side > 0 ? 'left' : 'right');
     const [axr, ayr] = ballAnchor(d);
     s.anchor.set(axr, ayr);
-    const bx = b.x + b.side * T.ballSide, by = b.y - d / 2;
-    s.position.set(Math.round(bx), Math.round(by));
-    s.scale.set(pop);
-    s.rotation = recall && f > 0.82 && f < 0.94 ? Math.sin(((f - 0.82) / 0.12) * Math.PI * 2) * 0.25 : 0;
-    s.alpha = 1 - clamp01((f - 0.88) / 0.12);
-    // the drain: particles and a ribbon between the body and the opening (into it on a recall, out on a send-out)
-    const s0 = recall ? 0.18 : 0.16, s1 = recall ? 0.74 : 0.56;
-    if (f < s0 || f > s1) return;
-    const [mx, my] = [bx, by - d * 0.25];
+    const [bx, by] = this.ballAt(b);
+    let dropY = 0;
+    if (f < B.landAt) dropY = -B.dropPx * (1 - (f / B.landAt) * (f / B.landAt));
+    else if (f < B.landAt + B.bounceFor) dropY = -B.bouncePx * Math.sin(((f - B.landAt) / B.bounceFor) * Math.PI);
+    s.position.set(Math.round(bx), Math.round(by + dropY));
+    const away = clamp01((f - B.awayAt) / (1 - B.awayAt));
+    s.scale.set(1 - away);
+    const wob = recall ? B.wobbleRecall : B.wobbleSend;
+    s.rotation = f > wob && f < wob + B.wobbleFor ? Math.sin(((f - wob) / B.wobbleFor) * Math.PI * 2) * 0.3 : 0;
+    s.alpha = 1;
+    const [mx, my] = this.mouth(b);
+    const btnX = bx - b.side * d * 0.5, btnY = by;
     const cx = b.x, cy = b.y - b.lift;
-    const ctrlX = (cx + mx) / 2, ctrlY = Math.min(cy, my) - 10;
-    const curve = (u: number): [number, number] => {
-      const a0 = (1 - u) * (1 - u), a1 = 2 * u * (1 - u), a2 = u * u;
-      return [a0 * cx + a1 * ctrlX + a2 * mx, a0 * cy + a1 * ctrlY + a2 * my];
-    };
-    const sf = (f - s0) / (s1 - s0);
-    const strength = Math.sin(sf * Math.PI);
-    // ribbon
-    let [px, py] = curve(0);
-    for (let k = 1; k <= 8; k++) {
-      const [x, y] = curve(k / 8);
-      p.line(px, py, x, y, Math.max(1, 3 * strength * (recall ? 1 - k / 10 : k / 10 + 0.2)), glow, 0.75 * strength);
-      px = x; py = y;
+    // ---- pop-open burst: a flash and a ring of sparkles flying out
+    const pf = (f - B.openAt) / B.burstFor;
+    if (pf >= 0 && pf < 1) {
+      p.disc(mx, my, B.burstFlash * (1 - pf), 0xffffff, 1 - pf, true);
+      for (let k = 0; k < B.sparkles; k++) {
+        const a = (k / B.sparkles) * Math.PI * 2 + 0.3;
+        const r = B.burstRing * out3(pf);
+        p.dot(mx + Math.cos(a) * r, my + Math.sin(a) * r * 0.7, k % 2 ? 2 : 1, k % 2 ? glow : 0xffffff, 1 - pf);
+      }
+      p.ring(mx, my, B.burstRing * out3(pf), 1, glow, (1 - pf) * 0.8, 0.7);
     }
-    // particles riding along the curve (from the body into the ball, or the reverse)
-    for (let k = 0; k < T.drainParticles; k++) {
-      const ph = (k / T.drainParticles + sf * 1.6) % 1;
-      const u = recall ? ph : 1 - ph;
-      const [x, y] = curve(u);
-      const wob = Math.sin(k * 2.3 + time * 20) * 2 * (1 - Math.abs(u - 0.5) * 2);
-      p.dot(x + wob, y + wob * 0.5, k % 3 === 0 ? 2 : 1, k % 2 ? glow : 0xffffff, strength);
+    // ---- the beam from the button to the Pokémon (anime recall beam), or to its spot (send-out)
+    const beamTo = recall ? B.beamToRecall : B.beamToSend;
+    if (f >= B.beamFrom && f < beamTo) {
+      const bf = (f - B.beamFrom) / (beamTo - B.beamFrom);
+      const reach = out3(clamp01(bf / 0.2));
+      const fade = bf > 0.75 ? 1 - (bf - 0.75) / 0.25 : 1;
+      const ex = btnX + (cx - btnX) * reach, ey = btnY + (cy - btnY) * reach;
+      p.line(btnX, btnY, ex, ey, B.beamWidth * 2.2, glow, 0.45 * fade);
+      p.line(btnX, btnY, ex, ey, B.beamWidth, glow, 0.95 * fade);
+      p.line(btnX, btnY, ex, ey, 1, 0xffffff, 0.9 * fade);
+      if (reach > 0.95) p.glow(cx, cy, b.lift * 1.3, glow, 0.5 * fade);
     }
-    p.glow(mx, my, d * 0.9, glow, 0.6 * strength);
+    // ---- dissolving into light: particles from points on the body swirl into the opening (or out of it and back)
+    const d0 = recall ? B.dissolveFrom : B.emergeFrom, d1 = recall ? B.dissolveTo : B.formTo;
+    if (f >= d0 && f < d1 + B.particleFor) {
+      for (let k = 0; k < B.particles; k++) {
+        const startF = d0 + (k / B.particles) * (d1 - d0 - B.particleFor * 0.5);
+        const u = (f - startF) / B.particleFor;
+        if (u < 0 || u >= 1) continue;
+        // a point on the body (fixed per particle), and a swirl around the straight line to the opening
+        const ang = k * 2.399, rad = Math.sqrt(((k * 7) % B.particles) / B.particles);
+        const px0 = cx + Math.cos(ang) * rad * b.lift * 0.9, py0 = cy + Math.sin(ang) * rad * b.lift * 1.1;
+        const t = recall ? in2(u) : 1 - out3(u);
+        const sx = px0 + (mx - px0) * t, sy = py0 + (my - py0) * t;
+        const sw = Math.sin(t * Math.PI) * B.swirl * (k % 2 ? 1 : -1);
+        const nx = -(my - py0), ny = mx - px0, nl = Math.hypot(nx, ny) || 1;
+        const x = sx + (nx / nl) * sw, y = sy + (ny / nl) * sw;
+        const a = Math.sin(u * Math.PI);
+        p.dot(x, y, k % 4 === 0 ? 2 : 1, k % 3 ? glow : 0xffffff, a);
+        if (k % 4 === 0) p.glow(x, y, 3, glow, a * 0.6);
+      }
+      p.glow(mx, my, d * 1.4, glow, 0.5);
+    }
+    // ---- the lid snaps shut: a click flash
+    const cf = (f - (closeAt + B.closeFor)) / B.clickFor;
+    if (cf >= 0 && cf < 1) {
+      p.disc(bx, by - d * 0.4, 2.5 * (1 - cf), 0xffffff, 1 - cf, true);
+      p.burst(bx, by - d * 0.4, 4 * (0.6 + 0.4 * cf), 1, 0xffffff, 1 - cf, 0.4, 0, 1, false);
+    }
+    // ---- a glint as it shrinks away
+    if (away > 0 && away < 1) {
+      const g = Math.sin(away * Math.PI);
+      p.burst(bx + 1, by - d * 0.6, B.glint * g, 0.6, 0xffffff, g, Math.PI / 4, 0, 1, false);
+    }
   }
 
   /** Shows the frame's effects: straight on screen (smooth, toon) or through the pixel-grid texture. */
