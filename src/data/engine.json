@@ -8,5 +8,8 @@
   "fogRecalcMs": 150,
   "doubleTapSeconds": 0.4,
   "repathTicks": 10,
-  "retargetTicks": 4
+  "retargetTicks": 4,
+  "navCheckTicks": 5,
+  "navPathsPerTick": 12,
+  "_nav": "Members find their own short path when the straight line to their spot is blocked: checked every navCheckTicks, at most navPathsPerTick paths a tick (owner, 2026-12-08: hill corners)."
 }

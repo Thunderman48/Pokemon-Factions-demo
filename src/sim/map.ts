@@ -215,6 +215,17 @@ export class GameMap {
   }
 
   /** Ground height (in levels) at a world point. Ramps slope smoothly; water sits a little lower. */
+  /** The tile whose movement rules a point follows. A raised tile's cut-off corner is drawn as low ground, so a
+   *  point there belongs to the low tile diagonal to it (owner, 2026-12-08: Pokémon seemed to walk through cliff
+   *  corners when the drawing and the rules disagreed). */
+  tileAt(x: number, y: number): [number, number] {
+    const i = Math.floor(x), j = Math.floor(y);
+    if (!this.inside(i, j)) return [i, j];
+    const cut = this.cliffCut(i, j);
+    if (cut && cutSide(cut, x - i, y - j) < 0) return CUT_DIAG[cut](i, j);
+    return [i, j];
+  }
+
   heightAt(x: number, y: number): number {
     const i = Math.floor(x);
     const j = Math.floor(y);

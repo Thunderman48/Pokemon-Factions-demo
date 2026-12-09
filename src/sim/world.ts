@@ -7,7 +7,7 @@
 import { attackTiming, canAttack, DATA, squadSize } from '../data';
 import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
-import { findPath, nearestReachable, reachable } from './path';
+import { findPath, lineWalkable, nearestReachable, reachable } from './path';
 import { Rng } from './rng';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
 
@@ -45,6 +45,8 @@ export interface Member {
   hitTick: number;
   hitMemberId: number;
   hitSquadId: number;
+  /** Its own short path, when the straight line to where it's going is blocked (a hill, a cliff corner). */
+  nav: { x: number; y: number }[];
 }
 
 export type Order =
@@ -183,7 +185,7 @@ export class World {
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
     const m: Member = {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
-      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0,
+      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [],
     };
     if (!this.map.walkable(Math.floor(m.x), Math.floor(m.y))) { m.x = sq.x; m.y = sq.y; }
     m.z = this.map.heightAt(m.x, m.y);
@@ -449,6 +451,8 @@ export class World {
   // ---------- one tick ----------
 
   private grid = new Map<number, Member[]>();
+  /** Member paths that may still be worked out this tick. */
+  private navBudget = 0;
 
   /** Advances the world by one tick (commands for this tick must already be applied). */
   step() {
@@ -464,6 +468,7 @@ export class World {
       cell.push(m);
     }
     for (const sq of this.squads) this.stepSquad(sq);
+    this.navBudget = DATA.engine.navPathsPerTick;
     for (const m of this.members) this.stepMember(m);
     this.stepProjectiles();
     // hits land after everyone has moved, in the order they happened (member id order)
@@ -530,10 +535,13 @@ export class World {
       if (dist2(sq.x, sq.y, target.x, target.y) <= close * close) {
         sq.path = [];
         // the squad centre follows its members while they fight, so the formation re-forms where they are
+        // (not onto another level or into a wall: then it stays where it is)
         if (sq.members.length) {
           let ax = 0, ay = 0;
           for (const m of sq.members) { ax += m.x; ay += m.y; }
-          sq.x = ax / sq.members.length; sq.y = ay / sq.members.length;
+          ax /= sq.members.length; ay /= sq.members.length;
+          const [ni, nj] = this.map.tileAt(ax, ay), [oi, oj] = this.map.tileAt(sq.x, sq.y);
+          if (this.map.walkable(ni, nj) && (this.map.conn(ni, nj) & this.map.conn(oi, oj)) !== 0) { sq.x = ax; sq.y = ay; }
         }
         return;
       }
@@ -597,14 +605,15 @@ export class World {
       const s = sq.slots[m.slot] ?? { ox: 0, oy: 0 };
       tx = sq.x + s.ox;
       ty = sq.y + s.oy;
-      // offset spot inside a wall or on another level: just follow the centre
-      const ti = Math.floor(tx), tj = Math.floor(ty);
-      const si = Math.floor(sq.x), sj = Math.floor(sq.y);
-      if (!map.walkable(ti, tj) || (map.conn(ti, tj) & map.conn(si, sj)) === 0) { tx = sq.x; ty = sq.y; }
+      // offset spot inside a wall or on another level (cut cliff corners count as low ground): follow the centre
+      const [ti, tj] = map.tileAt(tx, ty);
+      const [si, sj] = map.tileAt(sq.x, sq.y);
+      if (!map.walkable(ti, tj) || (map.conn(ti, tj) & map.conn(si, sj)) === 0 || !lineWalkable(map, sq.x, sq.y, tx, ty, 0)) { tx = sq.x; ty = sq.y; }
     }
     // members stand still while their attack animation plays
     const swinging = m.atkStart >= 0 && this.tick < m.atkStart + this.swingTicks(m);
     if (swinging) { tx = m.x; ty = m.y; }
+    else [tx, ty] = this.navigate(m, tx, ty);
 
     let mx = 0, my = 0;
     const dx = tx - m.x, dy = ty - m.y;
@@ -647,6 +656,35 @@ export class World {
     const moved = this.tryMove(m, mx, my);
     if (!swinging && !fighting && dist > 0.03 && len(moved.x, moved.y) > 0.0005) { m.fx = dx; m.fy = dy; }
     m.z = map.heightAt(m.x, m.y);
+  }
+
+  /** A member heads straight for its spot, unless the straight line is blocked (a hill, a cliff corner): then it
+   *  follows its own short path there, so it doesn't get stuck or wiggle against the cliff (owner, 2026-12-08).
+   *  Checked every few ticks (staggered by id); a few paths at most are worked out per tick. */
+  private navigate(m: Member, tx: number, ty: number): [number, number] {
+    const map = this.map;
+    const far = dist2(m.x, m.y, tx, ty) > 0.36;
+    // a path it already has is kept until walked, unless the spot has moved well away from its end
+    if (m.nav.length) {
+      const end = m.nav[m.nav.length - 1];
+      if (!far || dist2(end.x, end.y, tx, ty) > 2.25) m.nav = [];
+    }
+    if (!m.nav.length && far && (this.tick + m.id) % DATA.engine.navCheckTicks === 0 && !lineWalkable(map, m.x, m.y, tx, ty, 0)) {
+      if (this.navBudget > 0) {
+        this.navBudget--;
+        const [si, sj] = map.tileAt(m.x, m.y);
+        let [gi, gj] = map.tileAt(tx, ty);
+        // a spot it can't reach (another level): head for the squad centre instead
+        if (!map.walkable(gi, gj) || (map.conn(gi, gj) & map.conn(si, sj)) === 0) [gi, gj] = map.tileAt(m.squad.x, m.squad.y);
+        const p = findPath(map, si, sj, gi, gj);
+        m.nav = p && p.length ? p : [];
+        // start from where it stands: skip to the farthest waypoint it can walk to straight away
+        for (let k = m.nav.length - 1; k > 0; k--) if (lineWalkable(map, m.x, m.y, m.nav[k].x, m.nav[k].y, 0)) { m.nav.splice(0, k); break; }
+        if (m.nav.length && Math.floor(tx) === gi && Math.floor(ty) === gj) m.nav[m.nav.length - 1] = { x: tx, y: ty };
+      }
+    }
+    while (m.nav.length && dist2(m.x, m.y, m.nav[0].x, m.nav[0].y) < 0.04) m.nav.shift();
+    return m.nav.length ? [m.nav[0].x, m.nav[0].y] : [tx, ty];
   }
 
   /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
@@ -756,8 +794,9 @@ export class World {
   private tryMove(m: Member, dx: number, dy: number): { x: number; y: number } {
     const map = this.map;
     const ok = (x: number, y: number) => {
-      const ai = Math.floor(m.x), aj = Math.floor(m.y);
-      const bi = Math.floor(x), bj = Math.floor(y);
+      // tiles as the rules see them (a raised tile's cut-off corner is low ground)
+      const [ai, aj] = map.tileAt(m.x, m.y);
+      const [bi, bj] = map.tileAt(x, y);
       if (ai === bi && aj === bj) return true;
       if (Math.abs(ai - bi) > 1 || Math.abs(aj - bj) > 1) return false;
       return map.canStep(ai, aj, bi, bj);

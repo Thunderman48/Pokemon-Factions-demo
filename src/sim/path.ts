@@ -1,7 +1,7 @@
 // A* pathfinding on the tile grid (8 directions, no corner cutting, height changes only via the ramp),
 // plus helpers to find reachable tiles near a clicked point.
 import type { GameMap } from './map';
-import { len, sq, SQRT2 } from './fmath';
+import { len, sq, SQRT1_2, SQRT2 } from './fmath';
 
 const DIRS = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
@@ -90,23 +90,28 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
   return smooth(map, si + 0.5, sj + 0.5, tiles.map((k) => ({ x: (k % n) + 0.5, y: Math.floor(k / n) + 0.5 })));
 }
 
-/** Can a unit walk in a straight line between two points without breaking movement rules? */
-export function lineWalkable(map: GameMap, x0: number, y0: number, x1: number, y1: number): boolean {
+/** Can a unit walk in a straight line between two points without breaking movement rules? With `clear`, the
+ *  line also keeps that far from obstacles and from cliff edges (a different level), so squads don't hug corners. */
+export function lineWalkable(map: GameMap, x0: number, y0: number, x1: number, y1: number, clear = 0.3): boolean {
   const dist = len(x1 - x0, y1 - y0);
   const steps = Math.ceil(dist / 0.2);
-  let pi = Math.floor(x0), pj = Math.floor(y0);
+  let [pi, pj] = map.tileAt(x0, y0);
+  const d = clear * SQRT1_2;
+  const offs = clear ? [[clear, 0], [-clear, 0], [0, clear], [0, -clear], [d, d], [d, -d], [-d, d], [-d, -d]] : [];
   for (let s = 1; s <= steps; s++) {
     const t = s / steps;
     const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-    // keep a little clearance so members don't scrape obstacles
-    for (const [ox, oy] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
-      const ci = Math.floor(x + ox), cj = Math.floor(y + oy);
-      if (!map.walkable(ci, cj)) return false;
-    }
-    const i = Math.floor(x), j = Math.floor(y);
+    const [i, j] = map.tileAt(x, y);
+    if (!map.walkable(i, j)) return false;
     if (i !== pi || j !== pj) {
       if (Math.abs(i - pi) > 1 || Math.abs(j - pj) > 1 || !map.canStep(pi, pj, i, j)) return false;
       pi = i; pj = j;
+    }
+    // clearance: the points around must be walkable and on the same level group
+    const here = map.conn(i, j);
+    for (const [ox, oy] of offs) {
+      const [ci, cj] = map.tileAt(x + ox, y + oy);
+      if (!map.walkable(ci, cj) || (map.conn(ci, cj) & here) === 0) return false;
     }
   }
   return true;
