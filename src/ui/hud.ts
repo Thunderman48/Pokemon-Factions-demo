@@ -361,7 +361,13 @@ export class Hud {
       this.cardEl.classList.toggle('sub-open', !!sub);
     }
     const t = this.controls.targeting;
-    for (const b of this.slots) b.classList.toggle('active', !!t && b.dataset.cmd === t);
+    // Reinforce shows when it's working (owner, 2026-12-09): lit while the repeat is on, pulsing while healing
+    const squads = sel.kind === 'squads' ? sel.squads : [];
+    const repeat = squads.some((q) => q.reinforceToggle), healing = squads.some((q) => this.ctx.world.healing(q));
+    for (const b of this.slots) {
+      b.classList.toggle('active', (!!t && b.dataset.cmd === t) || (b.dataset.cmd === 'reinforce' && repeat));
+      if (b.dataset.cmd === 'reinforce') b.classList.toggle('healing', healing);
+    }
     this.hint.style.display = t ? 'block' : 'none';
     if (t) this.hint.textContent = TEXT.targetHint[t];
 

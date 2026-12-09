@@ -79,8 +79,10 @@ export interface Squad {
   engaged: number;
   /** Next tick it may re-plan its path to the target. */
   repathAt: number;
-  /** Reinforce: ticks when single heals land, and the toggle. */
-  reinforceAt: number[];
+  /** Reinforce (owner, 2026-12-09): heals a little every second. A press heals until `healUntil` (5 s more per
+   *  press); the toggle (a double-tap) keeps healing whenever the squad is hurt, until it is turned off.
+   *  `reinforceNext`: the tick of the next one-second heal. */
+  healUntil: number;
   reinforceToggle: boolean;
   reinforceNext: number;
 }
@@ -167,7 +169,7 @@ export class World {
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
-      engaged: 0, repathAt: 0, reinforceAt: [], reinforceToggle: false, reinforceNext: 0,
+      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0,
     };
     const r = DATA.engine.clusterRadiusTiles;
     for (let k = 0; k < count; k++) {
@@ -283,24 +285,29 @@ export class World {
     for (const sq of squads) { sq.order = null; sq.path = []; this.clearFight(sq); }
   }
 
-  /** Reinforce, one press: one heal after the reinforce time; one press while the toggle is on turns it off. */
+  /** Reinforce, one press (owner, 2026-12-09): heals every second for the reinforce time (5 s, 10% of max HP in
+   *  all); another press adds the same again. It doesn't touch the toggle. */
   reinforce(squads: Squad[]) {
-    const wait = Math.round(C.reinforceSeconds * TICK_RATE);
+    const span = Math.round(C.reinforceSeconds * TICK_RATE);
     for (const sq of squads) {
-      if (sq.reinforceToggle) { sq.reinforceToggle = false; continue; }
-      sq.reinforceAt.push(this.tick + wait);
+      if (!this.healing(sq)) sq.reinforceNext = this.tick + TICK_RATE;
+      sq.healUntil = Math.max(sq.healUntil, this.tick) + span;
     }
   }
 
-  /** Reinforce, double-tap: heal every reinforce time until full HP (replaces a pending single heal). */
+  /** Reinforce, double-tap: turns the repeat on or off. While on, the squad heals every second whenever it is
+   *  hurt, and stays on at full HP (owner, 2026-12-09: it doesn't turn itself off). */
   reinforceToggle(squads: Squad[]) {
-    const wait = Math.round(C.reinforceSeconds * TICK_RATE);
     for (const sq of squads) {
-      sq.reinforceAt = [];
-      if (sq.hp >= sq.maxHp) { sq.reinforceToggle = false; continue; }
-      sq.reinforceToggle = true;
-      sq.reinforceNext = this.tick + wait;
+      sq.healUntil = -1; // the press that began the double-tap doesn't count
+      sq.reinforceToggle = !sq.reinforceToggle;
+      if (sq.reinforceToggle) sq.reinforceNext = this.tick + TICK_RATE;
     }
+  }
+
+  /** Is the squad healing now (a press in progress, or the repeat on and the squad hurt)? */
+  healing(sq: Squad): boolean {
+    return this.tick <= sq.healUntil || (sq.reinforceToggle && sq.hp < sq.maxHp);
   }
 
   private repathToTarget(sq: Squad, target: Squad) {
@@ -486,15 +493,14 @@ export class World {
     this.tick++;
   }
 
+  /** Reinforce heals once a second: the reinforce amount spread over the reinforce time (2% of max HP a second). */
   private stepReinforce() {
-    const heal = (sq: Squad) => this.heal(sq, sq.maxHp * C.reinforceHealFraction);
-    const wait = Math.round(C.reinforceSeconds * TICK_RATE);
+    const perSecond = C.reinforceHealFraction / C.reinforceSeconds;
     for (const sq of [...this.squads]) {
-      if (sq.reinforceAt.length && sq.reinforceAt[0] <= this.tick) { sq.reinforceAt.shift(); heal(sq); }
-      if (sq.reinforceToggle) {
-        if (sq.hp >= sq.maxHp) sq.reinforceToggle = false;
-        else if (sq.reinforceNext <= this.tick) { heal(sq); sq.reinforceNext = this.tick + wait; if (sq.hp >= sq.maxHp) sq.reinforceToggle = false; }
-      }
+      if (!this.healing(sq)) { if (sq.reinforceNext <= this.tick) sq.reinforceNext = this.tick + TICK_RATE; continue; }
+      if (sq.reinforceNext > this.tick) continue;
+      sq.reinforceNext = this.tick + TICK_RATE;
+      if (sq.hp < sq.maxHp) this.heal(sq, sq.maxHp * perSecond);
     }
   }
 

@@ -1,5 +1,21 @@
 # View style comparison
 
+## Third feedback round (2026-12-09)
+
+- **Porygon beam versions** (Dev Mode → DEV → Porygon beam):
+  - Digital (as now).
+  - Chromatic: a white core whose edges split into red and blue, flickering.
+  - Cubes: a white beam with small spinning 3D cubes running along it, after the games' Conversion (텍스처).
+  - Chromatic + cubes.
+  - Each has a matching hit: rings split into red and blue, and scattering cubes for the cube versions.
+- **Poké Ball energy, closer to the games:**
+  - Recall: the beam hits the Pokémon, it turns into flickering red energy, then shrinks and flies along an arc into the ball as a glowing orb with a short trail.
+  - Send-out: an orb arcs out of the ball to the spot, grows into the Pokémon's shape as pale-blue light, and then its colours return.
+- **Reinforce heals every second:**
+  - One press heals 2% of max HP each second for 5 s (10% in all, as before); another press adds 5 s.
+  - A double-tap turns on a repeat that heals whenever the squad is hurt and stays on at full HP. Another double-tap turns it off; a single press doesn't.
+  - While the repeat is on, the button is lit. While a squad heals, the button pulses green and the squad shows a green plus on the map.
+
 ## Second feedback round (2026-12-09)
 
 - **Move by walk frame removed.** Movement is smooth again; the walk animation runs with the speed as before.

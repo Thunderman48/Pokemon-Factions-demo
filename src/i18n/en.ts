@@ -411,9 +411,11 @@ export const en = {
     testFightLong: 'Places one squad of every Pokémon that can attack, facing the same row of enemies, at the middle of the screen',
     devNote: 'Choices waiting for the owner. Try each one; they last only for this session.',
     devLabels: {
+      porygonBeam: 'Porygon beam',
       porygonFire: 'Porygon fires',
     } as Record<string, string>,
     devOptions: {
+      'porygonBeam.digital': 'Digital', 'porygonBeam.chromatic': 'Chromatic', 'porygonBeam.cubes': 'Cubes', 'porygonBeam.chromaticCubes': 'Chromatic + cubes',
       'porygonFire.hitFrame': 'On the sprite\'s hit frame', 'porygonFire.afterCharge': 'After its charge-up',
     } as Record<string, string>,
   },

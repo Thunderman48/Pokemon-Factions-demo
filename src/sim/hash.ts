@@ -44,7 +44,7 @@ export function dumpWorld(w: World) {
     teams: w.teams.map((t) => ({ res: [...t.res], tier: t.tier })),
     squads: w.squads.map((s) => ({
       id: s.id, species: s.species, team: s.team, x: s.x, y: s.y, speed: s.speed, hp: s.hp, maxHp: s.maxHp,
-      engaged: s.engaged, repathAt: s.repathAt, reinforceAt: [...s.reinforceAt], reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext,
+      engaged: s.engaged, repathAt: s.repathAt, healUntil: s.healUntil, reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext,
       order: s.order ? JSON.parse(JSON.stringify(s.order)) : null,
       path: s.path.map((p) => [p.x, p.y]),
       slots: s.slots.map((q) => [q.ox, q.oy]),

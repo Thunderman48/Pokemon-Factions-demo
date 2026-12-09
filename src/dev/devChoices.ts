@@ -7,6 +7,8 @@ export interface DevChoice { id: string; options: string[]; value: string }
 const CHOICES: DevChoice[] = [
   // when Porygon fires: its sprite's hit frame, or after its charge-up frame (a match setting: sent as a command)
   { id: 'porygonFire', options: ['hitFrame', 'afterCharge'], value: 'hitFrame' },
+  // versions of Porygon's Digital beam (owner, 2026-12-09): white with red and blue chromatic edges, cubes, or both
+  { id: 'porygonBeam', options: ['digital', 'chromatic', 'cubes', 'chromaticCubes'], value: 'digital' },
 ];
 
 export const devChoices = () => CHOICES;

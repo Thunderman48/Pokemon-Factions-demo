@@ -533,7 +533,10 @@ export class IsoView implements View {
     const { world, sprites } = this.ctx;
     const z = this.zoom;
     for (const sq of world.squads) {
-      if (!(this.ctx.showAllBars || this.ctx.sel.has(sq) || this.ctx.hover === sq)) continue;
+      // your squads that are healing (Reinforce) show a green plus, bar or no bar (owner, 2026-12-09)
+      const healing = sq.team === this.ctx.localTeam && world.healing(sq);
+      const bar = this.ctx.showAllBars || this.ctx.sel.has(sq) || this.ctx.hover === sq;
+      if (!bar && !healing) continue;
       let top = Infinity, cx = 0, cnt = 0;
       const a = sprites[sq.species].anims.idle;
       for (const m of sq.members) {
@@ -543,7 +546,14 @@ export class IsoView implements View {
         cx += sx; cnt++;
       }
       if (!cnt) continue;
-      drawHpBar(g, ox + (cx / cnt) * z, oy + top * z - 3, z, sq.hp / sq.maxHp);
+      const bx = ox + (cx / cnt) * z, by = oy + top * z - 3;
+      if (bar) drawHpBar(g, bx, by, z, sq.hp / sq.maxHp);
+      if (healing) {
+        const k = Math.max(2, Math.round(2 * Math.min(z, 2))), px = Math.round(bx + (bar ? 14 * Math.min(z, 2) : 0)), py = Math.round(by - k * 2);
+        const pulse = 0.65 + 0.35 * Math.sin(this.time * 6);
+        g.rect(px - k * 1.5 - 1, py - k / 2 - 1, k * 3 + 2, k + 2).rect(px - k / 2 - 1, py - k * 1.5 - 1, k + 2, k * 3 + 2).fill({ color: 0x184018, alpha: pulse });
+        g.rect(px - k * 1.5, py - k / 2, k * 3, k).rect(px - k / 2, py - k * 1.5, k, k * 3).fill({ color: 0x68e868, alpha: pulse });
+      }
     }
   }
 
@@ -618,6 +628,8 @@ export class IsoView implements View {
         u.flash.position.copyFrom(u.body.position);
         u.flash.scale.copyFrom(u.body.scale);
         u.flash.alpha = fl;
+        // the send-out's energy shape is pale blue; the hurt flash is white
+        u.flash.tint = send && send.white >= this.combat.flashAlpha(m.id, this.time) ? send.tint : 0xffffff;
         u.flash.zIndex = key + 0.0006;
       }
       const sel = this.ctx.sel.has(m.squad);

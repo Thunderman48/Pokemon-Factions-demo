@@ -19,7 +19,7 @@
   "critChance": 0,
   "reinforceSeconds": 5,
   "reinforceHealFraction": 0.1,
-  "_reinforce": "Reinforce (owner, 2026-12-07): one press heals reinforceHealFraction of max HP after reinforceSeconds; a double-tap turns on a toggle that repeats until full HP.",
+  "_reinforce": "Reinforce (owner, 2026-12-09): heals once a second, reinforceHealFraction over reinforceSeconds (2% of max HP a second). One press heals for reinforceSeconds (more presses add time); a double-tap turns on a repeat that heals whenever the squad is hurt, until turned off.",
   "attackJitterSec": 0.1,
   "_attackJitterSec": "Random wait after each attack, ± with the same average, so members don't all strike at once (owner, 2026-12-08)."
 }

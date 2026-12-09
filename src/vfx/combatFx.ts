@@ -5,6 +5,7 @@
 // into an off-screen texture on the sprites' pixel grid, given their pass (styles.ts) and shown scaled up.
 import { BlurFilter, Container, Matrix, RenderTexture, Sprite, Text, type Renderer } from 'pixi.js';
 import { DATA } from '../data';
+import { devChoice } from '../dev/devChoices';
 import type { Projection } from '../geo/projection';
 import type { Projectile, SimEvent } from '../sim/world';
 import { ballAnchor, ballTexture } from './ball';
@@ -53,6 +54,12 @@ interface Trail { x: number; y: number; t: number }
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const out3 = (f: number) => 1 - (1 - f) * (1 - f) * (1 - f);
 const in2 = (f: number) => f * f;
+
+/** Porygon's beam look: a Dev Mode choice (owner, 2026-12-09: try other versions of the Digital beam). */
+function beamLook(): PorygonFx {
+  const v = devChoice('porygonBeam');
+  return v === 'chromatic' ? 'chromaticBeam' : v === 'cubes' ? 'cubeBeam' : v === 'chromaticCubes' ? 'chromaticCubeBeam' : 'digitalBeam';
+}
 
 /** The VFX style picked in Settings → Display (PMD by default; owner, 2026-12-08). */
 export function vfxStyle(): VfxStyle { return STYLES[vfxStyleId() as VfxStyleId] ?? STYLES.pmd; }
@@ -104,7 +111,7 @@ export class CombatFx {
       const aly = e.attackerId ? h.lift(e.attackerId, e.attackerSpecies) : ly;
       const ax = ax0, ay = ay0 - (e.ranged ? 0 : aly);
       const sp = DATA.species[e.attackerSpecies];
-      const move = e.ranged ? (sp?.rangedKind === 'beam' ? 'digitalBeam' : 'digitalBolt') : sp?.attackFx ?? null;
+      const move = e.ranged ? (sp?.rangedKind === 'beam' ? beamLook() : 'digitalBolt') : sp?.attackFx ?? null;
       if (seen) {
         this.add({ kind: 'hit', start: time, x, y: y - ly, ax, ay: e.ranged ? ay0 - aly : ay, gy: y, crit: e.crit, move, seed: this.seed++, r: 0, lite });
         if (e.memberId) {
@@ -125,7 +132,7 @@ export class CombatFx {
       const mz = T.muzzle[e.species] ?? T.muzzle.default;
       const [ux, uy] = h.facing(e.fx, e.fy);
       const x = bx + ux * mz.forward, y = by - h.lift(e.memberId, e.species) - mz.up + uy * mz.forward * 0.6;
-      const move: PorygonFx = e.t === 'beam' ? 'digitalBeam' : 'digitalBolt';
+      const move: PorygonFx = e.t === 'beam' ? beamLook() : 'digitalBolt';
       this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, seed: this.seed++, r: 0, lite });
       if (e.t === 'beam') {
         const [tx, ty] = h.at(e.tx, e.ty, e.tz);
@@ -199,22 +206,22 @@ export class CombatFx {
     return { kind, start: time, x, y, lift, side: 1, sprite: s, seed: this.seed++, placed: kind === 'recall' };
   }
 
-  /** A member being sent out (reinforce, revive): how it's drawn now. `feet` is its spot in world px. */
-  sendState(memberId: number, time: number, fx: number, fy: number, lift: number): { scale: number; white: number; ox: number; oy: number } | null {
+  /** A member being sent out (reinforce, revive): how it's drawn now. `feet` is its spot in world px.
+   *  As in the games (owner, 2026-12-09): an orb of energy arcs out of the ball, grows into the Pokémon's shape
+   *  as pale blue light, and then its colours come back. */
+  sendState(memberId: number, time: number, fx: number, fy: number, lift: number): { scale: number; white: number; tint: number; ox: number; oy: number } | null {
     const b = this.sends.get(memberId);
     if (!b) return null;
     b.x = fx; b.y = fy; b.lift = lift; b.placed = true;
     const f = (time - b.start) / T.ballSec;
     if (f >= 1) { b.sprite.destroy(); this.sends.delete(memberId); return null; }
-    // light particles swirl out of the ball and gather into the Pokémon as a white shape, which then takes its colours
     const B = T.ballSeq;
-    const grow = out3(clamp01((f - B.formFrom) / (B.formTo - B.formFrom)));
-    const [mx, my] = this.mouth(b);
-    const k = 1 - grow;
+    const grow = out3(clamp01((f - B.orbTo) / (B.formTo - B.orbTo)));
     return {
-      scale: f < B.formFrom ? 0 : 0.15 + 0.85 * grow,
-      white: f < B.formTo ? 1 : 1 - clamp01((f - B.formTo) / 0.2),
-      ox: (mx - fx) * k * 0.5, oy: (my - (fy - lift)) * k * 0.5,
+      scale: f < B.orbTo ? 0 : 0.12 + 0.88 * grow,
+      white: f < B.formTo ? 1 : 1 - clamp01((f - B.formTo) / (B.fadeTo - B.formTo)),
+      tint: T.sendEnergy,
+      ox: 0, oy: 0,
     };
   }
 
@@ -223,22 +230,33 @@ export class CombatFx {
     this.recalls.set(key, this.newBall('recall', time, x, y, lift));
   }
 
-  /** A recalled member now: red light, shrinking and drained toward the ball's opening; done when gone. */
+  /** A recalled member now (owner, 2026-12-09: like the games): the beam hits it, it turns into flickering red
+   *  energy, then shrinks and flies along an arc into the ball's opening; done when it's in. */
   recallState(key: number, time: number): { scale: number; red: number; ox: number; oy: number; done: boolean } {
     const b = this.recalls.get(key);
     if (!b) return { scale: 1, red: 0, ox: 0, oy: 0, done: false };
     const f = (time - b.start) / T.ballSec;
     if (f >= 1) { b.sprite.destroy(); this.recalls.delete(key); return { scale: 0, red: 1, ox: 0, oy: 0, done: true }; }
-    // the beam hits it, it glows red, then breaks up into light drawn into the opening
     const B = T.ballSeq;
-    const shrink = in2(clamp01((f - B.dissolveFrom) / (B.dissolveTo - B.dissolveFrom)));
-    const [mx, my] = this.mouth(b);
+    const u = clamp01((f - B.pullFrom) / (B.pullTo - B.pullFrom));
+    const [x, y] = this.arc(b, in2(u), false);
+    const flicker = 0.85 + 0.15 * Math.sin(time * 60);
     return {
-      scale: 1 - shrink,
-      red: Math.min(0.9, clamp01((f - B.beamFrom) / 0.12) * 0.9),
-      ox: (mx - b.x) * shrink, oy: (my - (b.y - b.lift)) * shrink,
+      scale: 1 - in2(u),
+      red: Math.min(1, clamp01((f - B.beamFrom) / (B.energyFrom - B.beamFrom + 0.1))) * flicker,
+      ox: x - b.x, oy: y - (b.y - b.lift),
       done: false,
     };
+  }
+
+  /** A point on the arc between the Pokémon's body and the ball's opening (0 = body, 1 = opening), in world px. */
+  private arc(b: BallSeq, t: number, outward: boolean): [number, number] {
+    const [mx, my] = this.mouth(b);
+    const cx = b.x, cy = b.y - b.lift;
+    const [ax, ay, zx, zy] = outward ? [mx, my, cx, cy] : [cx, cy, mx, my];
+    const kx = (ax + zx) / 2, ky = Math.min(ay, zy) - T.ballSeq.arcLift;
+    const a0 = (1 - t) * (1 - t), a1 = 2 * t * (1 - t), a2 = t * t;
+    return [a0 * ax + a1 * kx + a2 * zx, a0 * ay + a1 * ky + a2 * zy];
   }
 
   /** Where the ball sits (its centre), in world px: on the ground beside the Pokémon. */
@@ -350,27 +368,25 @@ export class CombatFx {
       p.line(btnX, btnY, ex, ey, 1, 0xffffff, 0.9 * fade);
       if (reach > 0.95) p.glow(cx, cy, b.lift * 1.3, glow, 0.5 * fade);
     }
-    // ---- dissolving into light: particles from points on the body swirl into the opening (or out of it and back)
-    const d0 = recall ? B.dissolveFrom : B.emergeFrom, d1 = recall ? B.dissolveTo : B.formTo;
-    if (f >= d0 && f < d1 + B.particleFor) {
-      for (let k = 0; k < B.particles; k++) {
-        const startF = d0 + (k / B.particles) * (d1 - d0 - B.particleFor * 0.5);
-        const u = (f - startF) / B.particleFor;
-        if (u < 0 || u >= 1) continue;
-        // a point on the body (fixed per particle), and a swirl around the straight line to the opening
-        const ang = k * 2.399, rad = Math.sqrt(((k * 7) % B.particles) / B.particles);
-        const px0 = cx + Math.cos(ang) * rad * b.lift * 0.9, py0 = cy + Math.sin(ang) * rad * b.lift * 1.1;
-        const t = recall ? in2(u) : 1 - out3(u);
-        const sx = px0 + (mx - px0) * t, sy = py0 + (my - py0) * t;
-        const sw = Math.sin(t * Math.PI) * B.swirl * (k % 2 ? 1 : -1);
-        const nx = -(my - py0), ny = mx - px0, nl = Math.hypot(nx, ny) || 1;
-        const x = sx + (nx / nl) * sw, y = sy + (ny / nl) * sw;
-        const a = Math.sin(u * Math.PI);
-        p.dot(x, y, k % 4 === 0 ? 2 : 1, k % 3 ? glow : 0xffffff, a);
-        if (k % 4 === 0) p.glow(x, y, 3, glow, a * 0.6);
+    // ---- the energy orb: on a recall the shrinking red energy becomes an orb that flies into the opening; on a
+    // send-out an orb flies out of the opening along an arc to the spot, where it grows into the Pokémon
+    const oA = recall ? B.orbFromRecall : B.orbFrom, oB = recall ? B.pullTo : B.orbTo;
+    if (f >= oA && f < oB) {
+      const u = (f - oA) / (oB - oA);
+      const tt = recall ? in2(u) : out3(u);
+      const [x, y] = this.arc(b, tt, !recall);
+      const r = B.orbPx * (recall ? 0.6 + 0.4 * (1 - u) : 0.6 + 0.4 * u);
+      p.glow(x, y, r * 2.4, glow, 0.8);
+      p.disc(x, y, r, glow, 1, true);
+      p.disc(x, y, r * 0.5, 0xffffff, 1);
+      for (let k = 1; k <= 3; k++) {
+        // a short trail behind it along the arc
+        const [qx, qy] = this.arc(b, Math.max(0, tt - k * 0.07), !recall);
+        p.dot(qx + Math.sin(time * 30 + k) * 1.2, qy, k === 1 ? 2 : 1, k % 2 ? 0xffffff : glow, 0.9 - k * 0.22);
       }
-      p.glow(mx, my, d * 1.4, glow, 0.5);
     }
+    // the light gathering at the opening while energy goes in or out
+    if (f >= B.beamFrom && f < (recall ? B.pullTo : B.orbTo) + 0.05) p.glow(mx, my, d * 1.6, glow, 0.55);
     // ---- the lid snaps shut: a click flash
     const cf = (f - (closeAt + B.closeFor)) / B.clickFor;
     if (cf >= 0 && cf < 1) {

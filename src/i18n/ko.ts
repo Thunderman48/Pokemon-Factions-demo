@@ -412,9 +412,11 @@ export const ko: Strings = {
     testFightLong: '공격할 수 있는 모든 포켓몬의 부대를 하나씩, 같은 적 줄과 마주 보게 화면 가운데에 배치합니다',
     devNote: '주인의 선택을 기다리는 항목입니다. 하나씩 써 보세요. 이번 세션에만 유지됩니다.',
     devLabels: {
+      porygonBeam: '폴리곤 빔',
       porygonFire: '폴리곤 발사 시점',
     } as Record<string, string>,
     devOptions: {
+      'porygonBeam.digital': '디지털', 'porygonBeam.chromatic': '색수차', 'porygonBeam.cubes': '큐브', 'porygonBeam.chromaticCubes': '색수차 + 큐브',
       'porygonFire.hitFrame': '스프라이트 타격 프레임', 'porygonFire.afterCharge': '충전 후',
     } as Record<string, string>,
   },

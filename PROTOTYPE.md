@@ -45,7 +45,7 @@ Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age 
 | **Units** | SIDE: You / Enemy (whose units you place and command; the fog follows that side). The Pokémon grid: pick one, then click the map to place full squads; right click, Esc or the same button again stops. |
 | **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
 | **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
-| **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, lasting for the session: PORYGON FIRES (on the sprite's hit frame / after its charge-up; a match setting sent as a command). **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
+| **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, lasting for the session: PORYGON FIRES (on the sprite's hit frame / after its charge-up; a match setting sent as a command), PORYGON BEAM (Digital / Chromatic / Cubes / Chromatic + cubes). **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
 
 Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 
@@ -121,7 +121,7 @@ The map has three height levels with ramps and stone stairs, and a river with wa
 - Right click on the ground: move (fighting enemies met on the way). Right click on an enemy: attack.
 - Right drag a box: attack every enemy squad in it (nearest first, then the next).
 - Command card or hotkeys: **M** then click = move (fights on the way), **G** then click = move only (ignores enemies), **A** then click = attack an enemy or attack-move to a spot, **P** then click = patrol, **S** = stop, **H** = hold position. Esc closes a sub-card, then cancels targeting.
-- Reinforce button: one press heals 10% after 5 s; two quick presses turn on repeat until full.
+- Reinforce button: one press heals 2% of max HP every second for 5 s; two quick presses turn on a repeat that heals whenever the squad is hurt (lit while on; two quick presses again turn it off).
 - **Ctrl+1–9**: save a control group · **1–9**: select it (twice quickly: jump the camera) · **Shift+1–9**: add to it. The group buttons above the console do the same.
 - Double-click or Ctrl+click a Pokémon: select every squad of that Pokémon on screen.
 - **F10** or MENU: Settings. The wrench: test options.

@@ -161,12 +161,26 @@ export class Painter {
   }
 
   /** Any closed shape (fangs, fists), points as [x0, y0, x1, y1, ...]. */
-  poly(pts: number[], color: number, a: number) {
+  poly(pts: number[], color: number, a: number, edge = true) {
     a = this.alpha(a);
     if (!a) return;
     this.g.poly(pts.map((v) => this.snap(v))).fill({ color, alpha: a });
+    if (!edge) return;
     // drawn shapes (fangs, fists) keep a dark edge in every flat style so they read on any ground
     if (!this.style.soft || this.style.outline) this.g.stroke({ color: TUNE.outline, width: this.style.outline ? 1.5 : 1, alpha: a });
+  }
+
+  /** A small 3D cube (iso view), turned by `rot`: a light top, a mid left side and a dark right side. */
+  cube(x: number, y: number, s: number, rot: number, top: number, left: number, right: number, a: number) {
+    a = this.alpha(a);
+    if (!a || s <= 0) return;
+    const P = (k: number, r: number, dy = 0): [number, number] => [x + Math.cos(rot + (k * Math.PI) / 3) * r, y + Math.sin(rot + (k * Math.PI) / 3) * r * 0.9 + dy];
+    // the hexagon's corners and its centre; the three faces meet in the centre
+    const c: [number, number] = [x, y];
+    const h = [0, 1, 2, 3, 4, 5].map((k) => P(k, s));
+    // faces without the dark outline (it muddies something this small), and one thin light edge on top
+    const face = (i: number, col: number) => this.poly([...c, ...h[i], ...h[(i + 1) % 6], ...h[(i + 2) % 6]], col, a, false);
+    face(4, top); face(0, right); face(2, left);
   }
 
   /** A small particle (debris, sparks, digital pixels): a square in pixel styles, soft light in soft ones. */

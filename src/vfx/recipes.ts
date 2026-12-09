@@ -7,7 +7,7 @@ import { TUNE as T } from './tuning';
 
 /** Ranged looks: Porygon's Digital beam (owner, 2026-12-08), and a digital bolt kept as the projectile look
  *  for later ranged Pokémon that shoot projectiles. */
-export type PorygonFx = 'digitalBolt' | 'digitalBeam';
+export type PorygonFx = 'digitalBolt' | 'digitalBeam' | 'chromaticBeam' | 'cubeBeam' | 'chromaticCubeBeam';
 
 /** One live effect. Positions are world px; `x, y` is where it lands, `ax, ay` the attacker (if any). */
 export interface Fx {
@@ -107,6 +107,7 @@ function hit(p: Painter, fx: Fx, t: number) {
     case 'cometPunch': return cometPunch(p, fx, t);
     case 'bodySlam': return bodySlam(p, fx, t);
     case 'digitalBolt': case 'digitalBeam': return digitalImpact(p, fx, t);
+    case 'chromaticBeam': case 'cubeBeam': case 'chromaticCubeBeam': return chromaticImpact(p, fx, t);
     default: return impact(p, fx, t, T.tackle.size, 1, T.hitCore, T.hitMid, T.tackle.sec);
   }
 }
@@ -214,7 +215,9 @@ function charge(p: Painter, fx: Fx, t: number) {
   p.disc(fx.ax, fx.ay, s * 0.35, 0xffffff, 1 - f, true);
 }
 
-function porygonColours(_m: PorygonFx): [number, number] {
+function porygonColours(m: PorygonFx): [number, number] {
+  if (m === 'chromaticBeam' || m === 'chromaticCubeBeam') return [0xffffff, T.chroma.red];
+  if (m === 'cubeBeam') return [0xffffff, T.chroma.blue];
   return [T.cyan, T.magenta];
 }
 
@@ -229,23 +232,78 @@ function digitalImpact(p: Painter, fx: Fx, t: number) {
   }
 }
 
+/** The hit of the new beam versions: a white burst split into red and blue at the edges, and (cube beams) cubes
+ *  scattering out. */
+function chromaticImpact(p: Painter, fx: Fx, t: number) {
+  const f = clamp01(t / T.impact.sec);
+  if (f >= 1) return;
+  const C = T.chroma, s = T.impact.size * (fx.crit ? T.crit.scale : 1);
+  const r = s * (0.4 + 0.9 * out3(f));
+  p.ring(fx.x - C.split, fx.y, r, 1.5, C.red, (1 - f) * 0.8, 0.75);
+  p.ring(fx.x + C.split, fx.y, r, 1.5, C.blue, (1 - f) * 0.8, 0.75);
+  p.ring(fx.x, fx.y, r, 1.5, 0xffffff, 1 - f, 0.75);
+  if (t < T.impact.flashSec) p.disc(fx.x, fx.y, s * 0.7, 0xffffff, 1, true);
+  p.burst(fx.x, fx.y, s * 0.7 * (0.6 + 0.4 * out3(clamp01(f / 0.25))), s * 0.25, 0xffffff, 1 - f, rnd(fx.seed, 3) * TAU, 0, 1);
+  if (fx.lite) return;
+  const cubes = fx.move === 'cubeBeam' || fx.move === 'chromaticCubeBeam';
+  for (let k = 0; k < (cubes ? 6 : 5); k++) {
+    const ang = rnd(fx.seed, 80 + k) * TAU, d = 3 + 13 * out3(f);
+    const x = fx.x + Math.cos(ang) * d, y = fx.y + Math.sin(ang) * d * 0.7;
+    if (cubes) p.cube(x, y, C.cube * (1 - f * 0.5), f * 6 + k, 0xffffff, k % 2 ? C.red : 0xc8e8ff, k % 2 ? 0x903048 : C.blue, 1 - f);
+    else p.dot(x, y, 2, k % 2 ? C.red : C.blue, 1 - f);
+  }
+}
+
 /** Beams (owner, 2026-12-08: instant hit): drawn from Porygon to its target as the hit lands, then fading. */
 function beam(p: Painter, fx: Fx, t: number) {
   const B = T.beam, f = clamp01(t / B.sec);
   if (f >= 1) return;
   const dx = fx.x - fx.ax, dy = fx.y - fx.ay, len = Math.sqrt(dx * dx + dy * dy) || 1;
-  const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+  const nx = -dy / len, ny = dx / len;
   // the beam shoots out in the first 15% of its life, holds, then thins away
   const reach = out3(clamp01(f / 0.15));
   const ex = fx.ax + dx * reach, ey = fx.ay + dy * reach;
   const thin = 1 - clamp01((f - 0.4) / 0.6);
   const w = B.width * (fx.crit ? 1.5 : 1) * thin;
   const a = thin;
+  const frame = Math.floor(t * 20);
+  if (fx.move !== 'digitalBeam') {
+    // the new versions (owner, 2026-12-09): a white beam whose edges split into red and blue (chromatic), and/or
+    // small spinning cubes running along it (like Porygon's Conversion, 텍스처, in the games)
+    const C = T.chroma, chroma = fx.move !== 'cubeBeam';
+    if (chroma) {
+      const jit = (rnd(fx.seed + frame, 1) - 0.5) * C.jitter;
+      const off = C.split + jit;
+      p.line(fx.ax + nx * off, fx.ay + ny * off, ex + nx * off, ey + ny * off, w * 1.1, C.red, a * 0.85);
+      p.line(fx.ax - nx * off, fx.ay - ny * off, ex - nx * off, ey - ny * off, w * 1.1, C.blue, a * 0.85);
+      p.line(fx.ax, fx.ay, ex, ey, w * 1.3, 0xffffff, a);
+      for (let k = 0; k < 5; k++) {
+        const s = rnd(fx.seed + frame, k + 20) * reach, side = k % 2 ? 1 : -1;
+        p.dot(fx.ax + dx * s + nx * side * (off + 1.5), fx.ay + dy * s + ny * side * (off + 1.5), 1.5, side > 0 ? C.red : C.blue, a);
+      }
+    } else {
+      p.line(fx.ax, fx.ay, ex, ey, w * 2.6, 0xa8e0ff, a * 0.6);
+      p.line(fx.ax, fx.ay, ex, ey, w * 1.3, 0xffffff, a);
+    }
+    if (fx.move !== 'chromaticBeam') {
+      const n = Math.max(2, Math.floor((len * reach) / C.cubeSpacing));
+      for (let k = 0; k < n; k++) {
+        const s = ((k + t * C.cubeSpeed) / n) % 1 * reach;
+        const x = fx.ax + dx * s, y = fx.ay + dy * s, rot = t * C.cubeSpin + k;
+        const sz = C.cube * (0.8 + 0.4 * rnd(fx.seed, k + 40)) * thin;
+        if (chroma) {
+          p.cube(x - 1, y, sz, rot, C.red, C.red, 0x903048, a * 0.6);
+          p.cube(x + 1, y, sz, rot, C.blue, C.blue, 0x284890, a * 0.6);
+        }
+        p.cube(x, y, sz, rot, 0xffffff, chroma ? 0xd8d8f0 : 0xc8e8ff, chroma ? 0x9090b0 : C.blue, a);
+      }
+    }
+    return;
+  }
   p.line(fx.ax, fx.ay, ex, ey, w * 2.2, T.magenta, a * 0.7);
   p.line(fx.ax, fx.ay, ex, ey, w, T.cyan, a);
   p.line(fx.ax, fx.ay, ex, ey, Math.max(1, w * 0.4), 0xffffff, a);
   // pixel noise along the beam, a new pattern every 1/20 s
-  const frame = Math.floor(t * 20);
   for (let k = 0; k < 6; k++) {
     const s = rnd(fx.seed + frame, k) * reach;
     const o = (rnd(fx.seed + frame, k + 9) - 0.5) * 6;

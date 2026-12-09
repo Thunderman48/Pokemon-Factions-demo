@@ -231,34 +231,48 @@ describe('auto-attack', () => {
   });
 });
 
-describe('reinforce (owner, 2026-12-07)', () => {
-  test('one press heals 10% of max HP once, after 5 s', () => {
+describe('reinforce (owner, 2026-12-09)', () => {
+  test('one press heals 2% of max HP every second for 5 s (10% in all); another press adds 5 s', () => {
     const m = new Match(field(), 11);
     const s = spawn(m.world, 'eevee', 0, 10, 10);
     m.world.damage(s, 200, 0, 10, 10);
     cmd(m, 0, { t: 'reinforce', squads: [s.id] });
-    run(m, 4.9);
+    run(m, 0.9);
     expect(s.hp).toBe(200);
     run(m, 0.2);
-    expect(s.hp).toBe(240);
-    run(m, 10);
-    expect(s.hp).toBe(240);
+    expect(s.hp).toBe(208); // the first second
+    run(m, 4);
+    expect(s.hp).toBe(240); // five seconds: 10%
+    run(m, 5);
+    expect(s.hp).toBe(240); // then it stops
+    cmd(m, 0, { t: 'reinforce', squads: [s.id] });
+    cmd(m, 0, { t: 'reinforce', squads: [s.id] });
+    run(m, 12);
+    expect(s.hp).toBe(320); // two presses: 10 s more
   });
 
-  test('the toggle heals every 5 s until full HP, then turns itself off; one press turns it off', () => {
+  test('the toggle heals every second whenever the squad is hurt, stays on at full HP, and a double-tap turns it off', () => {
     const m = new Match(field(), 12);
     const s = spawn(m.world, 'eevee', 0, 10, 10);
     m.world.damage(s, 300, 0, 10, 10);
     cmd(m, 0, { t: 'reinforceToggle', squads: [s.id] });
-    run(m, 5.1);
+    run(m, 5.05);
     expect(s.hp).toBe(140);
+    // a single press doesn't turn it off
     cmd(m, 0, { t: 'reinforce', squads: [s.id] });
     m.step();
-    expect(s.reinforceToggle).toBe(false);
-    cmd(m, 0, { t: 'reinforceToggle', squads: [s.id] });
+    expect(s.reinforceToggle).toBe(true);
     run(m, 40);
     expect(s.hp).toBe(400);
     expect(s.members.length).toBe(4);
+    expect(s.reinforceToggle).toBe(true); // full, but still on
+    m.world.damage(s, 50, 0, 10, 10);
+    run(m, 1.05);
+    expect(s.hp).toBe(358); // hurt again: it heals again
+    cmd(m, 0, { t: 'reinforceToggle', squads: [s.id] });
+    m.step();
     expect(s.reinforceToggle).toBe(false);
+    run(m, 5);
+    expect(s.hp).toBe(358);
   });
 });
