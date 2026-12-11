@@ -79,8 +79,10 @@ r.hudBerries = await pf(() => document.querySelector('.resources .res-val').text
 await p.screenshot({ path: `${out}/sb-players.png` });
 // DEV tab
 await p.click('.sb-panel .tab:nth-child(4)');
-await toolBtn(1, 2); // Porygon fires after its charge-up
-r.devFire = await pf(() => document.querySelector('.sb-dev-row .opt.active')?.textContent);
+await toolBtn(4, 4); // squad sizes: all 20
+await toolBtn(3, 2); // revive wait 2 s
+await p.waitForTimeout(400);
+r.devSim = await pf(() => ({ ...window['pokemon-factions'].world.dev, biggest: Math.max(...window['pokemon-factions'].world.squads.map((s) => s.slots.length)) }));
 await p.screenshot({ path: `${out}/sb-dev.png` });
 // Reset
 await p.click('.sb-panel .tab:nth-child(3)');

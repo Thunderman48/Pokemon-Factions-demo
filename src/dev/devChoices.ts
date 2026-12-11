@@ -2,13 +2,19 @@
 // live in Dev Mode → DEV tab. The first option is used everywhere until the owner picks one; changes last only
 // for the session. When the owner picks, make that option the game's value and remove the entry.
 
-export interface DevChoice { id: string; options: string[]; value: string }
+/** `sim`: the choice is a match setting (World.dev), sent to the simulation as a sandbox command so every
+ *  browser stays in step; `num` when the setting is a number. */
+export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: 'squadSet' | 'reviveCooldownSec' | 'chaseWalkTiles'; num?: boolean } }
 
 const CHOICES: DevChoice[] = [
-  // when Porygon fires: its sprite's hit frame, or after its charge-up frame (a match setting: sent as a command)
-  { id: 'porygonFire', options: ['hitFrame', 'afterCharge'], value: 'hitFrame' },
   // versions of Porygon's Digital beam (owner, 2026-12-09): white with red and blue chromatic edges, cubes, or both
   { id: 'porygonBeam', options: ['digital', 'chromatic', 'cubes', 'chromaticCubes'], value: 'digital' },
+  // the longest walk (tiles) to get an enemy in range that a squad still picks and chases on its own (owner, 2026-12-11)
+  { id: 'chaseWalk', options: ['6', '8', '10'], value: '8', sim: { key: 'chaseWalkTiles', num: true } },
+  // the wait before the next member can come back after a faint or a revive (owner, 2026-12-11: short)
+  { id: 'reviveWait', options: ['1', '2', '3'], value: '1', sim: { key: 'reviveCooldownSec', num: true } },
+  // squad sizes: the wiki's 4-3-2-2, 5-3-1-1, or Dawn of War-style squads of 15 or 20 (owner, 2026-12-11)
+  { id: 'squadSizes', options: ['default', '5-3-1-1', 'all15', 'all20'], value: 'default', sim: { key: 'squadSet' } },
 ];
 
 export const devChoices = () => CHOICES;

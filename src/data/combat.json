@@ -15,11 +15,36 @@
     "final": 2,
     "single": 2
   },
+  "squadSizeTrials": {
+    "5-3-1-1": {
+      "first": 5,
+      "middle": 3,
+      "final": 1,
+      "single": 1
+    },
+    "all15": {
+      "first": 15,
+      "middle": 15,
+      "final": 15,
+      "single": 15
+    },
+    "all20": {
+      "first": 20,
+      "middle": 20,
+      "final": 20,
+      "single": 20
+    }
+  },
+  "_squadSizeTrials": "Dev Mode trial (owner, 2026-12-11): try 5-3-1 (non-evolving 1) and Dawn of War-style squads of 15 or 20. squadSize stays the game's value until the owner picks.",
   "critMultiplier": 1.5,
   "critChance": 0,
   "reinforceSeconds": 5,
-  "reinforceHealFraction": 0.1,
-  "_reinforce": "Reinforce (owner, 2026-12-09): heals once a second, reinforceHealFraction over reinforceSeconds (2% of max HP a second). One press heals for reinforceSeconds (more presses add time); a double-tap turns on a repeat that heals whenever the squad is hurt, until turned off.",
+  "reinforceHealFraction": 0.05,
+  "_reinforce": "Reinforce (owner, 2026-12-11): heals once a second, reinforceHealFraction over reinforceSeconds (1% of max HP a second, 5% a press). One press heals for reinforceSeconds (more presses add time); a double-tap turns on a repeat that heals whenever the squad is hurt, until turned off.",
   "attackJitterSec": 0.1,
-  "_attackJitterSec": "Random wait after each attack, ± with the same average, so members don't all strike at once (owner, 2026-12-08)."
+  "_attackJitterSec": "Random wait after each attack, ± with the same average, so members don't all strike at once (owner, 2026-12-08).",
+  "reviveCooldownSec": 1,
+  "_reviveCooldownSec": "After a member faints or comes back, the next one can't come back for this long, so a squad near a member's line doesn't flicker (owner, 2026-12-11: short; Dev Mode tries 1, 2 and 3 s).",
+  "chaseWalkTiles": 8,
+  "_chaseWalkTiles": "A squad picks and chases an enemy on its own only if the walk to get it in attack range is this long or less, counting stairs and detours (owner, 2026-12-11; Dev Mode tries 6, 8 and 10)."
 }

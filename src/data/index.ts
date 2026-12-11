@@ -72,10 +72,16 @@ export const canAttack = (species: string) => {
   return a === 'melee' || a === 'ranged';
 };
 
-/** Members in a full squad of this species (wiki/Combat.md placeholders: by evolution stage). */
-export function squadSize(species: string): number {
+/** Squad-size sets: the game's (wiki/Combat.md) and the Dev Mode trials (owner, 2026-12-11). */
+export type SquadSet = 'default' | keyof typeof DATA.combat.squadSizeTrials;
+export const squadSets = (): SquadSet[] => ['default', ...(Object.keys(DATA.combat.squadSizeTrials) as SquadSet[])];
+
+/** Members in a full squad of this species (wiki/Combat.md placeholders: by evolution stage), in a size set. */
+export function squadSize(species: string, set: SquadSet = 'default'): number {
   const s = DATA.species[species];
-  return s ? DATA.combat.squadSize[s.stage] : 1;
+  if (!s) return 1;
+  const table = set === 'default' ? DATA.combat.squadSize : DATA.combat.squadSizeTrials[set];
+  return table[s.stage];
 }
 
 /** Checks the data for mistakes a typo could cause; returns the problems found (empty when fine). */

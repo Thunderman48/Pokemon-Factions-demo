@@ -23,7 +23,8 @@ export type Cmd =
   | { t: 'sbBlast'; x: number; y: number }
   | { t: 'sbSetRes'; team: number; res: [number, number, number] }
   | { t: 'sbSetTier'; team: number; tier: number }
-  | { t: 'sbSetFireTiming'; late: boolean }
+  /** Dev Mode trials (owner, 2026-12-11): squadSet, reviveCooldownSec, chaseWalkTiles. */
+  | { t: 'sbSetDev'; key: 'squadSet' | 'reviveCooldownSec' | 'chaseWalkTiles'; value: number | string }
   | { t: 'sbReset' };
 
 export interface Command {
@@ -69,7 +70,7 @@ export function applyCommand(world: World, cmd: Command) {
     case 'sbBlast': world.blast(c.x, c.y, DATA.sandbox.blast.radiusTiles, DATA.sandbox.blast.hp); break;
     case 'sbSetRes': if (world.teams[c.team]) world.teams[c.team].res = [c.res[0], c.res[1], c.res[2]]; break;
     case 'sbSetTier': if (world.teams[c.team] && c.tier >= 1 && c.tier <= 6) world.teams[c.team].tier = c.tier; break;
-    case 'sbSetFireTiming': world.lateFire = c.late === true; break;
+    case 'sbSetDev': world.setDev(c.key, c.value); break;
     case 'sbReset': world.reset(); break;
   }
 }

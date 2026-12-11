@@ -60,6 +60,9 @@ describe('fights', () => {
     m.world.damage(s, 250, 0, 10, 10);
     expect(s.members.length).toBe(2);
     m.world.heal(s, 120);
+    // after the short revive wait (owner, 2026-12-11)
+    expect(s.members.length).toBe(2);
+    run(m, C.reviveCooldownSec + 0.1);
     expect(s.members.length).toBe(3);
     const back = s.members[s.members.length - 1];
     const slot = s.slots[back.slot];
@@ -108,27 +111,6 @@ describe('fights', () => {
     expect(beams).toBeGreaterThan(0);
     expect(firstHit).toBe(firstBeam); // the same tick: no flight time
     expect(e.hp).toBeLessThan(e.maxHp);
-  });
-
-  test('Dev Mode fire timing: "after charge" fires when Porygon\'s Shoot hit frame ends', () => {
-    const fireTick = (late: boolean) => {
-      const m = new Match(field(), 9);
-      const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
-      cmd(m, 0, { t: 'sbSetFireTiming', late });
-      cmd(m, 0, { t: 'attack', squads: [p.id], target: e.id });
-      for (let k = 0; k < 3 * TICK_RATE; k++) {
-        m.step();
-        const start = Math.min(...p.members.map((q) => (q.atkStart >= 0 ? q.atkStart : Infinity)));
-        if (m.world.events.some((ev) => ev.t === 'beam')) return m.world.tick - 1 - start;
-        m.world.events.length = 0;
-      }
-      return -1;
-    };
-    const early = fireTick(false), late = fireTick(true);
-    const t = DATA.anim.porygon.shoot;
-    expect(early).toBe(Math.max(1, Math.round(t.hitSec / DT)));
-    expect(late).toBe(Math.round(t.hitEndSec! / DT));
-    expect(late).toBeGreaterThan(early);
   });
 
   test('a small random wait after each attack (±0.1 s, same average), from the match generator', () => {
@@ -231,8 +213,8 @@ describe('auto-attack', () => {
   });
 });
 
-describe('reinforce (owner, 2026-12-09)', () => {
-  test('one press heals 2% of max HP every second for 5 s (10% in all); another press adds 5 s', () => {
+describe('reinforce (owner, 2026-12-11: 1% a second)', () => {
+  test('one press heals 1% of max HP every second for 5 s (5% in all); another press adds 5 s', () => {
     const m = new Match(field(), 11);
     const s = spawn(m.world, 'eevee', 0, 10, 10);
     m.world.damage(s, 200, 0, 10, 10);
@@ -240,15 +222,15 @@ describe('reinforce (owner, 2026-12-09)', () => {
     run(m, 0.9);
     expect(s.hp).toBe(200);
     run(m, 0.2);
-    expect(s.hp).toBe(208); // the first second
+    expect(s.hp).toBe(204); // the first second
     run(m, 4);
-    expect(s.hp).toBe(240); // five seconds: 10%
+    expect(s.hp).toBe(220); // five seconds: 5%
     run(m, 5);
-    expect(s.hp).toBe(240); // then it stops
+    expect(s.hp).toBe(220); // then it stops
     cmd(m, 0, { t: 'reinforce', squads: [s.id] });
     cmd(m, 0, { t: 'reinforce', squads: [s.id] });
     run(m, 12);
-    expect(s.hp).toBe(320); // two presses: 10 s more
+    expect(s.hp).toBe(260); // two presses: 10 s more
   });
 
   test('the toggle heals every second whenever the squad is hurt, stays on at full HP, and a double-tap turns it off', () => {
@@ -257,22 +239,86 @@ describe('reinforce (owner, 2026-12-09)', () => {
     m.world.damage(s, 300, 0, 10, 10);
     cmd(m, 0, { t: 'reinforceToggle', squads: [s.id] });
     run(m, 5.05);
-    expect(s.hp).toBe(140);
+    expect(s.hp).toBe(120);
     // a single press doesn't turn it off
     cmd(m, 0, { t: 'reinforce', squads: [s.id] });
     m.step();
     expect(s.reinforceToggle).toBe(true);
-    run(m, 40);
+    run(m, 80);
     expect(s.hp).toBe(400);
     expect(s.members.length).toBe(4);
     expect(s.reinforceToggle).toBe(true); // full, but still on
     m.world.damage(s, 50, 0, 10, 10);
     run(m, 1.05);
-    expect(s.hp).toBe(358); // hurt again: it heals again
+    expect(s.hp).toBe(354); // hurt again: it heals again
     cmd(m, 0, { t: 'reinforceToggle', squads: [s.id] });
     m.step();
     expect(s.reinforceToggle).toBe(false);
     run(m, 5);
-    expect(s.hp).toBe(358);
+    expect(s.hp).toBe(354);
+  });
+
+  test('a member comes back at most once per revive wait, even when the HP swings around its line', () => {
+    const m = new Match(field(), 13);
+    const s = spawn(m.world, 'eevee', 0, 10, 10);
+    const cd = Math.round(C.reviveCooldownSec * TICK_RATE);
+    m.world.damage(s, 110, 0, 10, 10); // 290: 3 members
+    expect(s.members.length).toBe(3);
+    let outs = 0;
+    for (let k = 0; k < 4 * TICK_RATE; k++) {
+      // the HP crosses the 300 line back and forth every tick
+      if (k % 2 === 0) m.world.heal(s, 20); else m.world.damage(s, 20, 0, 10, 10);
+      m.step();
+      outs += m.world.events.filter((e) => e.t === 'sendOut').length;
+      m.world.events.length = 0;
+    }
+    expect(outs).toBeLessThanOrEqual(Math.ceil((4 * TICK_RATE) / cd));
+    // HP that stays past the line brings the member back once the wait is over
+    m.world.heal(s, 50);
+    run(m, C.reviveCooldownSec + 0.1);
+    expect(s.members.length).toBe(4);
+  });
+
+  test('Dev Mode revive wait: 3 s holds the member back for 3 s', () => {
+    const m = new Match(field(), 14);
+    const s = spawn(m.world, 'eevee', 0, 10, 10);
+    cmd(m, 0, { t: 'sbSetDev', key: 'reviveCooldownSec', value: 3 });
+    m.step();
+    m.world.damage(s, 150, 0, 10, 10);
+    m.world.heal(s, 100);
+    run(m, 2.8);
+    expect(s.members.length).toBe(3);
+    run(m, 0.3);
+    expect(s.members.length).toBe(4);
+  });
+});
+
+describe('squad-size trial (Dev Mode, owner 2026-12-11)', () => {
+  test('5-3-1-1, all 15 and all 20 resize every squad at once and keep its HP percentage', () => {
+    const m = new Match(field(), 15);
+    const e = spawn(m.world, 'eevee', 0, 10, 10), k = spawn(m.world, 'kangaskhan', 0, 20, 10), s = spawn(m.world, 'snorlax', 1, 30, 10);
+    m.world.damage(e, 200, 0, 10, 10); // 50%
+    cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: '5-3-1-1' });
+    m.step();
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([5, 1, 1]);
+    expect(e.hp / e.maxHp).toBeCloseTo(0.5);
+    expect(e.members.length).toBe(3); // 250 HP: members round up
+    cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'all20' });
+    m.step();
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([20, 20, 20]);
+    expect(e.members.length).toBe(10);
+    expect(k.members.length).toBe(20);
+    // new squads use the set too, and their places don't pile up
+    const n = spawn(m.world, 'zigzagoon', 0, 20, 30);
+    expect(n.members.length).toBe(20);
+    let close = 0;
+    for (let a = 0; a < n.slots.length; a++) for (let b = a + 1; b < n.slots.length; b++) {
+      const dx = n.slots[a].ox - n.slots[b].ox, dy = n.slots[a].oy - n.slots[b].oy;
+      if (dx * dx + dy * dy < 0.3 * 0.3) close++;
+    }
+    expect(close).toBe(0);
+    cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'default' });
+    m.step();
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([4, 2, 2]);
   });
 });

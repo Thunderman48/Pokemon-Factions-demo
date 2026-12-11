@@ -11,5 +11,8 @@
   "retargetTicks": 4,
   "navCheckTicks": 5,
   "navPathsPerTick": 12,
-  "_nav": "Members find their own short path when the straight line to their spot is blocked: checked every navCheckTicks, at most navPathsPerTick paths a tick (owner, 2026-12-08: hill corners)."
+  "_nav": "Members find their own short path when the straight line to their spot is blocked: checked every navCheckTicks, at most navPathsPerTick paths a tick (owner, 2026-12-08: hill corners).",
+  "ringMaxMembers": 5,
+  "bigSquadSpacingTiles": 0.45,
+  "_bigSquads": "Squads above ringMaxMembers (the Dev Mode trial of 15 or 20, owner 2026-12-11) stand in rings bigSquadSpacingTiles apart."
 }

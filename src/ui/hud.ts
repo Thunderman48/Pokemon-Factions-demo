@@ -6,7 +6,7 @@
 // - console: minimap, selection panel, portrait and the 4 × 3 command card.
 // Skin: Pokémon menu boxes and the battle HP bar (src/style.css, src/ui/skins/). Icons are pixel art drawn in code.
 import { CONFIG } from '../config';
-import { DATA, squadSize } from '../data';
+import { DATA } from '../data';
 import type { Controls } from '../input/controls';
 import type { Building } from '../sim/map';
 import type { Squad } from '../sim/world';
@@ -468,11 +468,12 @@ export class Hud {
     const cls = TEXT.classes[kit?.cls ?? 'none'];
     info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp / s.maxHp, true));
     // member pips: how many of the squad's Pokémon are alive (Reinforce brings the rest back)
-    const max = squadSize(s.species);
+    const max = s.slots.length;
     if (max > 1) {
       const pips = el('div', 'pips');
       pips.title = TEXT.membersLong;
-      for (let k = 0; k < max; k++) pips.appendChild(el('span', k < s.members.length ? 'pip on' : 'pip'));
+      // big squads (the Dev Mode trial of 15 or 20) show the count only
+      if (max <= DATA.engine.ringMaxMembers) for (let k = 0; k < max; k++) pips.appendChild(el('span', k < s.members.length ? 'pip on' : 'pip'));
       pips.appendChild(el('span', 'pip-text', TEXT.members(s.members.length, max)));
       info.appendChild(pips);
     }

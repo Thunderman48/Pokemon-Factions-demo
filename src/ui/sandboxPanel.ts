@@ -4,7 +4,7 @@
 // Every action that changes the match is a command, so it works the same in multiplayer later.
 // Dev Mode (owner's rule, CLAUDE.md) adds the DEV tab: the choices waiting for the owner, session only.
 import { canAttack, DATA } from '../data';
-import { devChoice, devChoices, setDevChoice } from '../dev/devChoices';
+import { devChoices, setDevChoice } from '../dev/devChoices';
 import type { Controls } from '../input/controls';
 import { quant } from '../sim/commands';
 import { TEAM_COLORS } from '../views/rings';
@@ -247,7 +247,7 @@ export class SandboxPanel {
     for (const v of ['off', 'merged', 'perHit'] as const)
       this.opt(rn, TEXT.dmgNumberModes[v], () => this.actions.setDmgNumbers(v), () => this.ctx.dmgNumbers === v, TEXT.dmgNumbersLong);
     const rr = this.row(p, TEXT.sb.reset);
-    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); this.syncFireTiming(true); }, undefined, TEXT.sb.resetLong);
+    this.opt(rr, TEXT.sb.resetBtn, () => { this.stopTool(); this.ctx.sel.clear(); this.ctx.issue({ t: 'sbReset' }); }, undefined, TEXT.sb.resetLong);
   }
 
   // ---------------- DEV: the owner's open choices ----------------
@@ -259,20 +259,28 @@ export class SandboxPanel {
       const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
-        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); if (c.id === 'porygonFire') this.syncFireTiming(); }, () => c.value === o);
+        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o);
     }
     // one squad of every Pokémon that can attack, facing an enemy row, to compare every move at once
     const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong);
     this.opt(rt, TEXT.sb.testFightBtn, () => this.testFight(), undefined, TEXT.sb.testFightLong);
-    this.syncFireTiming();
+    this.syncDev();
   }
 
-  /** Porygon's fire moment (Dev Mode test, owner 2026-12-08) is a match setting, so it goes through a command.
-   *  `afterReset`: a Reset puts it back to the hit frame, so send the choice again. */
-  private syncFireTiming(afterReset = false) {
+  /** Dev Mode trials that are match settings go to the simulation as commands (they stay in step in every
+   *  browser). Sent once per match and value; checked on every refresh, so a new match picks them up too. */
+  private devSent = new WeakMap<object, Record<string, string>>();
+  private syncDev() {
     if (this.ctx.mode !== 'dev') return;
-    const late = devChoice('porygonFire') === 'afterCharge';
-    if (afterReset ? late : this.ctx.world.lateFire !== late) this.ctx.issue({ t: 'sbSetFireTiming', late });
+    const w = this.ctx.world;
+    let sent = this.devSent.get(w);
+    if (!sent) this.devSent.set(w, (sent = {}));
+    for (const c of devChoices()) {
+      if (!c.sim || sent[c.sim.key] === c.value) continue;
+      const value = c.sim.num ? Number(c.value) : c.value;
+      if (w.dev[c.sim.key] !== value) this.ctx.issue({ t: 'sbSetDev', key: c.sim.key, value });
+      sent[c.sim.key] = c.value;
+    }
   }
 
   private testFight() {
@@ -292,6 +300,7 @@ export class SandboxPanel {
   /** Marks the chosen options and shows the hint for the tool that's on. Called after changes and a few times a second. */
   refresh() {
     for (const f of this.actives) f();
+    this.syncDev();
     // resource boxes show the match's numbers, except the one being typed in
     this.resInputs.forEach((inputs, team) => {
       const res = this.ctx.world.teams[team]?.res;

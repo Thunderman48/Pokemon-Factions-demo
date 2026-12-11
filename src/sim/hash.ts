@@ -44,7 +44,7 @@ export function dumpWorld(w: World) {
     teams: w.teams.map((t) => ({ res: [...t.res], tier: t.tier })),
     squads: w.squads.map((s) => ({
       id: s.id, species: s.species, team: s.team, x: s.x, y: s.y, speed: s.speed, hp: s.hp, maxHp: s.maxHp,
-      engaged: s.engaged, repathAt: s.repathAt, healUntil: s.healUntil, reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext,
+      engaged: s.engaged, repathAt: s.repathAt, healUntil: s.healUntil, reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext, reviveReadyTick: s.reviveReadyTick,
       order: s.order ? JSON.parse(JSON.stringify(s.order)) : null,
       path: s.path.map((p) => [p.x, p.y]),
       slots: s.slots.map((q) => [q.ox, q.oy]),
@@ -55,7 +55,7 @@ export function dumpWorld(w: World) {
       })),
     })),
     projectiles: w.projectiles.map((p) => ({ id: p.id, team: p.team, x: p.x, y: p.y, z: p.z, targetId: p.targetId, squadId: p.squadId, damage: p.damage, crit: p.crit, srcId: p.srcId, species: p.species })),
-    lateFire: w.lateFire,
+    dev: { ...w.dev },
   };
 }
 

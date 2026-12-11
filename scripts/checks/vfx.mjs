@@ -1,14 +1,13 @@
 // VFX contact sheets (owner, 2026-12-08): for each VFX style, one pair per move holding position (so they don't
 // chase), filmed at high zoom; plus a Poké Ball recall, a send-out and an Area blast. One sheet per style:
 // rows = effects, columns = frames about 60 ms apart.
-// Usage: node scripts/checks/vfx.mjs <url> <out dir> [style ...] [--late]   (--late: Porygon fires after its charge)
+// Usage: node scripts/checks/vfx.mjs <url> <out dir> [style ...]
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
 const url = args[0] ?? 'http://localhost:5173/';
 const out = args[1] ?? '.';
-const late = args.includes('--late');
 const styles = args.slice(2).filter((a) => !a.startsWith('--'));
 
 const ALL = ['pmd', 'hd2d', 'smooth', 'toon', 'lowres', 'dither'];
@@ -39,14 +38,13 @@ for (const style of styles.length ? styles : ALL) {
     fx.sendOut = (...a) => { window.__fxSeen.send = performance.now(); return send(...a); };
   });
   // style, Porygon attack and test settings
-  await p.evaluate(async ([style, late]) => {
+  await p.evaluate(async ([style]) => {
     (await import('/src/vfx/settings.ts')).setVfxStyleId(style);
     const pf = window['pokemon-factions'];
     pf.ctx.fog.enabled = false; pf.ctx.dmgNumbers = 'perHit';
     pf.world.critChance = 0.25; // so crits show up in the sheet (a test-only change of this match)
-    if (late) pf.ctx.issue({ t: 'sbSetFireTiming', late: true });
     pf.view.setZoom(3);
-  }, [style, late]);
+  }, [style]);
   let seq = 100000;
   /** Spawns squads (all holding, so they stay put) and returns their ids. */
   const place = async (list) => {
@@ -137,8 +135,8 @@ for (const style of styles.length ? styles : ALL) {
     }
     return c.toDataURL('image/png');
   }, [sheet, style, CELL, SCALE]);
-  writeFileSync(`${out}/vfx-${style}${late ? '-late' : ''}.png`, Buffer.from(png.split(',')[1], 'base64'));
-  console.log('sheet', style, late ? 'late fire' : '');
+  writeFileSync(`${out}/vfx-${style}.png`, Buffer.from(png.split(',')[1], 'base64'));
+  console.log('sheet', style);
   await p.close();
 }
 console.log('errors', errs);

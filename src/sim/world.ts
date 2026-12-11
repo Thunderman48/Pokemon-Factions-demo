@@ -4,7 +4,7 @@
 // object references, and everything is iterated in id order, so every browser gets the same result.
 // Combat follows wiki/Combat.md with its placeholder numbers (src/data/combat.json) and the owner's
 // answers of 2026-12-07 (see plans and REPORT.md → Demo Phase 2).
-import { attackTiming, canAttack, DATA, squadSize } from '../data';
+import { attackTiming, canAttack, DATA, squadSets, squadSize, type SquadSet } from '../data';
 import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, lineWalkable, nearestReachable, reachable } from './path';
@@ -85,7 +85,18 @@ export interface Squad {
   healUntil: number;
   reinforceToggle: boolean;
   reinforceNext: number;
+  /** No member comes back before this tick (owner, 2026-12-11: a short wait after a faint or a revive). */
+  reviveReadyTick: number;
 }
+
+/** Match settings the Dev Mode trials change through a sandbox command (hashed, so they stay in sync). */
+export interface DevSettings {
+  squadSet: SquadSet;
+  reviveCooldownSec: number;
+  /** Longest walk (tiles) to get an enemy in attack range that a squad still picks and chases on its own. */
+  chaseWalkTiles: number;
+}
+export const defaultDevSettings = (): DevSettings => ({ squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec, chaseWalkTiles: C.chaseWalkTiles });
 
 export interface Projectile {
   id: number;
@@ -143,9 +154,8 @@ export class World {
   readonly rng: Rng;
   private stress: NonNullable<SceneDef['stress']>;
   private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number; src: HitSource | null }[] = [];
-  /** Dev Mode test (a match setting, changed by a sandbox command): ranged attacks fire when their animation's
-   *  hit frame ends (after Porygon's charge-up) instead of on the hit frame. */
-  lateFire = false;
+  /** Dev Mode trials (match settings, changed by a sandbox command; a Reset keeps them). */
+  readonly dev: DevSettings = defaultDevSettings();
 
   constructor(private scene: SceneDef, seed: number) {
     this.map = scene.map;
@@ -160,28 +170,73 @@ export class World {
     this.squads.length = 0; this.members.length = 0; this.projectiles.length = 0;
     this.squadById.clear(); this.memberById.clear(); this.pendingHits = [];
     for (const t of this.teams) { t.res = [0, 0, 0]; t.tier = 1; }
-    this.lateFire = false;
     for (const s of this.scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
 
   addSquad(species: string, team: number, x: number, y: number): Squad {
-    const count = squadSize(species);
+    const count = squadSize(species, this.dev.squadSet);
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
-      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0,
+      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0,
     };
-    const r = DATA.engine.clusterRadiusTiles;
-    for (let k = 0; k < count; k++) {
-      // spread members evenly around the centre, with a little jitter (loose cluster)
-      const a = (k / count) * TAU + this.rng.next() * 0.8;
-      const d = count === 1 ? 0 : r * (0.55 + this.rng.next() * 0.45);
-      sq.slots.push({ ox: cos(a) * d, oy: sin(a) * d });
-    }
+    sq.slots = this.makeSlots(count);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
     this.squads.push(sq);
     this.squadById.set(sq.id, sq);
     return sq;
+  }
+
+  /** Formation offsets for a squad of `count`: a loose ring around the centre with a little jitter; bigger squads
+   *  (the Dev Mode trial of 15 or 20) fill rings outward at the same spacing so they don't pile up. */
+  private makeSlots(count: number): { ox: number; oy: number }[] {
+    const r = DATA.engine.clusterRadiusTiles;
+    const slots: { ox: number; oy: number }[] = [];
+    if (count <= DATA.engine.ringMaxMembers) {
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * TAU + this.rng.next() * 0.8;
+        const d = count === 1 ? 0 : r * (0.55 + this.rng.next() * 0.45);
+        slots.push({ ox: cos(a) * d, oy: sin(a) * d });
+      }
+      return slots;
+    }
+    // rings: 1 in the middle, then 6, 12, 18… at the member spacing, each with a little jitter
+    const gap = DATA.engine.bigSquadSpacingTiles;
+    slots.push({ ox: 0, oy: 0 });
+    for (let ring = 1; slots.length < count; ring++) {
+      const n = Math.min(6 * ring, count - slots.length);
+      const turn = this.rng.next();
+      for (let k = 0; k < n; k++) {
+        const a = ((k + turn) / n) * TAU;
+        const d = gap * ring * (0.9 + this.rng.next() * 0.2);
+        slots.push({ ox: cos(a) * d, oy: sin(a) * d });
+      }
+    }
+    return slots;
+  }
+
+  /** Dev Mode trial settings (sandbox command). A new squad-size set resizes every squad at once, keeping its
+   *  HP percentage, the way the wiki has evolving work (wiki/Units-and-Skills.md). */
+  setDev(key: string, value: number | string) {
+    if (key === 'squadSet' && typeof value === 'string' && (squadSets() as string[]).includes(value)) {
+      if (this.dev.squadSet === value) return;
+      this.dev.squadSet = value as SquadSet;
+      for (const sq of [...this.squads]) this.resize(sq, squadSize(sq.species, this.dev.squadSet));
+    } else if (key === 'reviveCooldownSec' && typeof value === 'number' && value >= 0 && value <= 10) this.dev.reviveCooldownSec = value;
+    else if (key === 'chaseWalkTiles' && typeof value === 'number' && value >= 1 && value <= 32) this.dev.chaseWalkTiles = value;
+  }
+
+  private resize(sq: Squad, count: number) {
+    const frac = sq.hp / sq.maxHp;
+    sq.maxHp = count * C.memberHp;
+    sq.hp = sq.maxHp * frac;
+    sq.slots = this.makeSlots(count);
+    const alive = Math.min(count, Math.ceil(sq.hp / C.memberHp));
+    // the extra members go back to their balls; the kept ones take the first places
+    while (sq.members.length > alive) this.faint(sq.members[sq.members.length - 1]);
+    sq.members.forEach((m, k) => { m.slot = k; });
+    sq.reviveReadyTick = 0;
+    while (sq.members.length < alive) this.reviveOne(sq);
   }
 
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
@@ -285,7 +340,7 @@ export class World {
     for (const sq of squads) { sq.order = null; sq.path = []; this.clearFight(sq); }
   }
 
-  /** Reinforce, one press (owner, 2026-12-09): heals every second for the reinforce time (5 s, 10% of max HP in
+  /** Reinforce, one press (owner, 2026-12-09): heals every second for the reinforce time (5 s, 5% of max HP in
    *  all); another press adds the same again. It doesn't touch the toggle. */
   reinforce(squads: Squad[]) {
     const span = Math.round(C.reinforceSeconds * TICK_RATE);
@@ -347,19 +402,29 @@ export class World {
   heal(sq: Squad, amount: number) {
     if (!this.squadById.has(sq.id) || amount <= 0) return;
     sq.hp = Math.min(sq.maxHp, sq.hp + amount);
+    this.reviveOwed(sq);
+  }
+
+  /** Brings back one member if the HP has passed its line and the revive wait is over (owner, 2026-12-11: so a
+   *  squad near a line doesn't come back, faint and come back again). Checked every tick. */
+  private reviveOwed(sq: Squad) {
+    if (this.tick < sq.reviveReadyTick) return;
     const alive = Math.min(sq.slots.length, Math.ceil(sq.hp / C.memberHp));
-    while (sq.members.length < alive) {
-      const used = new Set(sq.members.map((m) => m.slot));
-      let slot = 0;
-      while (used.has(slot)) slot++;
-      // at its own place in the squad, not the centre (owner, 2026-12-08: less clustered), if it can stand there
-      const off = sq.slots[slot] ?? { ox: 0, oy: 0 };
-      let x = sq.x + off.ox, y = sq.y + off.oy;
-      const [ti, tj] = this.map.tileAt(x, y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
-      if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, x, y, 0)) { x = sq.x; y = sq.y; }
-      const m = this.addMember(sq, slot, x, y);
-      this.events.push({ t: 'sendOut', squadId: sq.id, memberId: m.id });
-    }
+    if (sq.members.length < alive) this.reviveOne(sq);
+  }
+
+  private reviveOne(sq: Squad) {
+    const used = new Set(sq.members.map((m) => m.slot));
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    // at its own place in the squad, not the centre (owner, 2026-12-08: less clustered), if it can stand there
+    const off = sq.slots[slot] ?? { ox: 0, oy: 0 };
+    let x = sq.x + off.ox, y = sq.y + off.oy;
+    const [ti, tj] = this.map.tileAt(x, y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
+    if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, x, y, 0)) { x = sq.x; y = sq.y; }
+    const m = this.addMember(sq, slot, x, y);
+    this.events.push({ t: 'sendOut', squadId: sq.id, memberId: m.id });
+    sq.reviveReadyTick = this.tick + Math.round(this.dev.reviveCooldownSec * TICK_RATE);
   }
 
   private faint(m: Member) {
@@ -368,6 +433,7 @@ export class World {
     sq.members.splice(sq.members.indexOf(m), 1);
     this.members.splice(this.members.indexOf(m), 1);
     this.memberById.delete(m.id);
+    sq.reviveReadyTick = this.tick + Math.round(this.dev.reviveCooldownSec * TICK_RATE);
   }
 
   private removeSquad(sq: Squad) {
@@ -493,10 +559,11 @@ export class World {
     this.tick++;
   }
 
-  /** Reinforce heals once a second: the reinforce amount spread over the reinforce time (2% of max HP a second). */
+  /** Reinforce heals once a second: the reinforce amount spread over the reinforce time (1% of max HP a second). */
   private stepReinforce() {
     const perSecond = C.reinforceHealFraction / C.reinforceSeconds;
     for (const sq of [...this.squads]) {
+      this.reviveOwed(sq);
       if (!this.healing(sq)) { if (sq.reinforceNext <= this.tick) sq.reinforceNext = this.tick + TICK_RATE; continue; }
       if (sq.reinforceNext > this.tick) continue;
       sq.reinforceNext = this.tick + TICK_RATE;
@@ -739,9 +806,7 @@ export class World {
 
   private startAttack(m: Member, e: Member) {
     const t = attackTiming(m.squad.species);
-    const ranged = DATA.species[m.squad.species]?.attack === 'ranged';
-    // Dev Mode test: ranged attacks can fire when the hit frame ends (after Porygon's charge-up)
-    const total = t ? t.totalSec : 0, hitSec = t ? (this.lateFire && ranged && t.hitEndSec ? t.hitEndSec : t.hitSec) : 0;
+    const total = t ? t.totalSec : 0, hitSec = t ? t.hitSec : 0;
     const window = ATTACK_INTERVAL * DT;
     m.atkScale = total > window ? total / window : 1;
     m.atkStart = this.tick;
