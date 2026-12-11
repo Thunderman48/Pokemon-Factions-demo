@@ -144,12 +144,13 @@ describe('auto-attack', () => {
     expect(worker.engaged).toBe(0);
   });
 
-  test('high ground: squads do not acquire enemies up a cliff', () => {
+  test('high ground: squads below don\'t see far onto a cliff; above sees down but needs a way down to chase', () => {
     const m = new Match(field((i) => (i >= 20 ? 1 : 0)), 7);
     const low = spawn(m.world, 'eevee', 0, 17, 10), high = spawn(m.world, 'eevee', 1, 22, 10);
     m.step();
-    expect(low.engaged).toBe(0); // can't see up
-    expect(high.engaged).toBe(low.id); // can see down
+    expect(low.engaged).toBe(0); // 3 tiles onto the cliff: can't see it
+    expect(m.world.canSee(high, low)).toBe(true); // can see down
+    expect(high.engaged).toBe(0); // no stairs: no walk to it (owner, 2026-12-11)
   });
 
   test('move only ignores enemies; move and attack-move fight them on the way (owner, 2026-12-08)', () => {

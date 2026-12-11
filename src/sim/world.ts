@@ -9,6 +9,7 @@ import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, lineWalkable, nearestReachable, reachable } from './path';
 import { Rng } from './rng';
+import { SightField } from './sight';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
 
 /** Ticks per second. */
@@ -168,7 +169,7 @@ export class World {
   reset() {
     for (const m of [...this.members]) this.memberById.delete(m.id);
     this.squads.length = 0; this.members.length = 0; this.projectiles.length = 0;
-    this.squadById.clear(); this.memberById.clear(); this.pendingHits = [];
+    this.squadById.clear(); this.memberById.clear(); this.pendingHits = []; this.sightFields.clear();
     for (const t of this.teams) { t.res = [0, 0, 0]; t.tier = 1; }
     for (const s of this.scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
   }
@@ -440,6 +441,7 @@ export class World {
     for (const m of [...sq.members]) this.faint(m);
     this.squads.splice(this.squads.indexOf(sq), 1);
     this.squadById.delete(sq.id);
+    this.sightFields.delete(sq.id);
   }
 
   /** Area damage: every squad with a member inside the circle is hit once (wiki: area damage hits a squad once). */
@@ -502,26 +504,77 @@ export class World {
 
   // ---------- seeing and choosing targets ----------
 
-  /** Can this squad see that one? Within vision, and not up a cliff (StarCraft high ground; owner, 2026-12-07). */
+  /** Sight and walk costs around each squad (src/sim/sight.ts), kept until it changes tile. Worked out from the
+   *  map and the tile only, so this cache is not game state (not hashed). */
+  private sightFields = new Map<number, SightField>();
+  /** Walks to reach worked out this tick (squad id × 1e6 + target id). */
+  private walkCache = new Map<number, number>();
+  private walkCacheTick = -1;
+
+  /** What this squad sees and how far it walks from its tile (owner, 2026-12-11). */
+  sightOf(sq: Squad): SightField {
+    const [ci, cj] = this.map.tileAt(sq.x, sq.y);
+    const r = Math.ceil(Math.max(C.visionTiles, this.dev.chaseWalkTiles + this.reach(sq))) + 1;
+    let f = this.sightFields.get(sq.id);
+    if (!f || f.ci !== ci || f.cj !== cj || f.r !== r) this.sightFields.set(sq.id, (f = new SightField(this.map, ci, cj, r)));
+    return f;
+  }
+
+  /** Can this squad see that one? (owner, 2026-12-11: by walking distance; high ground sees down; 2 tiles up). */
   canSee(sq: Squad, t: Squad): boolean {
-    if (dist2(sq.x, sq.y, t.x, t.y) > C.visionTiles * C.visionTiles) return false;
-    const map = this.map;
-    return map.visionLevel(Math.floor(t.x), Math.floor(t.y)) <= map.visionLevel(Math.floor(sq.x), Math.floor(sq.y));
+    // everything it sees is within the vision circle (a tile's width of slack for the squad's place in its tile)
+    const v = C.visionTiles + 1.5;
+    if (dist2(sq.x, sq.y, t.x, t.y) > v * v) return false;
+    const [ti, tj] = this.map.tileAt(t.x, t.y);
+    return this.sightOf(sq).sees(ti, tj);
+  }
+
+  /** How far (tiles) this squad must walk to get that one in attack range: 0 when it already is (owner,
+   *  2026-12-11). Melee walks to the enemy; ranged walks to the nearest tile in range. Infinity: too far. */
+  walkToReach(sq: Squad, t: Squad): number {
+    if (this.walkCacheTick !== this.tick) { this.walkCache.clear(); this.walkCacheTick = this.tick; }
+    const key = sq.id * 1e6 + t.id;
+    const got = this.walkCache.get(key);
+    if (got !== undefined) return got;
+    let w: number;
+    const reach = this.reach(sq);
+    if (this.inReachOf(sq, t)) w = 0;
+    else {
+      const f = this.sightOf(sq);
+      if (DATA.species[sq.species]?.attack === 'ranged') w = f.walkWithin(t.x, t.y, reach);
+      else {
+        const [ti, tj] = this.map.tileAt(t.x, t.y);
+        w = f.walk(ti, tj);
+        for (const e of t.members) { const [ei, ej] = this.map.tileAt(e.x, e.y); w = Math.min(w, f.walk(ei, ej)); }
+        w = Math.max(0, w - reach);
+      }
+    }
+    this.walkCache.set(key, w);
+    return w;
+  }
+
+  /** Is that enemy close enough by walking to pick or keep chasing on its own (Dev Mode limit, owner 2026-12-11)? */
+  private chaseable(sq: Squad, t: Squad) {
+    return this.walkToReach(sq, t) <= this.dev.chaseWalkTiles;
   }
 
   private reach(sq: Squad) {
     return DATA.species[sq.species]?.attack === 'ranged' ? C.rangeRangedTiles : C.rangeMeleeTiles;
   }
 
-  /** The enemy to fight on its own: nearest visible one, fighters before workers (StarCraft; owner, 2026-12-07). */
-  private acquire(sq: Squad, maxDist: number): Squad | null {
-    let best: Squad | null = null, bestFighter = false, bd = Infinity;
+  /** The enemy to fight on its own: fighters before workers (StarCraft; owner, 2026-12-07), then the shortest walk
+   *  to get it in range, then the nearest (owner, 2026-12-11). Hold (`hold`) only looks within reach and never walks. */
+  private acquire(sq: Squad, hold: boolean): Squad | null {
+    let best: Squad | null = null, bestFighter = false, bw = Infinity, bd = Infinity;
+    const near = this.reach(sq) + 1;
     for (const t of this.squads) {
       if (t.team === sq.team || !this.canSee(sq, t)) continue;
       const d = dist2(sq.x, sq.y, t.x, t.y);
-      if (d > maxDist * maxDist) continue;
+      if (hold && d > near * near) continue;
+      const w = hold ? 0 : this.walkToReach(sq, t);
+      if (w > this.dev.chaseWalkTiles) continue;
       const fighter = canAttack(t.species);
-      if ((fighter && !bestFighter) || (fighter === bestFighter && d < bd)) { best = t; bestFighter = fighter; bd = d; }
+      if ((fighter && !bestFighter) || (fighter === bestFighter && (w < bw || (w === bw && d < bd)))) { best = t; bestFighter = fighter; bw = w; bd = d; }
     }
     return best;
   }
@@ -583,13 +636,14 @@ export class World {
       for (const id of o.targets) { const t = this.squadById.get(id)!; const d = dist2(sq.x, sq.y, t.x, t.y); if (d < bd) { bd = d; best = id; } }
       return best;
     }
-    // idle, move, attack-move, patrol, hold: keep chasing while the enemy stays in sight, else look for a new one
+    // idle, move, attack-move, patrol, hold: keep chasing while the enemy stays in sight and the walk to it is in
+    // reach (owner, 2026-12-11), else look for a new one
     const cur = this.squadById.get(sq.engaged);
     if (cur && this.canSee(sq, cur)) {
-      if (o?.type !== 'hold') return cur.id;
-      if (this.inReachOf(sq, cur)) return cur.id;
+      if (o?.type !== 'hold') { if (this.chaseable(sq, cur)) return cur.id; }
+      else if (this.inReachOf(sq, cur)) return cur.id;
     }
-    const found = this.acquire(sq, o?.type === 'hold' ? this.reach(sq) + 1 : C.visionTiles);
+    const found = this.acquire(sq, o?.type === 'hold');
     return found ? found.id : 0;
   }
 
@@ -609,8 +663,9 @@ export class World {
     if (target) {
       if (sq.order?.type === 'hold') { sq.path = []; return; }
       // walk toward the target until close, then the members close in on their own
+      // (close by walking too: across a cliff it keeps walking round by the stairs)
       const close = this.reach(sq) + 1;
-      if (dist2(sq.x, sq.y, target.x, target.y) <= close * close) {
+      if (dist2(sq.x, sq.y, target.x, target.y) <= close * close && this.walkToReach(sq, target) <= 1) {
         sq.path = [];
         // the squad centre follows its members while they fight, so the formation re-forms where they are
         // (not onto another level or into a wall: then it stays where it is)
@@ -774,23 +829,31 @@ export class World {
     const fixed = o?.type === 'attack' || o?.type === 'attackList';
     const recheck = (this.tick + m.id) % DATA.engine.retargetTicks === 0;
     if (cur && !recheck && (!fixed || cur.squad === targetSquad)) return cur;
-    let best: Member | undefined, bd = Infinity, bestFighter = false;
-    const consider = (c: Member, fighter: boolean) => {
+    // distance: straight, plus the squad's walk to get that squad in range (owner, 2026-12-11), squared
+    const hold = o?.type === 'hold';
+    const key = (c: Member, walk: number) => {
       const d = dist2(m.x, m.y, c.x, c.y);
+      return walk > 0 ? (walk + Math.sqrt(d)) * (walk + Math.sqrt(d)) : d;
+    };
+    let best: Member | undefined, bd = Infinity, bestFighter = false;
+    const consider = (c: Member, fighter: boolean, walk: number) => {
+      const d = key(c, walk);
       if ((fighter && !bestFighter) || (fighter === bestFighter && d < bd)) { best = c; bd = d; bestFighter = fighter; }
     };
-    if (fixed) for (const c of targetSquad.members) consider(c, true);
+    if (fixed) for (const c of targetSquad.members) consider(c, true, 0);
     else {
       for (const t of this.squads) {
         if (t.team === sq.team || !t.members.length || !this.canSee(sq, t)) continue;
+        const walk = hold ? 0 : this.walkToReach(sq, t);
+        if (walk > this.dev.chaseWalkTiles) continue;
         const fighter = canAttack(t.species);
         if (bestFighter && !fighter) continue;
-        for (const c of t.members) consider(c, fighter);
+        for (const c of t.members) consider(c, fighter, walk);
       }
     }
     // keep the current target unless the new one is really closer (no flicker between two at the same distance)
     if (cur && best && best !== cur && this.memberById.has(cur.id) && (!fixed || cur.squad === targetSquad)) {
-      const dc = dist2(m.x, m.y, cur.x, cur.y);
+      const dc = key(cur, fixed || hold ? 0 : this.walkToReach(sq, cur.squad));
       const curFighter = canAttack(cur.squad.species);
       if (curFighter === bestFighter && dc <= bd + 0.0625) best = cur;
     }

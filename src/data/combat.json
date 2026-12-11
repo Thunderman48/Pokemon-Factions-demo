@@ -9,6 +9,8 @@
   "projectileTilesPerSecond": 10,
   "moveTilesPerSecond": 3,
   "visionTiles": 8,
+  "seeUpTiles": 2,
+  "_vision": "Sight (owner, 2026-12-11): a squad sees what it could walk to within visionTiles, up or down; high ground still sees down in a straight visionTiles circle; looking up, it sees seeUpTiles onto the higher ground past the cliff edge.",
   "squadSize": {
     "first": 4,
     "middle": 3,

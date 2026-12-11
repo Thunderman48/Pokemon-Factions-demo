@@ -1,5 +1,7 @@
 // Fog of war, StarCraft style: unexplored (black), explored (dark, no enemy units), visible.
-// High ground: a viewer only sees tiles whose vision level is at or below its own.
+// Squads see what they could walk to, high ground sees down, and they see 2 tiles up a cliff (the same sight
+// the simulation fights by: World.sightOf, src/sim/sight.ts; owner, 2026-12-11). Buildings: a straight circle
+// that doesn't see up a cliff.
 // This is what one player sees (view state): each player has their own, and it never changes the simulation.
 import { CONFIG } from '../config';
 import { DATA } from '../data';
@@ -63,7 +65,12 @@ export class Fog {
           s[j * n + i] = VISIBLE;
         }
     };
-    for (const sq of this.world.squads) if (sq.team === this.team) reveal(sq.x, sq.y, DATA.combat.visionTiles);
+    for (const sq of this.world.squads) {
+      if (sq.team !== this.team) continue;
+      const f = this.world.sightOf(sq);
+      for (let j = Math.max(0, f.cj - f.r); j <= Math.min(n - 1, f.cj + f.r); j++)
+        for (let i = Math.max(0, f.ci - f.r); i <= Math.min(n - 1, f.ci + f.r); i++) if (f.sees(i, j)) s[j * n + i] = VISIBLE;
+    }
     for (const b of map.buildings) if (b.team === this.team) reveal(b.x + b.w / 2, b.y + b.h / 2, DATA.engine.buildingVisionTiles);
     this.version++;
   }

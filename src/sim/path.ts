@@ -8,8 +8,8 @@ const DIRS = [
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ];
 
-/** Binary heap keyed by f-score. */
-class Heap {
+/** Binary heap keyed by a number (A*'s f-score, the sight field's walk cost). */
+export class Heap {
   private items: number[] = [];
   private keys: number[] = [];
   get size() { return this.items.length; }

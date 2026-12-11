@@ -28,8 +28,9 @@ const count = () => pf(() => window['pokemon-factions'].world.squads.map((s) => 
 const before = (await count()).length;
 await p.click('.sb-mon[title="Porygon"]');
 const W = r.canvasWidth;
-await p.mouse.click(W / 2 - 60, 330);
-await p.mouse.click(W / 2 - 20, 330);
+// far apart, so a click on one squad never lands on the other
+await p.mouse.click(W / 2 - 160, 330);
+await p.mouse.click(W / 2 + 40, 330);
 await p.mouse.click(W / 2 + 20, 600, { button: 'right' }); // stops the tool
 await p.waitForTimeout(300);
 r.placed = (await count()).slice(before);
@@ -37,7 +38,7 @@ r.toolOff = await pf(() => !document.body.classList.contains('tooling'));
 await p.click('.sb-panel .row .opt:nth-of-type(2)'); // Enemy
 r.localTeam = await pf(() => window['pokemon-factions'].ctx.localTeam);
 await p.click('.sb-mon[title="Rattata"]');
-await p.mouse.click(W / 2 - 40, 260);
+await p.mouse.click(W / 2 - 40, 90); // far enough that the Porygon don't start a fight before the tools are tried
 await p.keyboard.press('Escape');
 await p.waitForTimeout(300);
 r.placedEnemy = (await count()).slice(before + 2);
