@@ -1,15 +1,17 @@
 // What each effect is, described once as a short timeline of shapes; the painter draws it in the chosen style.
-// Melee moves copy the original moves (owner's list, 2026-12-08); Porygon's beam copies Texture (Conversion).
+// Melee moves copy the original moves (owner's list, 2026-12-08); Porygon's beam is white with squares in the colours
+// of the move Texture (Conversion).
 // Numbers are in tuning.ts. Times are seconds since the effect started (the hit frame).
 import type { AttackFx } from '../data';
 import type { Painter } from './painter';
 import { TUNE as T } from './tuning';
 
-/** Ranged looks: Porygon's beam after the move Texture (owner, 2026-12-11; two versions in Dev Mode: separate
- *  tiles streaming along the line, or a band of tiles), and a digital bolt kept as the projectile look for later
+/** Ranged looks: Porygon's white beam (owner, 2026-12-11), and a digital bolt kept as the projectile look for later
  *  ranged Pokémon that shoot projectiles. */
-export type PorygonFx = 'digitalBolt' | 'textureStream' | 'textureRibbon';
-const isTexture = (m: Fx['move']) => m === 'textureStream' || m === 'textureRibbon';
+export type PorygonFx = 'digitalBolt' | 'whiteBeam';
+/** Versions of the white beam's squares and of its hit (Dev Mode → Porygon beam / Porygon hit). */
+export type BeamLook = 'shed' | 'sparks' | 'dissolve' | 'shatter';
+export type HitLook = 'grid' | 'burst' | 'ring' | 'glitch';
 
 /** One live effect. Positions are world px; `x, y` is where it lands, `ax, ay` the attacker (if any). */
 export interface Fx {
@@ -21,6 +23,8 @@ export interface Fx {
   gy: number;
   crit: boolean;
   move: AttackFx | PorygonFx | null;
+  /** White beam only: the beam's version (beam, charge) or the hit's version (hit). */
+  look?: BeamLook | HitLook;
   seed: number;
   /** Area blast radius in px (along the ground's x). */
   r: number;
@@ -41,7 +45,7 @@ export function fxLife(fx: Fx): number {
   switch (fx.kind) {
     case 'swipe': return T.swipe.sec;
     case 'charge': return T.charge.sec;
-    case 'beam': return T.beam.sec;
+    case 'beam': return T.whiteBeam.sec + (fx.look === 'dissolve' || fx.look === 'shatter' ? T.whiteBeam.tailSec : 0);
     case 'blast': return T.blast.sec;
     default: return moveLife(fx.move);
   }
@@ -54,7 +58,7 @@ function moveLife(m: Fx['move']): number {
     case 'bite': return T.bite.sec;
     case 'cometPunch': return T.cometPunch.sec;
     case 'bodySlam': return T.bodySlam.sec;
-    case 'textureStream': case 'textureRibbon': return T.texture.impactSec;
+    case 'whiteBeam': return T.texHit.sec;
     default: return T.impact.sec;
   }
 }
@@ -110,7 +114,7 @@ function hit(p: Painter, fx: Fx, t: number) {
     case 'cometPunch': return cometPunch(p, fx, t);
     case 'bodySlam': return bodySlam(p, fx, t);
     case 'digitalBolt': return digitalImpact(p, fx, t);
-    case 'textureStream': case 'textureRibbon': return textureImpact(p, fx, t);
+    case 'whiteBeam': return texHit(p, fx, t);
     default: return impact(p, fx, t, T.tackle.size, 1, T.hitCore, T.hitMid, T.tackle.sec);
   }
 }
@@ -210,15 +214,15 @@ function bodySlam(p: Painter, fx: Fx, t: number) {
 /** The flash at the shooter's face when it fires: Texture tiles flickering round the face tip, or (the digital
  *  bolt) a cyan and magenta burst. */
 function charge(p: Painter, fx: Fx, t: number) {
-  if (isTexture(fx.move)) {
-    const X = T.texture, f = clamp01(t / X.startSec);
+  if (fx.move === 'whiteBeam') {
+    const X = T.whiteBeam, f = clamp01(t / X.startSec);
     if (f >= 1) return;
     const fr = flick(t);
     for (let k = 0; k < X.startTiles; k++) {
       if (rnd(fx.seed + fr, k + 30) > X.on) continue;
       const r = X.startSpread * (0.3 + 0.7 * out3(f));
       const x = fx.ax + (rnd(fx.seed, k + 10) - 0.5) * 2 * r, y = fx.ay + (rnd(fx.seed, k + 20) - 0.5) * 2 * r;
-      p.tile(x, y, X.stream.sizes[k % X.stream.sizes.length], tileColour(fx.seed + fr, k), X.alpha * (1 - f));
+      p.tile(x, y, X.shed.sizes[k % X.shed.sizes.length], tileColour(fx.seed + fr, k), X.alpha * (1 - f));
     }
     if (f < 0.4) p.tile(fx.ax, fx.ay, 3, 0xffffff, 1 - f / 0.4);
     return;
@@ -232,9 +236,9 @@ function charge(p: Painter, fx: Fx, t: number) {
 }
 
 /** Texture's flicker: the frame number (tiles re-pick their colour and blink each frame). */
-const flick = (t: number) => Math.floor(t * T.texture.flickerHz);
+const flick = (t: number) => Math.floor(t * T.whiteBeam.flickerHz);
 /** One of Texture's four colours (white, pink, cyan, lavender), picked per tile and flicker frame. */
-const tileColour = (seed: number, k: number) => { const c = T.texture.colors; return c[Math.floor(rnd(seed, k) * c.length) % c.length]; };
+const tileColour = (seed: number, k: number) => { const c = T.whiteBeam.colors; return c[Math.floor(rnd(seed, k) * c.length) % c.length]; };
 
 function digitalImpact(p: Painter, fx: Fx, t: number) {
   impact(p, fx, t, 0.9, 1, 0xe8ffff, T.cyan);
@@ -247,63 +251,151 @@ function digitalImpact(p: Painter, fx: Fx, t: number) {
   }
 }
 
-/** Texture's hit (owner, 2026-12-11): a grid of see-through square tiles over the target's body, like the move's
- *  tiles covering the Pokémon. The cells pop in from the middle, flicker through the colours, then break apart
- *  and fade. */
-function textureImpact(p: Painter, fx: Fx, t: number) {
-  const X = T.texture, f = clamp01(t / X.impactSec);
+/** Porygon's hit, by version (owner, 2026-12-11: Dev Mode → Porygon hit). */
+function texHit(p: Painter, fx: Fx, t: number) {
+  const H = T.texHit, f = clamp01(t / H.sec);
   if (f >= 1) return;
-  const n = X.grid + (fx.crit ? 1 : 0), cell = X.gridCell, fr = flick(t);
-  const appear = clamp01(f / 0.15), brk = clamp01((f - X.breakAt) / (1 - X.breakAt));
-  const half = (n - 1) / 2;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const k = j * n + i, ci = i - half, cj = j - half;
-      // pop in from the middle outward
-      if (Math.max(Math.abs(ci), Math.abs(cj)) > appear * (half + 0.5)) continue;
-      if (rnd(fx.seed + fr, k + 200) > X.on * (1 - brk * 0.6)) continue;
-      const d = 1 + brk * X.breakPx / Math.max(1, half);
-      const x = fx.x + ci * cell * d, y = fx.y + cj * cell * d;
-      p.tile(x, y, cell - 1 - (brk > 0.5 ? 1 : 0), tileColour(fx.seed + fr, k + 300), X.alpha * (1 - brk), k % 3 === 0 ? X.rim : 0);
+  const X = T.whiteBeam, fr = flick(t), big = fx.crit ? T.crit.scale : 1;
+  switch (fx.look) {
+    case 'burst': {
+      // a white flash, then squares flying outward and fading
+      const B = H.burst;
+      if (t < H.flashSec * 2) p.tile(fx.x, fx.y, B.flash * big * (1 - t / (H.flashSec * 2) * 0.5), 0xffffff, 1);
+      for (let k = 0; k < B.count * (fx.crit ? 1.5 : 1); k++) {
+        if (rnd(fx.seed + fr, k + 900) > X.on) continue;
+        const ang = (k / B.count) * TAU + rnd(fx.seed, k + 910) * 0.6, d = B.fly * big * out3(f) * (0.6 + 0.4 * rnd(fx.seed, k + 920));
+        p.tile(fx.x + Math.cos(ang) * d, fx.y + Math.sin(ang) * d * 0.75, B.sizes[k % B.sizes.length] * (1 - f * 0.5), tileColour(fx.seed + fr, k + 930), X.alpha * (1 - f));
+      }
+      return;
     }
-  if (t < T.impact.flashSec) p.tile(fx.x, fx.y, cell * 1.5, 0xffffff, 1);
+    case 'ring': {
+      // a ring of squares spreading out on the ground under the target, and a small flash on the body
+      const R = H.ring;
+      if (t < H.flashSec) p.tile(fx.x, fx.y, 6 * big, 0xffffff, 1);
+      const r = R.radius * big * (0.2 + 0.8 * out3(f));
+      for (let k = 0; k < R.count; k++) {
+        if (rnd(fx.seed + fr, k + 950) > X.on) continue;
+        const ang = (k / R.count) * TAU;
+        p.tile(fx.x + Math.cos(ang) * r, fx.gy + Math.sin(ang) * r * R.squash, R.size, tileColour(fx.seed + fr, k + 960), X.alpha * (1 - f));
+      }
+      return;
+    }
+    case 'glitch': {
+      // bars of squares flickering across the target, shifting sideways each flicker, then a white flash
+      const G = H.glitch, end = G.endFlash;
+      const cols = Math.round(G.width * big / G.cell);
+      for (let r = 0; r < G.rows && f < end; r++) {
+        if (rnd(fx.seed + fr, r + 980) > X.on) continue;
+        const shift = (rnd(fx.seed + fr, r + 990) - 0.5) * G.cell * 4;
+        const y = fx.y + (r - (G.rows - 1) / 2) * G.cell;
+        const n = Math.max(2, Math.round(cols * (0.4 + 0.6 * rnd(fx.seed + fr, r + 1000))));
+        for (let c = 0; c < n; c++) {
+          if (rnd(fx.seed + fr, r * 31 + c + 1010) > 0.85) continue;
+          p.tile(fx.x + shift + (c - (n - 1) / 2) * G.cell, y, G.cell, tileColour(fx.seed + fr, r * 7 + c + 1020), X.alpha);
+        }
+      }
+      if (f >= end) p.tile(fx.x, fx.y, 8 * big * (1 - (f - end) / (1 - end)), 0xffffff, 1 - (f - end) / (1 - end));
+      return;
+    }
+    default: {
+      // Texture's grid over the target's body: the cells pop in from the middle, flicker, then break apart
+      const Gd = H.grid, n = Gd.grid + (fx.crit ? 1 : 0), cell = Gd.cell;
+      const appear = clamp01(f / 0.15), brk = clamp01((f - Gd.breakAt) / (1 - Gd.breakAt));
+      const half = (n - 1) / 2;
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const k = j * n + i, ci = i - half, cj = j - half;
+          if (Math.max(Math.abs(ci), Math.abs(cj)) > appear * (half + 0.5)) continue;
+          if (rnd(fx.seed + fr, k + 200) > X.on * (1 - brk * 0.6)) continue;
+          const d = 1 + (brk * Gd.breakPx) / Math.max(1, half);
+          p.tile(fx.x + ci * cell * d, fx.y + cj * cell * d, cell - 1 - (brk > 0.5 ? 1 : 0), tileColour(fx.seed + fr, k + 300), X.alpha * (1 - brk), k % 3 === 0 ? 0xffffff : 0);
+        }
+      if (t < H.flashSec) p.tile(fx.x, fx.y, cell * 1.5, 0xffffff, 1);
+    }
+  }
 }
 
-/** Beams (owner, 2026-12-08: instant hit): drawn from Porygon to its target as the hit lands, then fading. */
+/** Porygon's white beam (owner, 2026-12-11): a white glowing line from the face tip to the target, with squares by
+ *  version: shed off its sides or sparking along it while it fires, or breaking it up as it ends. */
 function beam(p: Painter, fx: Fx, t: number) {
-  const B = T.beam, f = clamp01(t / B.sec);
-  if (f >= 1) return;
+  const X = T.whiteBeam;
   const dx = fx.x - fx.ax, dy = fx.y - fx.ay, len = Math.sqrt(dx * dx + dy * dy) || 1;
   const nx = -dy / len, ny = dx / len;
-  // the beam shoots out in the first 15% of its life, holds, then thins away
-  const reach = out3(clamp01(f / 0.15));
+  const fb = clamp01(t / X.sec);
+  const reach = out3(clamp01(t / X.shootSec));
   const ex = fx.ax + dx * reach, ey = fx.ay + dy * reach;
-  const thin = 1 - clamp01((f - 0.4) / 0.6);
-  const big = fx.crit ? T.crit.scale : 1;
-  const a = thin;
-  const X = T.texture, fr = flick(t);
-  // a thin core line under the tiles, so the beam reads as one line
-  p.line(fx.ax, fx.ay, ex, ey, 1, X.core, a * X.coreAlpha, false);
-  const along = len * reach;
-  if (fx.move === 'textureRibbon') {
-    // a band of tiles, `rows` across, scrolling toward the target; cells blink and change colour
-    const R = X.ribbon, cells = Math.max(1, Math.floor(along / R.cell)), shift = Math.floor(t * R.scroll);
-    for (let c = 0; c < cells; c++)
-      for (let r = 0; r < R.rows; r++) {
-        const id = (c - shift) * R.rows + r;
-        if (rnd(fx.seed + fr, id + 500) > X.on) continue;
-        const s0 = ((c + 0.5) * R.cell) / len, o = (r - (R.rows - 1) / 2) * R.cell;
-        p.tile(fx.ax + dx * s0 + nx * o, fx.ay + dy * s0 + ny * o, R.cell * thin * big, tileColour(fx.seed + fr, id + 600), X.alpha * a);
+  const thin = 1 - clamp01((fb - 0.4) / 0.6);
+  const big = fx.crit ? T.crit.scale : 1, fr = flick(t);
+  const ending = fx.look === 'dissolve' || fx.look === 'shatter';
+  // the beam itself (the break-up versions hand over to their squares as it thins)
+  if (fb < 1) {
+    const a = ending ? 1 - clamp01((fb - 0.45) / 0.25) : thin;
+    if (a > 0) {
+      p.line(fx.ax, fx.ay, ex, ey, X.glowW * big * (0.6 + 0.4 * thin), X.glow, a * X.glowAlpha);
+      p.line(fx.ax, fx.ay, ex, ey, X.coreW * big, 0xffffff, a);
+      if (t < X.shootSec * 3) p.glow(ex, ey, 5 * big, 0xffffff, 1 - t / (X.shootSec * 3));
+    }
+  }
+  const at = (s0: number, o: number): [number, number] => [fx.ax + dx * s0 + nx * o, fx.ay + dy * s0 + ny * o];
+  switch (fx.look) {
+    case 'sparks': {
+      // squares burst from the face and run along the beam, scattering as they go
+      const S = X.sparks;
+      if (fb >= 1) return;
+      for (let k = 0; k < S.count; k++) {
+        const born = rnd(fx.seed, k + 1100) * 0.5 * X.sec, age = t - born;
+        if (age < 0) continue;
+        const s0 = Math.min(1, age * S.speed);
+        if (s0 >= 1 || rnd(fx.seed + fr, k + 1110) > X.on) continue;
+        const side = rnd(fx.seed, k + 1120) < 0.5 ? -1 : 1;
+        const o = side * S.scatter * s0 * (0.3 + rnd(fx.seed, k + 1130));
+        const [x, y] = at(s0 * reach, o);
+        p.tile(x, y, S.sizes[k % S.sizes.length] * big, tileColour(fx.seed + fr, k + 1140), X.alpha * (1 - s0 * 0.6) * thin);
       }
-  } else {
-    // separate tiles of a few sizes flying along the line toward the target
-    const S = X.stream, n = Math.max(3, Math.round((len / 10) * S.count));
-    for (let k = 0; k < n; k++) {
-      const s0 = (((k + rnd(fx.seed, k + 400) * 0.6) / n + t * S.speed) % 1) * reach;
-      if (rnd(fx.seed + fr, k + 700) > X.on) continue;
-      const o = (rnd(fx.seed, k + 410) - 0.5) * 2 * S.spread;
-      const size = S.sizes[Math.floor(rnd(fx.seed, k + 420) * S.sizes.length) % S.sizes.length] * (0.5 + 0.5 * thin) * big;
-      p.tile(fx.ax + dx * s0 + nx * o, fx.ay + dy * s0 + ny * o, size, tileColour(fx.seed + fr, k + 800), X.alpha * a, size >= 4 ? X.rim : 0);
+      return;
+    }
+    case 'dissolve': {
+      // the beam turns into squares from its tail to its tip, and they blink out
+      const D = X.dissolve, cells = Math.max(1, Math.floor(len / D.cell));
+      const go = clamp01((t - X.sec * 0.45) / (X.sec * 0.55 + X.tailSec * 0.6));
+      if (go <= 0) return;
+      for (let c = 0; c < cells; c++) {
+        const s0 = (c + 0.5) / cells;
+        if (s0 > go) break;
+        const life = clamp01((go - s0) / 0.35);
+        if (life >= 1 || rnd(fx.seed + fr, c + 1200) > X.on) continue;
+        const [x, y] = at(s0, (rnd(fx.seed, c + 1210) - 0.5) * 2);
+        p.tile(x, y, D.cell * big, tileColour(fx.seed + fr, c + 1220), X.alpha * (1 - life));
+      }
+      return;
+    }
+    case 'shatter': {
+      // the beam breaks into squares that fly outward and drop
+      const Sh = X.shatter, cells = Math.max(1, Math.floor(len / Sh.cell));
+      const go = clamp01((t - X.sec * 0.5) / (X.sec * 0.5 + X.tailSec));
+      if (go <= 0) return;
+      for (let c = 0; c < cells; c++) {
+        if (rnd(fx.seed + fr, c + 1300) > X.on) continue;
+        const s0 = (c + 0.5) / cells, side = rnd(fx.seed, c + 1310) < 0.5 ? -1 : 1;
+        const o = side * Sh.fly * out3(go) * (0.3 + 0.7 * rnd(fx.seed, c + 1320));
+        const [x, y] = at(s0, o);
+        p.tile(x, y + Sh.drop * go * go, Sh.cell * big * (1 - go * 0.4), tileColour(fx.seed + fr, c + 1330), X.alpha * (1 - go));
+      }
+      return;
+    }
+    default: {
+      // shed: squares peel off both sides along the beam and drift outward while it fires
+      const S = X.shed, n = Math.max(3, Math.round((len / 10) * S.count));
+      if (fb >= 1) return;
+      for (let k = 0; k < n; k++) {
+        const born = rnd(fx.seed, k + 1400) * 0.7 * X.sec, age = (t - born) / (X.sec * 0.5);
+        if (age < 0 || age >= 1) continue;
+        const s0 = ((k + rnd(fx.seed, k + 1410)) / n) * reach;
+        if (rnd(fx.seed + fr, k + 1420) > X.on) continue;
+        const side = k % 2 ? 1 : -1;
+        const [x, y] = at(s0, side * (2 + S.drift * out3(age)));
+        p.tile(x, y, S.sizes[k % S.sizes.length] * big * (1 - age * 0.4), tileColour(fx.seed + fr, k + 1430), X.alpha * (1 - age));
+      }
     }
   }
 }

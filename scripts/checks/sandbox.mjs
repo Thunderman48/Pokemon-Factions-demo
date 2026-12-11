@@ -80,8 +80,8 @@ r.hudBerries = await pf(() => document.querySelector('.resources .res-val').text
 await p.screenshot({ path: `${out}/sb-players.png` });
 // DEV tab
 await p.click('.sb-panel .tab:nth-child(4)');
-await toolBtn(4, 4); // squad sizes: all 20
-await toolBtn(3, 2); // revive wait 2 s
+await toolBtn(5, 4); // squad sizes: all 20
+await toolBtn(4, 2); // revive wait 2 s
 await p.waitForTimeout(400);
 r.devSim = await pf(() => ({ ...window['pokemon-factions'].world.dev, biggest: Math.max(...window['pokemon-factions'].world.squads.map((s) => s.slots.length)) }));
 await p.screenshot({ path: `${out}/sb-dev.png` });

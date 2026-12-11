@@ -411,11 +411,12 @@ export const en = {
     testFightLong: 'Places one squad of every Pokémon that can attack, facing the same row of enemies, at the middle of the screen',
     devNote: 'Choices waiting for the owner. Try each one; they last only for this session.',
     devLabels: {
-      porygonBeam: 'Porygon beam',
+      porygonBeam: 'Porygon beam', porygonHit: 'Porygon hit',
       chaseWalk: 'Chase walk limit', reviveWait: 'Revive wait', squadSizes: 'Squad sizes',
     } as Record<string, string>,
     devOptions: {
-      'porygonBeam.stream': 'Tile stream', 'porygonBeam.ribbon': 'Tile ribbon',
+      'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
+      'porygonHit.grid': 'Texture grid', 'porygonHit.burst': 'Square burst', 'porygonHit.ring': 'Square ring', 'porygonHit.glitch': 'Glitch',
       'chaseWalk.6': '6 tiles', 'chaseWalk.8': '8 tiles', 'chaseWalk.10': '10 tiles',
       'reviveWait.1': '1 s', 'reviveWait.2': '2 s', 'reviveWait.3': '3 s',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': 'All 15', 'squadSizes.all20': 'All 20',

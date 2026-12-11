@@ -10,7 +10,7 @@ import type { Projection } from '../geo/projection';
 import type { Projectile, SimEvent } from '../sim/world';
 import { ballAnchor, ballTexture } from './ball';
 import { Painter } from './painter';
-import { drawFx, drawProjectile, fxLife, type Fx, type PorygonFx } from './recipes';
+import { drawFx, drawProjectile, fxLife, type BeamLook, type Fx, type HitLook, type PorygonFx } from './recipes';
 import { dmgSize, vfxStyleId } from './settings';
 import { STYLES, VfxPostFilter, type VfxStyle, type VfxStyleId } from './styles';
 import { TUNE as T } from './tuning';
@@ -58,10 +58,9 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const out3 = (f: number) => 1 - (1 - f) * (1 - f) * (1 - f);
 const in2 = (f: number) => f * f;
 
-/** Porygon's beam look: a Dev Mode choice (owner, 2026-12-11: redone after Texture; tiles streaming or a band). */
-function beamLook(): PorygonFx {
-  return devChoice('porygonBeam') === 'ribbon' ? 'textureRibbon' : 'textureStream';
-}
+/** Porygon's beam and hit versions: Dev Mode choices (owner, 2026-12-11: a white glowing beam with squares). */
+const beamLook = () => (devChoice('porygonBeam') || 'shed') as BeamLook;
+const hitLook = () => (devChoice('porygonHit') || 'grid') as HitLook;
 
 /** The VFX style picked in Settings → Display (PMD by default; owner, 2026-12-08). */
 export function vfxStyle(): VfxStyle { return STYLES[vfxStyleId() as VfxStyleId] ?? STYLES.pmd; }
@@ -113,9 +112,11 @@ export class CombatFx {
       const aly = e.attackerId ? h.lift(e.attackerId, e.attackerSpecies) : ly;
       const ax = ax0, ay = ay0 - (e.ranged ? 0 : aly);
       const sp = DATA.species[e.attackerSpecies];
-      const move = e.ranged ? (sp?.rangedKind === 'beam' ? beamLook() : 'digitalBolt') : sp?.attackFx ?? null;
+      const beamHit = e.ranged && sp?.rangedKind === 'beam';
+      const move = e.ranged ? (beamHit ? 'whiteBeam' : 'digitalBolt') : sp?.attackFx ?? null;
+      const look = beamHit ? hitLook() : undefined;
       if (seen) {
-        this.add({ kind: 'hit', start: time, x, y: y - ly, ax, ay: e.ranged ? ay0 - aly : ay, gy: y, crit: e.crit, move, seed: this.seed++, r: 0, lite });
+        this.add({ kind: 'hit', start: time, x, y: y - ly, ax, ay: e.ranged ? ay0 - aly : ay, gy: y, crit: e.crit, move, look, seed: this.seed++, r: 0, lite });
         if (e.memberId) {
           this.flashes.set(e.memberId, time);
           const dx = x - ax0, dy = y - ay0, d = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -139,11 +140,12 @@ export class CombatFx {
         const [ux, uy] = h.facing(e.fx, e.fy);
         x = bx + ux * T.muzzle.forward; y = by - h.lift(e.memberId, e.species) - T.muzzle.up + uy * T.muzzle.forward * 0.6;
       }
-      const move: PorygonFx = e.t === 'beam' ? beamLook() : 'digitalBolt';
-      this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, seed: this.seed++, r: 0, lite });
+      const move: PorygonFx = e.t === 'beam' ? 'whiteBeam' : 'digitalBolt';
+      const look = e.t === 'beam' ? beamLook() : undefined;
+      this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, look, seed: this.seed++, r: 0, lite });
       if (e.t === 'beam') {
         const [tx, ty] = h.at(e.tx, e.ty, e.tz);
-        this.add({ kind: 'beam', start: time, x: tx, y: ty - h.lift(e.targetId, ''), ax: x, ay: y, gy: ty, crit: false, move, seed: this.seed++, r: 0, lite });
+        this.add({ kind: 'beam', start: time, x: tx, y: ty - h.lift(e.targetId, ''), ax: x, ay: y, gy: ty, crit: false, move, look, seed: this.seed++, r: 0, lite });
       }
     } else if (e.t === 'blast') {
       const [x, y] = h.at(e.x, e.y, e.z);

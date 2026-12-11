@@ -64,23 +64,35 @@ export const TUNE = {
    *  sprite faces, and px above its body centre. */
   muzzle: { forward: 6, up: 0 },
   digitalBolt: { trail: 6, step: 2, head: 2 },
-  /** Porygon's beam (owner, 2026-12-11: redone after the move Texture / Conversion, 텍스처): see-through square
-   *  tiles in Texture's colours that flicker. `flickerHz`: how often tiles change colour and blink; `on`: the share
-   *  of tiles shown in a flicker frame. Stream: `count` tiles per 10 px of beam, sizes `sizes` px, `spread` px off
-   *  the line, scrolling at `speed` beam lengths a second. Ribbon: a band `rows` tiles across of `cell` px tiles,
-   *  scrolling `scroll` cells a second. Start: `startTiles` tiles around the face for `startSec`. Impact: a grid of
-   *  `grid` × `grid` tiles of `gridCell` px over the target that pops in, flickers, then breaks up. */
-  texture: {
+  /** Porygon's beam (owner, 2026-12-11, second try): a white glowing beam with square effects in the colours of the
+   *  move Texture (Conversion, 텍스처). Squares flicker `flickerHz` times a second; `on` is the share shown per flicker.
+   *  `sec`: how long the beam shows; `tailSec`: extra time for squares that outlive it (Dissolve, Shatter).
+   *  Glow: `glowW` px wide at `glowAlpha` round a `coreW` px white core. Versions (Dev Mode → Porygon beam):
+   *  shed: `count` squares per 10 px peel off the sides, drifting `drift` px; sparks: `count` squares burst from the
+   *  face and run along the beam at `speed` beam lengths a second, scattering `scatter` px; dissolve: the beam turns
+   *  into `cell` px squares from tail to tip; shatter: it breaks into squares that fly `fly` px out and drop `drop` px. */
+  whiteBeam: {
     colors: [0xffffff, 0xf870c0, 0x70e0f8, 0xb8a8f8],
-    rim: 0xffffff,
-    flickerHz: 24, on: 0.75, alpha: 0.8, core: 0xffffff, coreAlpha: 0.55,
-    stream: { count: 2.4, sizes: [2, 3, 4, 5], spread: 3.5, speed: 1.6 },
-    ribbon: { rows: 2, cell: 3, scroll: 14 },
+    flickerHz: 24, on: 0.75, alpha: 0.85,
+    sec: 0.26, tailSec: 0.26, shootSec: 0.04,
+    coreW: 2, glowW: 7, glow: 0xe0d8ff, glowAlpha: 0.45,
+    shed: { count: 1.6, sizes: [2, 3, 4], drift: 10 },
+    sparks: { count: 10, sizes: [2, 3, 4], speed: 2.2, scatter: 6 },
+    dissolve: { cell: 3 },
+    shatter: { cell: 3, fly: 9, drop: 6 },
     startTiles: 5, startSec: 0.14, startSpread: 4,
-    grid: 4, gridCell: 4, impactSec: 0.38, breakAt: 0.55, breakPx: 9,
   },
-  /** Porygon's beam (owner, 2026-12-08: instant hit): how long it stays on screen after it fires. */
-  beam: { sec: 0.26 },
+  /** Porygon's hit (owner, 2026-12-11: versions in Dev Mode → Porygon hit). grid: Texture's grid of `cell` px tiles,
+   *  `grid` across, popping in, flickering and breaking `breakPx` apart after `breakAt` of its life; burst: `count`
+   *  squares flying `fly` px out of a white flash; ring: `count` squares in a ring spreading to `radius` px on the
+   *  ground; glitch: `rows` bars of squares `cell` px flickering across the target, `width` px wide, then a flash. */
+  texHit: {
+    sec: 0.38, flashSec: 0.05,
+    grid: { grid: 4, cell: 4, breakAt: 0.55, breakPx: 9 },
+    burst: { count: 12, sizes: [2, 3, 4], fly: 16, flash: 7 },
+    ring: { count: 14, size: 3, radius: 16, squash: 0.5 },
+    glitch: { rows: 5, cell: 3, width: 22, endFlash: 0.8 },
+  },
 
   // ---------- colours ----------
   /** Normal-type hits: white core, warm yellow mid, orange accent (one dominant hue, small accents). */

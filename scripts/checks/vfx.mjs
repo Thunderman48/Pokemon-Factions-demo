@@ -89,16 +89,22 @@ for (const style of styles.length ? styles : ALL) {
   const P = await p.evaluate(() => window['pokemon-factions'].world.map.play);
   const sheet = [];
   // one pair per move, placed fresh right before it's filmed, far enough apart not to mix
-  const rows = [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'], ['porygon', 'Texture: stream'], ['porygon', 'Texture: ribbon']];
+  const rows = [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'],
+    // Porygon's beam versions (DEV row 1, with the grid hit), then its hit versions (DEV row 2, with the Shed beam)
+    ['porygon', 'Beam: Shed', 0, 0], ['porygon', 'Beam: Sparks', 1, 0], ['porygon', 'Beam: Dissolve', 2, 0], ['porygon', 'Beam: Shatter', 3, 0],
+    ['porygon', 'Hit: Burst', 0, 1], ['porygon', 'Hit: Ring', 0, 2], ['porygon', 'Hit: Glitch', 0, 3]];
   for (let k = 0; k < rows.length; k++) {
-    const [sp, label] = rows[k];
-    // Porygon's beam versions are a Dev Mode choice: pick it with the DEV tab's buttons (row 1)
+    const [sp, label, beamV, hitV] = rows[k];
+    // Porygon's beam and hit versions are Dev Mode choices: pick them with the DEV tab's buttons
     if (sp === 'porygon') {
       await p.click('.sb-panel .tab:nth-child(4)');
-      await p.locator('.sb-dev-row').nth(0).locator('.opt').nth(label.includes('ribbon') ? 1 : 0).click();
+      await p.locator('.sb-dev-row').nth(0).locator('.opt').nth(beamV).click();
+      await p.locator('.sb-dev-row').nth(1).locator('.opt').nth(hitV).click();
     }
 
-    const x = P.x0 + 9 + k * 5, y = P.y0 + 58;
+    // past 8 rows, clear the field and reuse the first spots (the row further south is forest)
+    if (k >= 8) { await p.evaluate(() => window['pokemon-factions'].ctx.issue({ t: 'sbReset' })); await p.waitForTimeout(300); }
+    const x = P.x0 + 9 + (k % 8) * 5, y = P.y0 + 58;
     const ranged = sp === 'porygon';
     await place([[sp, 0, x, y], [ranged ? 'eevee' : sp, 1, x, y + (ranged ? 3 : 1)]]);
     const at = await aimAt(x, y + (ranged ? 1.5 : 0.5));

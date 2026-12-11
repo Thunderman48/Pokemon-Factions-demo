@@ -412,11 +412,12 @@ export const ko: Strings = {
     testFightLong: '공격할 수 있는 모든 포켓몬의 부대를 하나씩, 같은 적 줄과 마주 보게 화면 가운데에 배치합니다',
     devNote: '주인의 선택을 기다리는 항목입니다. 하나씩 써 보세요. 이번 세션에만 유지됩니다.',
     devLabels: {
-      porygonBeam: '폴리곤 빔',
+      porygonBeam: '폴리곤 빔', porygonHit: '폴리곤 피격',
       chaseWalk: '추격 이동 거리', reviveWait: '부활 대기', squadSizes: '분대 크기',
     } as Record<string, string>,
     devOptions: {
-      'porygonBeam.stream': '타일 흐름', 'porygonBeam.ribbon': '타일 띠',
+      'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
+      'porygonHit.grid': '텍스처 격자', 'porygonHit.burst': '사각 폭발', 'porygonHit.ring': '사각 고리', 'porygonHit.glitch': '글리치',
       'chaseWalk.6': '6칸', 'chaseWalk.8': '8칸', 'chaseWalk.10': '10칸',
       'reviveWait.1': '1초', 'reviveWait.2': '2초', 'reviveWait.3': '3초',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': '모두 15', 'squadSizes.all20': '모두 20',
