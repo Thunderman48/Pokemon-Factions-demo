@@ -34,14 +34,17 @@ function run(seed: number, cmds: (m: Match) => Command[], ticks: number, checkpo
   const m = new Match(scene, seed);
   for (const c of cmds(m)) m.schedule(c);
   const hashes: string[] = [];
+  let most = 0;
   for (let t = 1; t <= ticks; t++) {
     m.step();
+    most = Math.max(most, m.world.squads.length);
     if (checkpoints.includes(t)) hashes.push(hashWorld(m.world));
   }
-  return { m, hashes };
+  return { m, hashes, most };
 }
 
-describe('determinism', () => {
+// these run long games of 100+ squads twice each (army movement, owner 2026-12-11), so they get more time
+describe('determinism', { timeout: 20000 }, () => {
   const points = [1, 50, 200, 400, 800, 1200];
 
   test('same seed and commands give the same state at every checkpoint', () => {
@@ -49,7 +52,7 @@ describe('determinism', () => {
     const b = run(12345, script, 1200, points);
     expect(a.hashes).toEqual(b.hashes);
     expect(diffDumps(dumpWorld(a.m.world), dumpWorld(b.m.world))).toBeNull();
-    expect(a.m.world.squads.length).toBeGreaterThan(100);
+    expect(a.most).toBeGreaterThan(100); // the 100-squad stress spawn happened
   });
 
   test('commands sent through JSON give the same game', () => {

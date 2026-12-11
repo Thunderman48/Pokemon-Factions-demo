@@ -473,7 +473,7 @@ export class Hud {
       const pips = el('div', 'pips');
       pips.title = TEXT.membersLong;
       // big squads (the Dev Mode trial of 15 or 20) show the count only
-      if (max <= DATA.engine.ringMaxMembers) for (let k = 0; k < max; k++) pips.appendChild(el('span', k < s.members.length ? 'pip on' : 'pip'));
+      if (max <= DATA.engine.pipsMaxMembers) for (let k = 0; k < max; k++) pips.appendChild(el('span', k < s.members.length ? 'pip on' : 'pip'));
       pips.appendChild(el('span', 'pip-text', TEXT.members(s.members.length, max)));
       info.appendChild(pips);
     }

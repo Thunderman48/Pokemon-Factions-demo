@@ -413,6 +413,7 @@ export const en = {
     devLabels: {
       porygonBeam: 'Porygon beam', porygonHit: 'Porygon hit',
       chaseWalk: 'Chase walk limit', reviveWait: 'Revive wait', squadSizes: 'Squad sizes',
+      groupMove: 'Group move', pushing: 'Pushing', memberSpacing: 'Squad spread', squadGap: 'Squad gap',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
@@ -420,6 +421,10 @@ export const en = {
       'chaseWalk.6': '6 tiles', 'chaseWalk.8': '8 tiles', 'chaseWalk.10': '10 tiles',
       'reviveWait.1': '1 s', 'reviveWait.2': '2 s', 'reviveWait.3': '3 s',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': 'All 15', 'squadSizes.all20': 'All 20',
+      'groupMove.sc2': 'StarCraft II', 'groupMove.coh': 'Company of Heroes',
+      'pushing.idle': 'Idle only', 'pushing.fighting': 'Also fighting',
+      'memberSpacing.0.6': '0.6 tiles', 'memberSpacing.0.8': '0.8 tiles', 'memberSpacing.1': '1 tile',
+      'squadGap.0.5': '0.5 tiles', 'squadGap.1': '1 tile', 'squadGap.1.5': '1.5 tiles',
     } as Record<string, string>,
   },
   devButton: 'DEV',

@@ -2,7 +2,7 @@
 // network all go through here, so a match can be replayed (and checked) from its command list alone.
 // Coordinates are rounded to 1/256 tile when a command is made, so they survive any serialization exactly.
 import { DATA } from '../data';
-import type { World } from './world';
+import type { DevKey, World } from './world';
 
 export type Cmd =
   | { t: 'move'; squads: number[]; x: number; y: number }
@@ -23,8 +23,8 @@ export type Cmd =
   | { t: 'sbBlast'; x: number; y: number }
   | { t: 'sbSetRes'; team: number; res: [number, number, number] }
   | { t: 'sbSetTier'; team: number; tier: number }
-  /** Dev Mode trials (owner, 2026-12-11): squadSet, reviveCooldownSec, chaseWalkTiles. */
-  | { t: 'sbSetDev'; key: 'squadSet' | 'reviveCooldownSec' | 'chaseWalkTiles'; value: number | string }
+  /** Dev Mode trials (owner, 2026-12-11): squad sizes, revive wait, chase limit, and the army movement trials. */
+  | { t: 'sbSetDev'; key: DevKey; value: number | string }
   | { t: 'sbReset' };
 
 export interface Command {

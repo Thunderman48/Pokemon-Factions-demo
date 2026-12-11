@@ -414,6 +414,7 @@ export const ko: Strings = {
     devLabels: {
       porygonBeam: '폴리곤 빔', porygonHit: '폴리곤 피격',
       chaseWalk: '추격 이동 거리', reviveWait: '부활 대기', squadSizes: '분대 크기',
+      groupMove: '집단 이동', pushing: '밀어내기', memberSpacing: '분대 간격', squadGap: '분대 사이 거리',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
@@ -421,6 +422,10 @@ export const ko: Strings = {
       'chaseWalk.6': '6칸', 'chaseWalk.8': '8칸', 'chaseWalk.10': '10칸',
       'reviveWait.1': '1초', 'reviveWait.2': '2초', 'reviveWait.3': '3초',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': '모두 15', 'squadSizes.all20': '모두 20',
+      'groupMove.sc2': '스타크래프트 II', 'groupMove.coh': '컴퍼니 오브 히어로즈',
+      'pushing.idle': '대기 중만', 'pushing.fighting': '전투 중도',
+      'memberSpacing.0.6': '0.6칸', 'memberSpacing.0.8': '0.8칸', 'memberSpacing.1': '1칸',
+      'squadGap.0.5': '0.5칸', 'squadGap.1': '1칸', 'squadGap.1.5': '1.5칸',
     } as Record<string, string>,
   },
   devButton: 'DEV',

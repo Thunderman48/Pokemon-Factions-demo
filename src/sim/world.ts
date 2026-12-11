@@ -7,7 +7,7 @@
 import { attackTiming, canAttack, DATA, squadSets, squadSize, type SquadSet } from '../data';
 import { cos, dist2, len, sin, TAU } from './fmath';
 import type { GameMap } from './map';
-import { findPath, lineWalkable, nearestReachable, reachable } from './path';
+import { findPath, lineWalkable, nearestReachable, reachableCached } from './path';
 import { Rng } from './rng';
 import { SightField } from './sight';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
@@ -17,6 +17,7 @@ export const TICK_RATE = DATA.engine.tickRate;
 /** Seconds per tick. */
 export const DT = 1 / TICK_RATE;
 const C = DATA.combat;
+const E = DATA.engine;
 /** More than two members can move in one tick, each (walking at the catch-up speed and pushed apart): the slack in
  *  World.inReachOf's quick test. */
 const BOX_SLACK = 2 * (C.moveTilesPerSecond * DATA.engine.catchUpFactor + 1.6) * DT + 0.05;
@@ -91,6 +92,18 @@ export interface Squad {
   reinforceNext: number;
   /** No member comes back before this tick (owner, 2026-12-11: a short wait after a faint or a revive). */
   reviveReadyTick: number;
+  /** Army movement (owner, 2026-12-11). `body`: radius of the squad's formation in tiles (its slots plus half the
+   *  member spacing); squads keep the squad gap between bodies. `group`: the group move it last got (0: none);
+   *  `arrive`: how near its place counts as there when it is blocked (grows with the group). Stuck check: every
+   *  stuckTicks of walking it compares where it is with where it was (`wx, wy`); `stuck` counts the ticks of the
+   *  window and `stuckHits` the windows in a row with too little progress. */
+  body: number;
+  group: number;
+  arrive: number;
+  stuck: number;
+  stuckHits: number;
+  wx: number;
+  wy: number;
 }
 
 /** Match settings the Dev Mode trials change through a sandbox command (hashed, so they stay in sync). */
@@ -99,8 +112,18 @@ export interface DevSettings {
   reviveCooldownSec: number;
   /** Longest walk (tiles) to get an enemy in attack range that a squad still picks and chases on its own. */
   chaseWalkTiles: number;
+  /** Army movement trials (owner, 2026-12-11): how a group move places squads, which squads movers may push,
+   *  the spacing between a squad's members and the gap between squads (tiles). */
+  groupMove: 'sc2' | 'coh';
+  pushing: 'idle' | 'fighting';
+  memberSpacing: number;
+  squadGap: number;
 }
-export const defaultDevSettings = (): DevSettings => ({ squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec, chaseWalkTiles: C.chaseWalkTiles });
+export type DevKey = keyof DevSettings;
+export const defaultDevSettings = (): DevSettings => ({
+  squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec, chaseWalkTiles: C.chaseWalkTiles,
+  groupMove: 'sc2', pushing: 'idle', memberSpacing: E.memberSpacingTiles, squadGap: E.squadGapTiles,
+});
 
 export interface Projectile {
   id: number;
@@ -155,6 +178,8 @@ export class World {
   /** Ticks run so far. */
   tick = 0;
   nextId = 1;
+  /** Id for the next group move (squads of one move share it, for arriving together). */
+  nextGroup = 1;
   readonly rng: Rng;
   private stress: NonNullable<SceneDef['stress']>;
   private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number; src: HitSource | null }[] = [];
@@ -183,46 +208,58 @@ export class World {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0,
+      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y,
     };
-    sq.slots = this.makeSlots(count);
+    this.setSlots(sq, count);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
     this.squads.push(sq);
     this.squadById.set(sq.id, sq);
     return sq;
   }
 
-  /** Formation offsets for a squad of `count`: a loose ring around the centre with a little jitter; bigger squads
-   *  (the Dev Mode trial of 15 or 20) fill rings outward at the same spacing so they don't pile up. */
+  /** Formation offsets for a squad of `count` (owner, 2026-12-11: spread out, not a clump): members stand the member
+   *  spacing apart. Up to 6: one ring whose neighbours are that far apart; more (the trial of 15 or 20): one in the
+   *  middle, then rings of 6, 12, 18… Each place gets a little jitter so squads don't look stamped out. */
   private makeSlots(count: number): { ox: number; oy: number }[] {
-    const r = DATA.engine.clusterRadiusTiles;
-    const slots: { ox: number; oy: number }[] = [];
-    if (count <= DATA.engine.ringMaxMembers) {
-      for (let k = 0; k < count; k++) {
-        const a = (k / count) * TAU + this.rng.next() * 0.8;
-        const d = count === 1 ? 0 : r * (0.55 + this.rng.next() * 0.45);
-        slots.push({ ox: cos(a) * d, oy: sin(a) * d });
-      }
+    const s = this.dev.memberSpacing, slots: { ox: number; oy: number }[] = [];
+    const jit = () => (this.rng.next() - 0.5) * s * 0.2;
+    if (count === 1) return [{ ox: 0, oy: 0 }];
+    if (count <= 6) {
+      const r = s / (2 * sin(TAU / (2 * count))), turn = this.rng.next() * TAU;
+      for (let k = 0; k < count; k++) { const a = turn + (k / count) * TAU; slots.push({ ox: cos(a) * r + jit(), oy: sin(a) * r + jit() }); }
       return slots;
     }
-    // rings: 1 in the middle, then 6, 12, 18… at the member spacing, each with a little jitter
-    const gap = DATA.engine.bigSquadSpacingTiles;
-    slots.push({ ox: 0, oy: 0 });
+    slots.push({ ox: jit(), oy: jit() });
     for (let ring = 1; slots.length < count; ring++) {
-      const n = Math.min(6 * ring, count - slots.length);
-      const turn = this.rng.next();
+      const n = Math.min(6 * ring, count - slots.length), turn = this.rng.next();
       for (let k = 0; k < n; k++) {
         const a = ((k + turn) / n) * TAU;
-        const d = gap * ring * (0.9 + this.rng.next() * 0.2);
-        slots.push({ ox: cos(a) * d, oy: sin(a) * d });
+        slots.push({ ox: cos(a) * s * ring + jit(), oy: sin(a) * s * ring + jit() });
       }
     }
     return slots;
   }
 
+  /** New formation places for a squad, and its body radius from them. */
+  private setSlots(sq: Squad, count: number) {
+    sq.slots = this.makeSlots(count);
+    let r = 0;
+    for (const q of sq.slots) r = Math.max(r, len(q.ox, q.oy));
+    sq.body = r + this.dev.memberSpacing / 2;
+  }
+
   /** Dev Mode trial settings (sandbox command). A new squad-size set resizes every squad at once, keeping its
    *  HP percentage, the way the wiki has evolving work (wiki/Units-and-Skills.md). */
   setDev(key: string, value: number | string) {
-    if (key === 'squadSet' && typeof value === 'string' && (squadSets() as string[]).includes(value)) {
+    const d = this.dev;
+    if (key === 'groupMove' && (value === 'sc2' || value === 'coh')) d.groupMove = value;
+    else if (key === 'pushing' && (value === 'idle' || value === 'fighting')) d.pushing = value;
+    else if ((key === 'memberSpacing' || key === 'squadGap') && typeof value === 'number' && value >= 0.2 && value <= 4) {
+      if (d[key] === value) return;
+      d[key] = value;
+      // new formations at the new spacing; members keep their places' numbers
+      if (key === 'memberSpacing') for (const sq of this.squads) this.setSlots(sq, sq.slots.length);
+    } else if (key === 'squadSet' && typeof value === 'string' && (squadSets() as string[]).includes(value)) {
       if (this.dev.squadSet === value) return;
       this.dev.squadSet = value as SquadSet;
       for (const sq of [...this.squads]) this.resize(sq, squadSize(sq.species, this.dev.squadSet));
@@ -234,7 +271,7 @@ export class World {
     const frac = sq.hp / sq.maxHp;
     sq.maxHp = count * C.memberHp;
     sq.hp = sq.maxHp * frac;
-    sq.slots = this.makeSlots(count);
+    this.setSlots(sq, count);
     const alive = Math.min(count, Math.ceil(sq.hp / C.memberHp));
     // the extra members go back to their balls; the kept ones take the first places
     while (sq.members.length > alive) this.faint(sq.members[sq.members.length - 1]);
@@ -248,7 +285,9 @@ export class World {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
       cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [],
     };
-    if (!this.map.walkable(Math.floor(m.x), Math.floor(m.y))) { m.x = sq.x; m.y = sq.y; }
+    // a place in a wall, on another level or behind a cliff from the centre: it starts at the centre
+    const [ti, tj] = this.map.tileAt(m.x, m.y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
+    if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, m.x, m.y, 0)) { m.x = sq.x; m.y = sq.y; }
     m.z = this.map.heightAt(m.x, m.y);
     m.px = m.x; m.py = m.y; m.pz = m.z;
     sq.members.push(m);
@@ -261,27 +300,99 @@ export class World {
 
   // ---------- orders (called by applyCommand only) ----------
 
-  /** Path every squad to its own free tile near a point. */
-  private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void) {
+  /** Group moves (owner, 2026-12-11: an army over a wide area, not a ball). Works out each squad's own place for
+   *  the group, by the Dev Mode choice, and paths it there:
+   *  - StarCraft II: a group spread wider than the magic box that is sent outside its own area keeps its shape
+   *    (squeezed if very wide); otherwise the squads gather round the click in rings, a squad gap apart;
+   *  - Company of Heroes: rows across the way the group moves, wider than deep, front squads in front.
+   *  A single squad goes to the exact point. */
+  private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void, fresh = true) {
+    const n = squads.length;
+    if (!n) return;
+    const places = n === 1 ? new Map([[squads[0].id, { x, y }]]) : this.groupPlaces(squads, x, y);
+    const group = n > 1 ? this.nextGroup++ : 0;
+    const arrive = E.arriveBaseTiles + (n > 1 ? E.arrivePerSqrtSquad * Math.sqrt(n) : 0);
     const used = new Set<number>();
-    // nearest squad first; ties by id
-    const sorted = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y) || a.id - b.id);
     const masks = new Map<number, Uint8Array>();
-    for (const sq of sorted) {
-      const si = Math.floor(sq.x), sj = Math.floor(sq.y);
+    // squads in id order (places are already decided, so the order only settles who gets a shared tile)
+    for (const sq of [...squads].sort((a, b) => a.id - b.id)) {
+      const want = places.get(sq.id)!;
+      const [si, sj] = this.map.tileAt(sq.x, sq.y);
       const key = sj * this.map.n + si;
       let mask = masks.get(key);
-      if (!mask) { mask = reachable(this.map, si, sj); masks.set(key, mask); }
-      const dest = nearestReachable(this.map, mask, x, y, used);
-      if (!dest) continue;
-      used.add(dest.j * this.map.n + dest.i);
-      const path = findPath(this.map, si, sj, dest.i, dest.j);
+      if (!mask) { mask = reachableCached(this.map, si, sj); masks.set(key, mask); }
+      // its place, if it can get there; else the nearest tile it can reach that no other squad took
+      const wi = Math.floor(want.x), wj = Math.floor(want.y), wk = wj * this.map.n + wi;
+      let dest: { x: number; y: number }, di: number, dj: number;
+      if (this.map.inside(wi, wj) && mask[wk] && !used.has(wk)) { dest = want; di = wi; dj = wj; }
+      else {
+        const t = nearestReachable(this.map, mask, want.x, want.y, used);
+        if (!t) continue;
+        dest = { x: t.i + 0.5, y: t.j + 0.5 }; di = t.i; dj = t.j;
+      }
+      used.add(dj * this.map.n + di);
+      const path = findPath(this.map, si, sj, di, dj);
       if (!path) continue;
-      // finish at the exact click point when the squad is the one that got the clicked tile
-      if (dest.i === Math.floor(x) && dest.j === Math.floor(y) && path.length) path[path.length - 1] = { x, y };
+      if (path.length) path[path.length - 1] = { x: dest.x, y: dest.y };
       sq.path = path;
-      set(sq, { x: dest.i + 0.5, y: dest.j + 0.5 });
+      if (fresh) { sq.group = group; sq.arrive = arrive; }
+      sq.stuck = 0; sq.stuckHits = 0; sq.wx = sq.x; sq.wy = sq.y;
+      set(sq, dest);
     }
+  }
+
+  /** Each squad's place in a group move (see pathTo). Deterministic: sorts break ties by id. */
+  private groupPlaces(squads: Squad[], x: number, y: number): Map<number, { x: number; y: number }> {
+    const n = squads.length, out = new Map<number, { x: number; y: number }>();
+    let cx = 0, cy = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, body = 0;
+    for (const sq of squads) {
+      cx += sq.x; cy += sq.y; body = Math.max(body, sq.body);
+      x0 = Math.min(x0, sq.x); y0 = Math.min(y0, sq.y); x1 = Math.max(x1, sq.x); y1 = Math.max(y1, sq.y);
+    }
+    cx /= n; cy /= n;
+    const step = 2 * body + this.dev.squadGap;
+    if (this.dev.groupMove === 'coh') {
+      // rows across the move direction (Company of Heroes)
+      let ux = x - cx, uy = y - cy;
+      const l = len(ux, uy);
+      if (l < 0.001) { ux = 0; uy = 1; } else { ux /= l; uy /= l; }
+      const vx = -uy, vy = ux;
+      const cols = Math.min(n, Math.ceil(Math.sqrt(n * E.blockAspect)));
+      // front squads (furthest along the move) take the front row; inside a row, left to right
+      const along = [...squads].sort((a, b) => (b.x * ux + b.y * uy) - (a.x * ux + a.y * uy) || a.id - b.id);
+      for (let r = 0; r * cols < n; r++) {
+        const row = along.slice(r * cols, r * cols + cols).sort((a, b) => (a.x * vx + a.y * vy) - (b.x * vx + b.y * vy) || a.id - b.id);
+        row.forEach((sq, c) => {
+          const o = (c - (row.length - 1) / 2) * step;
+          out.set(sq.id, { x: x + vx * o - ux * r * step, y: y + vy * o - uy * r * step });
+        });
+      }
+      return out;
+    }
+    // StarCraft II: the magic box
+    const spread = Math.max(x1 - x0, y1 - y0);
+    const outside = x < x0 || x > x1 || y < y0 || y > y1;
+    if (spread > E.magicBoxMinTiles && outside) {
+      const k = Math.min(1, E.magicBoxMaxTiles / spread);
+      for (const sq of squads) out.set(sq.id, { x: x + (sq.x - cx) * k, y: y + (sq.y - cy) * k });
+      return out;
+    }
+    // rings round the click, a squad gap apart: 1 in the middle, then 6, 12, …; nearest squads choose first
+    const spots: { x: number; y: number }[] = [{ x, y }];
+    for (let ring = 1; spots.length < n; ring++) {
+      const m = 6 * ring;
+      for (let k = 0; k < m; k++) { const a = (k / m) * TAU; spots.push({ x: x + cos(a) * step * ring, y: y + sin(a) * step * ring }); }
+    }
+    spots.length = n;
+    const free = spots.map(() => true);
+    const order = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y) || a.id - b.id);
+    for (const sq of order) {
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < n; k++) if (free[k]) { const d = dist2(sq.x, sq.y, spots[k].x, spots[k].y); if (d < bd) { bd = d; best = k; } }
+      free[best] = false;
+      out.set(sq.id, spots[best]);
+    }
+    return out;
   }
 
   private clearFight(sq: Squad) {
@@ -371,7 +482,7 @@ export class World {
 
   private repathToTarget(sq: Squad, target: Squad) {
     const si = Math.floor(sq.x), sj = Math.floor(sq.y);
-    const mask = reachable(this.map, si, sj);
+    const mask = reachableCached(this.map, si, sj);
     const dest = nearestReachable(this.map, mask, target.x, target.y);
     sq.path = dest ? findPath(this.map, si, sj, dest.i, dest.j) ?? [] : [];
     sq.repathAt = this.tick + DATA.engine.repathTicks;
@@ -473,7 +584,7 @@ export class World {
     const st = this.stress;
     // flood from the walkable tile nearest the player's spot (the spot itself may hold a building or a tree)
     const [bi, bj] = this.nearestWalkable(ox + st.player.x, oy + st.player.y);
-    const baseMask = reachable(this.map, bi, bj);
+    const baseMask = reachableCached(this.map, bi, bj);
     for (let k = 0; k < count; k++) {
       const team = k % 2 === 0 ? PLAYER : ENEMY;
       const list = team === PLAYER ? mine : theirs;
@@ -602,7 +713,9 @@ export class World {
       cell.push(m);
     }
     for (const sq of this.squads) this.stepSquad(sq);
+    this.resolveSquads();
     this.navBudget = DATA.engine.navPathsPerTick;
+    this.buildAttackers();
     for (const m of this.members) this.stepMember(m);
     this.stepProjectiles();
     // hits land after everyone has moved, in the order they happened (member id order)
@@ -686,8 +799,9 @@ export class World {
     if (target) {
       if (sq.order?.type === 'hold') { sq.path = []; return; }
       // walk toward the target until close, then the members close in on their own
-      // (close by walking too: across a cliff it keeps walking round by the stairs)
-      const close = this.reach(sq) + 1;
+      // (close by walking too: across a cliff it keeps walking round by the stairs). Bodies count: the edges of
+      // two spread-out squads are close well before their centres are
+      const close = this.reach(sq) + 1 + Math.max(0, sq.body + target.body - this.dev.memberSpacing);
       if (dist2(sq.x, sq.y, target.x, target.y) <= close * close && this.walkToReach(sq, target) <= 1) {
         sq.path = [];
         // the squad centre follows its members while they fight, so the formation re-forms where they are
@@ -704,8 +818,8 @@ export class World {
       if (before !== sq.engaged || this.tick >= sq.repathAt) this.repathToTarget(sq, target);
     } else if (before) {
       // the fight is over: attack-move and patrol carry on, others stand where they are
-      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {});
-      else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
+      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {}, false);
+      else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {}, false);
       else sq.path = [];
     }
     this.walk(sq);
@@ -713,7 +827,7 @@ export class World {
       if (o?.type === 'move' || o?.type === 'moveOnly' || o?.type === 'attackMove') sq.order = null;
       else if (o?.type === 'patrol') {
         o.leg = o.leg ? 0 : 1;
-        this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
+        this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {}, false);
       }
     }
   }
@@ -741,30 +855,43 @@ export class World {
     if (m.hitTick === this.tick) this.release(m);
 
     if (fighting) {
-      const e = this.memberTarget(m, targetSquad);
+      const melee = DATA.species[sq.species]?.attack !== 'ranged';
+      const e = melee ? this.duelTarget(m, targetSquad) : this.memberTarget(m, targetSquad);
       if (e) {
         const reach = this.reach(sq);
         const dx = e.x - m.x, dy = e.y - m.y;
         const d = len(dx, dy);
+        // melee: its own spot round the target (face to face in a duel; extras on other sides); ranged: in range
+        const [sx, sy] = melee ? this.meleeSpot(m, e, reach) : [e.x - (dx / (d || 1)) * reach * E.meleeStandShare, e.y - (dy / (d || 1)) * reach * E.meleeStandShare];
         if (d <= reach) {
           m.fx = dx; m.fy = dy;
-          tx = m.x; ty = m.y;
           if (m.cooldown <= 0 && m.hitTick < this.tick) this.startAttack(m, e);
+          // in reach: ranged and holding members stand; melee members edge to their spot between swings
+          if (melee && sq.order?.type !== 'hold') { tx = sx; ty = sy; } else { tx = m.x; ty = m.y; }
         } else if (sq.order?.type === 'hold') {
           tx = m.x; ty = m.y;
-        } else {
-          tx = e.x - (dx / d) * reach * 0.8;
-          ty = e.y - (dy / d) * reach * 0.8;
-        }
+        } else { tx = sx; ty = sy; }
       } else { tx = m.x; ty = m.y; }
     } else {
       const s = sq.slots[m.slot] ?? { ox: 0, oy: 0 };
       tx = sq.x + s.ox;
       ty = sq.y + s.oy;
-      // offset spot inside a wall or on another level (cut cliff corners count as low ground): follow the centre
-      const [ti, tj] = map.tileAt(tx, ty);
+      // offset spot inside a wall or on another level (cut cliff corners count as low ground): the furthest point
+      // toward it that is fine (so a spot just past an edge doesn't send the member back to the centre)
       const [si, sj] = map.tileAt(sq.x, sq.y);
-      if (!map.walkable(ti, tj) || (map.conn(ti, tj) & map.conn(si, sj)) === 0 || !lineWalkable(map, sq.x, sq.y, tx, ty, 0)) { tx = sq.x; ty = sq.y; }
+      const fine = (x: number, y: number) => {
+        const [ti, tj] = map.tileAt(x, y);
+        return map.walkable(ti, tj) && (map.conn(ti, tj) & map.conn(si, sj)) !== 0 && lineWalkable(map, sq.x, sq.y, x, y, 0);
+      };
+      if (!fine(tx, ty)) {
+        let f = 0.75;
+        while (f > 0 && !fine(sq.x + s.ox * f, sq.y + s.oy * f)) f -= 0.25;
+        if (f > 0) { tx = sq.x + s.ox * f; ty = sq.y + s.oy * f; }
+        // nothing toward its spot is fine (the centre is crossing a cut corner): a member that is itself fine and
+        // near holds for the tick instead of running back to the centre
+        else if (fine(m.x, m.y) && dist2(m.x, m.y, sq.x, sq.y) <= sq.body * sq.body) { tx = m.x; ty = m.y; }
+        else { tx = sq.x; ty = sq.y; }
+      }
     }
     // members stand still while their attack animation plays
     const swinging = m.atkStart >= 0 && this.tick < m.atkStart + this.swingTicks(m);
@@ -782,7 +909,9 @@ export class World {
     }
 
     // separation from nearby members
-    const sep = DATA.engine.separationTiles;
+    // in a fight, members keep a full member spacing from everyone but their own opponent, so duels stand apart
+    // as separate fights (owner, 2026-12-11: a clash, not a ball)
+    const sep = this.dev.memberSpacing * (fighting ? E.fightSeparationShare : E.separationShare), hard = this.dev.memberSpacing * E.memberCollideShare;
     const n = map.n;
     const ci = Math.floor(m.x), cj = Math.floor(m.y);
     let px = 0, py = 0;
@@ -793,6 +922,7 @@ export class World {
         for (const o of cell) {
           // fainted members are out of the game at once: nothing collides with them (owner, 2026-12-07)
           if (o === m || !this.memberById.has(o.id)) continue;
+          if (fighting && (o.id === m.targetId || o.targetId === m.id)) continue;
           const ex = m.x - o.x, ey = m.y - o.y;
           const d2 = ex * ex + ey * ey;
           if (d2 >= sep * sep) continue;
@@ -809,7 +939,28 @@ export class World {
       my += (py / pushLen) * ps;
     }
 
-    const moved = this.tryMove(m, mx, my);
+    // a member settled near its spot ignores tiny nudges (no shuffling against a wall or a neighbour)
+    if (!fighting && !m.nav.length && dist < 0.3 && len(mx, my) < E.settleTiles) { mx = 0; my = 0; }
+    // collisions (owner, 2026-12-11): where it is about to stand is moved out of any other member's hard limit by
+    // its half of the overlap; the other takes the other half on its own step, so a walker squeezing past a
+    // standing member bumps it aside instead of being stopped dead (taken even mid-swing)
+    let nx = m.x + mx, ny = m.y + my;
+    for (let j = cj - 1; j <= cj + 1; j++)
+      for (let i = ci - 1; i <= ci + 1; i++) {
+        const cell = this.grid.get(j * n + i);
+        if (!cell) continue;
+        for (const o of cell) {
+          if (o === m || !this.memberById.has(o.id)) continue;
+          const ex = nx - o.x, ey = ny - o.y, d2 = ex * ex + ey * ey;
+          if (d2 >= hard * hard) continue;
+          const d = Math.sqrt(d2);
+          const to = (d + hard) / 2;
+          if (d > 0.001) { nx = o.x + (ex / d) * to; ny = o.y + (ey / d) * to; }
+          else { nx = o.x + (m.id < o.id ? -to : to); }
+        }
+      }
+    mx = nx - m.x; my = ny - m.y;
+    const moved = this.tryMove(m, mx, my, !fighting && !m.nav.length && dist < 0.6);
     if (!swinging && !fighting && dist > 0.03 && len(moved.x, moved.y) > 0.0005) { m.fx = dx; m.fy = dy; }
     m.z = map.heightAt(m.x, m.y);
   }
@@ -864,6 +1015,254 @@ export class World {
     return list;
   }
 
+  // ---------- army movement (owner, 2026-12-11: real RTS methods, so a big army spreads out, not a ball) ----------
+
+  /** May this squad be pushed out of a team-mate's way (StarCraft II: idle squads; Dev Mode: fighting ones too)?
+   *  Squads on Hold never are. */
+  private pushable(sq: Squad) {
+    if (sq.path.length || sq.order?.type === 'hold') return false;
+    return !sq.engaged || this.dev.pushing === 'fighting';
+  }
+
+  /** Moves a squad centre, sliding along walls and cliffs (never onto another level). A fighting squad's members
+   *  are moved with it (its centre follows them). */
+  private moveCentre(sq: Squad, dx: number, dy: number) {
+    const map = this.map;
+    const ok = (x: number, y: number) => {
+      const [ai, aj] = map.tileAt(sq.x, sq.y), [bi, bj] = map.tileAt(x, y);
+      if (ai === bi && aj === bj) return true;
+      if (Math.abs(ai - bi) > 1 || Math.abs(aj - bj) > 1) return false;
+      return map.canStep(ai, aj, bi, bj);
+    };
+    let mx = 0, my = 0;
+    if (ok(sq.x + dx, sq.y + dy)) { mx = dx; my = dy; }
+    else if (ok(sq.x + dx, sq.y)) mx = dx;
+    else if (ok(sq.x, sq.y + dy)) my = dy;
+    sq.x += mx; sq.y += my;
+    if (sq.engaged && (mx || my)) for (const m of sq.members) this.tryMove(m, mx, my);
+  }
+
+  /** How far a squad still has to walk along its path (tiles). */
+  private remaining(sq: Squad) {
+    let l = 0, x = sq.x, y = sq.y;
+    for (const p of sq.path) { l += len(p.x - x, p.y - y); x = p.x; y = p.y; }
+    return l;
+  }
+
+  /** Squads keep a gap between their bodies (owner, 2026-12-11), StarCraft II style:
+   *  - collisions: overlapping squads are pushed apart; separation: walking team-mates also drift apart a little
+   *    before they touch;
+   *  - transitive bumping: a walking squad pushes your squads that may be pushed (idle; Dev Mode: fighting too) out
+   *    of its way, and a pushed squad counts as moving, so it pushes the next;
+   *  - squads that can't be pushed (Hold, enemies, fighting squads under the idle rule, team-mates of the same group
+   *    move that have arrived) block: the walker is pushed out and slides round them;
+   *  - arrival: a blocked walker within its group's arrival radius of its place stops there; a walker that hardly
+   *    moves for a while re-plans, and gives up near its place.
+   *  Enemy squads that are fighting are left to their members (they mix in duels). Pairs in id order. */
+  private resolveSquads() {
+    const gap = this.dev.squadGap;
+    const active = new Set<number>();
+    for (const sq of this.squads) if (sq.path.length) active.add(sq.id);
+    const blocked = new Set<number>();
+    let maxBody = 0.5;
+    for (const sq of this.squads) maxBody = Math.max(maxBody, sq.body);
+    const cell = Math.ceil((2 * maxBody + gap) * 1.3);
+    const n = Math.ceil(this.map.n / cell) + 1;
+    for (let pass = 0; pass < 2; pass++) {
+      const grid = new Map<number, Squad[]>();
+      for (const sq of this.squads) {
+        const k = Math.floor(sq.y / cell) * n + Math.floor(sq.x / cell);
+        let c = grid.get(k);
+        if (!c) grid.set(k, (c = []));
+        c.push(sq);
+      }
+      for (const a of this.squads) {
+        const ci = Math.floor(a.x / cell), cj = Math.floor(a.y / cell);
+        for (let j = cj - 1; j <= cj + 1; j++)
+          for (let i = ci - 1; i <= ci + 1; i++) {
+            const c = grid.get(j * n + i);
+            if (c) for (const b of c) if (b.id > a.id) this.squadPair(a, b, gap, active, blocked);
+          }
+      }
+    }
+    for (const sq of this.squads) {
+      if (!sq.path.length) { sq.stuck = 0; sq.stuckHits = 0; sq.wx = sq.x; sq.wy = sq.y; continue; }
+      // blocked near its place: there (arrival radius scaling: a bigger group stops further out)
+      if (blocked.has(sq.id) && this.remaining(sq) <= 2 * sq.arrive) { sq.path = []; continue; }
+      if (++sq.stuck < E.stuckTicks) continue;
+      // a window of walking with too little progress (also catches being shoved back and forth)
+      const little = len(sq.x - sq.wx, sq.y - sq.wy) < sq.speed * DT * E.stuckTicks * E.stuckMoveShare;
+      sq.stuck = 0; sq.wx = sq.x; sq.wy = sq.y;
+      if (!little) { sq.stuckHits = 0; continue; }
+      sq.stuckHits++;
+      if (sq.stuckHits >= 3 || this.remaining(sq) <= 2 * sq.arrive) { sq.path = []; continue; }
+      // re-plan from where it was pushed to
+      const end = sq.path[sq.path.length - 1];
+      const [si, sj] = this.map.tileAt(sq.x, sq.y);
+      const p = findPath(this.map, si, sj, Math.floor(end.x), Math.floor(end.y));
+      if (p && p.length) { p[p.length - 1] = end; sq.path = p; }
+    }
+  }
+
+  private squadPair(a: Squad, b: Squad, gap: number, active: Set<number>, blocked: Set<number>) {
+    const same = a.team === b.team;
+    if (!same && (a.engaged || b.engaged)) return;
+    let dx = b.x - a.x, dy = b.y - a.y;
+    const minD = a.body + b.body + gap, soft = minD * 1.3;
+    if (dx * dx + dy * dy >= soft * soft) return;
+    let d = len(dx, dy);
+    if (d < 1e-6) { dx = 1; dy = 0; d = 1e-6; } // exactly on top: apart along x (the lower id goes west)
+    const ux = dx / d, uy = dy / d;
+    const aAct = active.has(a.id), bAct = active.has(b.id);
+    // separation steering: walking squads drift apart a little each tick (no hard shove, so a group walking
+    // together doesn't hold itself back; their members still never overlap)
+    if (aAct && bAct) {
+      // a group walking to its places is already spread by them: only squads of different moves steer apart
+      if (a.group > 0 && a.group === b.group) return;
+      // stronger the closer they are, at most squadSoftSep of a walking step each
+      const k = ((soft - d) / soft) * Math.min(a.speed, b.speed) * DT * E.squadSoftSep;
+      this.moveCentre(a, -ux * k, -uy * k); this.moveCentre(b, ux * k, uy * k);
+      return;
+    }
+    if (d >= minD) return;
+    const o = minD - d;
+    // who gives way: a squad of the same group move that has arrived isn't bumped by a group-mate that is near its
+    // own place (StarCraft II's arrival chain: that one stops instead); further out it is bumped like any idle squad
+    const arrivedMate = (w: Squad, s: Squad) => same && w.group > 0 && w.group === s.group && !s.path.length && this.remaining(w) <= 2 * w.arrive;
+    const canPush = (w: Squad, s: Squad) => same && !arrivedMate(w, s) && (active.has(s.id) || this.pushable(s));
+    if (aAct && !bAct) {
+      if (canPush(a, b)) { this.moveCentre(b, ux * o, uy * o); active.add(b.id); }
+      else { this.slide(a, -ux, -uy, o); blocked.add(a.id); }
+      return;
+    }
+    if (bAct && !aAct) {
+      if (canPush(b, a)) { this.moveCentre(a, -ux * o, -uy * o); active.add(a.id); }
+      else { this.slide(b, ux, uy, o); blocked.add(b.id); }
+      return;
+    }
+    // neither walking: team-mates that may be pushed settle apart, a little each tick (at most squadSoftSep of a
+    // walking step), so squads placed on top of each other spread out smoothly
+    if (!same) return;
+    const pa = this.pushable(a), pb = this.pushable(b);
+    const k = Math.min(o, Math.min(a.speed, b.speed) * DT * E.squadSoftSep);
+    if (pa && pb) { this.moveCentre(a, -ux * k / 2, -uy * k / 2); this.moveCentre(b, ux * k / 2, uy * k / 2); }
+    else if (pa) this.moveCentre(a, -ux * k, -uy * k);
+    else if (pb) this.moveCentre(b, ux * k, uy * k);
+  }
+
+  /** A walker pushed out of a squad it can't move (along (nx, ny) by o), plus a sideways step toward the side its
+   *  path already leans, so it slides round instead of stopping dead. */
+  private slide(sq: Squad, nx: number, ny: number, o: number) {
+    let tx = -ny, ty = nx;
+    const p = sq.path[0];
+    if (p && (p.x - sq.x) * tx + (p.y - sq.y) * ty < 0) { tx = -tx; ty = -ty; }
+    const t = Math.min(o, sq.speed * DT) * E.squadTangent;
+    this.moveCentre(sq, nx * o + tx * t, ny * o + ty * t);
+  }
+
+  /** Melee members going for each enemy member this tick, in id order (for duels and surround spots). */
+  private attackers = new Map<number, number[]>();
+  /** Surround spots taken round each enemy member this tick. */
+  private spotsTaken = new Map<number, Set<number>>();
+
+  private buildAttackers() {
+    this.attackers.clear();
+    this.spotsTaken.clear();
+    for (const m of this.members)
+      if (m.targetId && m.squad.engaged && DATA.species[m.squad.species]?.attack !== 'ranged') this.addAttacker(m.targetId, m.id);
+  }
+
+  private addAttacker(target: number, id: number) {
+    let l = this.attackers.get(target);
+    if (!l) this.attackers.set(target, (l = []));
+    if (l.includes(id)) return;
+    let k = l.length;
+    while (k > 0 && l[k - 1] > id) k--;
+    l.splice(k, 0, id);
+  }
+
+  private dropAttacker(target: number, id: number) {
+    const l = this.attackers.get(target);
+    if (l) { const k = l.indexOf(id); if (k >= 0) l.splice(k, 1); }
+  }
+
+  private setTarget(m: Member, id: number) {
+    if (m.targetId === id) return;
+    if (m.targetId) this.dropAttacker(m.targetId, m.id);
+    m.targetId = id;
+    if (id && DATA.species[m.squad.species]?.attack !== 'ranged') this.addAttacker(id, m.id);
+  }
+
+  /** Is this member in a duel (its target goes for it too)? */
+  private dueling(m: Member) {
+    const t = this.memberById.get(m.targetId);
+    return !!t && t.targetId === m.id;
+  }
+
+  /** Melee: 1v1 where it can (owner, 2026-12-11; Dawn of War IV), so a clash reads as many fights side by side:
+   *  a member keeps its target while it lives and stays in reach of the squad's choices; otherwise it takes the
+   *  nearest enemy member nobody is fighting yet (else the one with fewest attackers), fighters before workers.
+   *  A melee enemy that isn't in a duel answers, so the two face each other. An Attack order or box attack keeps
+   *  it to that squad. */
+  private duelTarget(m: Member, targetSquad: Squad): Member | undefined {
+    const sq = m.squad, o = sq.order;
+    const fixed = o?.type === 'attack' || o?.type === 'attackList';
+    const hold = o?.type === 'hold';
+    const list = fixed ? [{ t: targetSquad, walk: 0, fighter: true }] : this.candidates(sq, hold);
+    const cur = this.memberById.get(m.targetId);
+    if (cur && list.some((c) => c.t === cur.squad) && (canAttack(cur.squad.species) || !list.some((c) => c.fighter))) return cur;
+    let best: Member | undefined, bf = false, bn = Infinity, bd = Infinity;
+    for (const c of list) {
+      if (bf && !c.fighter) continue;
+      for (const e of c.t.members) {
+        const taken = this.attackers.get(e.id)?.length ?? 0;
+        const d = c.walk + Math.sqrt(dist2(m.x, m.y, e.x, e.y));
+        if ((c.fighter && !bf) || (c.fighter === bf && (taken < bn || (taken === bn && d < bd)))) { best = e; bf = c.fighter; bn = taken; bd = d; }
+      }
+    }
+    this.setTarget(m, best ? best.id : 0);
+    // the enemy answers if it is melee, not already in a duel, and free to fight this squad
+    if (best && DATA.species[best.squad.species]?.attack !== 'ranged' && canAttack(best.squad.species) && !this.dueling(best)) {
+      const eo = best.squad.order;
+      const tied = (eo?.type === 'attack' && eo.target !== sq.id) || (eo?.type === 'attackList' && !eo.targets.includes(sq.id)) || eo?.type === 'moveOnly';
+      if (!tied) this.setTarget(best, m.id);
+    }
+    return best;
+  }
+
+  /** Where a melee member stands to fight `e`: in a duel, face to face on its own side; extras take free spots round
+   *  the target (surroundSpots of them, then a second ring between them), nearest first, claimed in id order. */
+  private meleeSpot(m: Member, e: Member, reach: number): [number, number] {
+    const r = reach * E.meleeStandShare;
+    const list = this.attackers.get(e.id) ?? [];
+    const partner = this.memberById.get(e.targetId);
+    const anchor = partner && partner.targetId === e.id && list.includes(partner.id) ? partner : this.memberById.get(list[0] ?? m.id) ?? m;
+    // a duel faces along the line between the two squads, so the duels stand side by side along a front (a clash,
+    // not a ball); otherwise the first attacker keeps the side it came from
+    const duel = anchor.targetId === e.id && e.targetId === anchor.id;
+    let ux = duel ? anchor.squad.x - e.squad.x : anchor.x - e.x, uy = duel ? anchor.squad.y - e.squad.y : anchor.y - e.y;
+    let l = len(ux, uy);
+    if (l < 1e-6) { ux = anchor.x - e.x; uy = anchor.y - e.y; l = len(ux, uy); }
+    if (l < 1e-6) { ux = 0; uy = 1; } else { ux /= l; uy /= l; }
+    if (anchor === m) return [e.x + ux * r, e.y + uy * r];
+    let taken = this.spotsTaken.get(e.id);
+    if (!taken) this.spotsTaken.set(e.id, (taken = new Set()));
+    const S = E.surroundSpots;
+    let best = -1, bd = Infinity, bx = e.x + ux * r, by = e.y + uy * r;
+    for (let j = 1; j < 2 * S; j++) {
+      if (taken.has(j)) continue;
+      // spots 1..S-1 every 360/S degrees from the anchor; then S.. 2S-1 halfway between
+      const a = j < S ? (j / S) * TAU : ((j - S + 0.5) / S) * TAU;
+      const c = cos(a), sn = sin(a);
+      const x = e.x + (ux * c - uy * sn) * r, y = e.y + (ux * sn + uy * c) * r;
+      const d = dist2(m.x, m.y, x, y);
+      if (d < bd) { bd = d; best = j; bx = x; by = y; }
+      if (j === S - 1 && best >= 0) break; // the first ring has room: use it
+    }
+    if (best >= 0) taken.add(best);
+    return [bx, by];
+  }
+
   /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
    *  workers, looked at again every few ticks so a closer enemy takes over. An Attack order (or a box attack)
    *  keeps it to that squad's members. Ties: the lowest id (members are in id order). */
@@ -897,7 +1296,7 @@ export class World {
       const curFighter = canAttack(cur.squad.species);
       if (curFighter === bestFighter && dc <= bd + 0.0625) best = cur;
     }
-    m.targetId = best ? best.id : 0;
+    this.setTarget(m, best ? best.id : 0);
     return best;
   }
 
@@ -971,7 +1370,7 @@ export class World {
   }
 
   /** Move with sliding along walls and cliffs. Returns the movement actually made. */
-  private tryMove(m: Member, dx: number, dy: number): { x: number; y: number } {
+  private tryMove(m: Member, dx: number, dy: number, near = false): { x: number; y: number } {
     const map = this.map;
     const ok = (x: number, y: number) => {
       // tiles as the rules see them (a raised tile's cut-off corner is low ground)
@@ -982,8 +1381,10 @@ export class World {
       return map.canStep(ai, aj, bi, bj);
     };
     if (ok(m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; return { x: dx, y: dy }; }
-    if (ok(m.x + dx, m.y)) { m.x += dx; return { x: dx, y: 0 }; }
-    if (ok(m.x, m.y + dy)) { m.y += dy; return { x: 0, y: dy }; }
+    // slide along the wall; near its spot, not when the slide is a sliver of the step (no shuffling against it)
+    const min = near ? (Math.abs(dx) + Math.abs(dy)) * E.slideMinShare : 0;
+    if (Math.abs(dx) >= min && ok(m.x + dx, m.y)) { m.x += dx; return { x: dx, y: 0 }; }
+    if (Math.abs(dy) >= min && ok(m.x, m.y + dy)) { m.y += dy; return { x: 0, y: dy }; }
     return { x: 0, y: 0 };
   }
 }

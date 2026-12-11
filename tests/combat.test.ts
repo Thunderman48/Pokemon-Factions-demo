@@ -139,7 +139,8 @@ describe('fights', () => {
     for (let k = 0; k < 60 * TICK_RATE; k++) {
       m.step();
       for (const q of a.members) {
-        if (q.atkStart === m.world.tick - 1) { const l = last.get(q.id); if (l !== undefined) waits.push(q.atkStart - l); last.set(q.id, q.atkStart); }
+        // the wait drawn when the attack starts (a member nudged out of reach can start its next one a tick later)
+        if (q.atkStart === m.world.tick - 1 && !last.has(q.atkStart * 1000 + q.id)) { waits.push(q.cooldown); last.set(q.atkStart * 1000 + q.id, 1); }
       }
     }
     const avg = waits.reduce((x, y) => x + y, 0) / waits.length;
@@ -184,9 +185,9 @@ describe('auto-attack', () => {
     expect(c.order?.type).toBe('move'); // it carries on to the spot after the fight
   });
 
-  test('each member goes for the closest enemy it can see, and switches when another comes closer', () => {
+  test('each ranged member goes for the closest enemy it can see, and switches when another comes closer (melee duel instead)', () => {
     const m = new Match(field(), 11);
-    const a = spawn(m.world, 'eevee', 0, 10, 10);
+    const a = spawn(m.world, 'porygon', 0, 10, 10);
     const far = spawn(m.world, 'kangaskhan', 1, 13, 10);
     far.hp = 1e9;
     run(m, 1);

@@ -1,10 +1,12 @@
+import type { DevKey } from '../sim/world';
+
 // Dev Mode choices (owner's rule, CLAUDE.md): looks the owner hasn't picked yet, each with its options, to try
 // live in Dev Mode → DEV tab. The first option is used everywhere until the owner picks one; changes last only
 // for the session. When the owner picks, make that option the game's value and remove the entry.
 
 /** `sim`: the choice is a match setting (World.dev), sent to the simulation as a sandbox command so every
  *  browser stays in step; `num` when the setting is a number. */
-export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: 'squadSet' | 'reviveCooldownSec' | 'chaseWalkTiles'; num?: boolean } }
+export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: DevKey; num?: boolean } }
 
 const CHOICES: DevChoice[] = [
   // Porygon's white glowing beam with squares (owner, 2026-12-11): squares while it fires (shed, sparks) or as it
@@ -17,6 +19,11 @@ const CHOICES: DevChoice[] = [
   { id: 'reviveWait', options: ['1', '2', '3'], value: '1', sim: { key: 'reviveCooldownSec', num: true } },
   // squad sizes: the wiki's 4-3-2-2, 5-3-1-1, or Dawn of War-style squads of 15 or 20 (owner, 2026-12-11)
   { id: 'squadSizes', options: ['default', '5-3-1-1', 'all15', 'all20'], value: 'default', sim: { key: 'squadSet' } },
+  // army movement (owner, 2026-12-11): how a group move places squads, who may be pushed, and the spacing
+  { id: 'groupMove', options: ['sc2', 'coh'], value: 'sc2', sim: { key: 'groupMove' } },
+  { id: 'pushing', options: ['idle', 'fighting'], value: 'idle', sim: { key: 'pushing' } },
+  { id: 'memberSpacing', options: ['0.6', '0.8', '1'], value: '0.8', sim: { key: 'memberSpacing', num: true } },
+  { id: 'squadGap', options: ['0.5', '1', '1.5'], value: '1', sim: { key: 'squadGap', num: true } },
 ];
 
 export const devChoices = () => CHOICES;

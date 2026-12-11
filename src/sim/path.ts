@@ -155,6 +155,27 @@ export function reachable(map: GameMap, si: number, sj: number): Uint8Array {
   return seen;
 }
 
+/** Areas you can walk between (the map's terrain doesn't change during a match), worked out once per area. */
+const areaCache = new WeakMap<GameMap, { label: Int32Array; masks: Uint8Array[] }>();
+
+/** The same as `reachable`, from a cache: one mask per connected area, shared, so callers must not change it.
+ *  (Steps are two-way between walkable tiles, so every tile of an area reaches the same tiles.) Call
+ *  `forgetAreas` if the terrain of a map is ever changed after a match starts. */
+export function reachableCached(map: GameMap, si: number, sj: number): Uint8Array {
+  if (!map.walkable(si, sj)) return reachable(map, si, sj);
+  let c = areaCache.get(map);
+  if (!c) areaCache.set(map, (c = { label: new Int32Array(map.n * map.n).fill(-1), masks: [] }));
+  const k = sj * map.n + si;
+  if (c.label[k] < 0) {
+    const mask = reachable(map, si, sj), id = c.masks.length;
+    c.masks.push(mask);
+    for (let t = 0; t < mask.length; t++) if (mask[t]) c.label[t] = id;
+  }
+  return c.masks[c.label[k]];
+}
+
+export function forgetAreas(map: GameMap) { areaCache.delete(map); }
+
 /** The reachable tile nearest to a point (spiral search). */
 export function nearestReachable(map: GameMap, mask: Uint8Array, x: number, y: number, exclude?: Set<number>): { i: number; j: number } | null {
   const n = map.n;
