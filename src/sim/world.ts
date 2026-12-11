@@ -17,6 +17,9 @@ export const TICK_RATE = DATA.engine.tickRate;
 /** Seconds per tick. */
 export const DT = 1 / TICK_RATE;
 const C = DATA.combat;
+/** More than two members can move in one tick, each (walking at the catch-up speed and pushed apart): the slack in
+ *  World.inReachOf's quick test. */
+const BOX_SLACK = 2 * (C.moveTilesPerSecond * DATA.engine.catchUpFactor + 1.6) * DT + 0.05;
 /** Ticks between two attacks of one member (placeholder: 1 attack a second). */
 export const ATTACK_INTERVAL = Math.round(TICK_RATE / C.attacksPerSecond);
 
@@ -647,8 +650,28 @@ export class World {
     return found ? found.id : 0;
   }
 
+  /** Each squad's members' bounding box this tick (x0, y0, x1, y1), for a quick "too far apart" test. */
+  private boxes = new Map<number, [number, number, number, number]>();
+  private boxTick = -1;
+  private box(sq: Squad): [number, number, number, number] {
+    if (this.boxTick !== this.tick) { this.boxes.clear(); this.boxTick = this.tick; }
+    let b = this.boxes.get(sq.id);
+    if (!b) {
+      b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const m of sq.members) { b[0] = Math.min(b[0], m.x); b[1] = Math.min(b[1], m.y); b[2] = Math.max(b[2], m.x); b[3] = Math.max(b[3], m.y); }
+      this.boxes.set(sq.id, b);
+    }
+    return b;
+  }
+
   private inReachOf(sq: Squad, t: Squad) {
     const r = this.reach(sq) + 0.5;
+    // boxes further apart than the reach can't have a pair in reach. The boxes are taken once a tick, and members
+    // move a little during it (less than BOX_SLACK tiles), so the test keeps that much slack: it never says no
+    // where the member-by-member test would say yes.
+    const a = this.box(sq), b = this.box(t), far = r + BOX_SLACK;
+    const gx = Math.max(0, a[0] - b[2], b[0] - a[2]), gy = Math.max(0, a[1] - b[3], b[1] - a[3]);
+    if (gx * gx + gy * gy > far * far) return false;
     return sq.members.some((m) => t.members.some((e) => dist2(m.x, m.y, e.x, e.y) <= r * r));
   }
 
@@ -820,6 +843,27 @@ export class World {
     return m.nav.length ? [m.nav[0].x, m.nav[0].y] : [tx, ty];
   }
 
+  /** The enemy squads a squad's members may go for on their own this tick (seen, and the walk to them within the
+   *  limit unless holding), in id order. Worked out once a tick per squad, during the members' step (squad centres
+   *  and member lists don't change then), so every member of the squad shares it. */
+  private cand = new Map<number, { t: Squad; walk: number; fighter: boolean }[]>();
+  private candTick = -1;
+  private candidates(sq: Squad, hold: boolean) {
+    if (this.candTick !== this.tick) { this.cand.clear(); this.candTick = this.tick; }
+    let list = this.cand.get(sq.id);
+    if (!list) {
+      list = [];
+      for (const t of this.squads) {
+        if (t.team === sq.team || !t.members.length || !this.canSee(sq, t)) continue;
+        const walk = hold ? 0 : this.walkToReach(sq, t);
+        if (walk > this.dev.chaseWalkTiles) continue;
+        list.push({ t, walk, fighter: canAttack(t.species) });
+      }
+      this.cand.set(sq.id, list);
+    }
+    return list;
+  }
+
   /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
    *  workers, looked at again every few ticks so a closer enemy takes over. An Attack order (or a box attack)
    *  keeps it to that squad's members. Ties: the lowest id (members are in id order). */
@@ -842,13 +886,9 @@ export class World {
     };
     if (fixed) for (const c of targetSquad.members) consider(c, true, 0);
     else {
-      for (const t of this.squads) {
-        if (t.team === sq.team || !t.members.length || !this.canSee(sq, t)) continue;
-        const walk = hold ? 0 : this.walkToReach(sq, t);
-        if (walk > this.dev.chaseWalkTiles) continue;
-        const fighter = canAttack(t.species);
-        if (bestFighter && !fighter) continue;
-        for (const c of t.members) consider(c, fighter, walk);
+      for (const c of this.candidates(sq, hold)) {
+        if (bestFighter && !c.fighter) continue;
+        for (const e of c.t.members) consider(e, c.fighter, c.walk);
       }
     }
     // keep the current target unless the new one is really closer (no flicker between two at the same distance)

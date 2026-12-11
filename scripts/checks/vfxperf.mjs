@@ -1,12 +1,16 @@
 // VFX performance check: 100 squads (50 a side) fighting in the middle of the screen, per VFX style.
 // Reports average and 1%-low frame rates and the most effects alive at once. Desktop estimate in a headless
 // browser with software graphics: compare styles with each other, not with a real device.
-// Usage: node scripts/checks/vfxperf.mjs <url> [style ... | off]   (off = no effects, the baseline)
+// Usage: node scripts/checks/vfxperf.mjs <url> [style ... | off] [--squads=5-3-1-1|all15|all20]
+//   (off = no effects, the baseline; --squads: the Dev Mode squad-size trial)
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://localhost:5173/';
 const ALL = ['pmd', 'hd2d', 'smooth', 'toon', 'lowres', 'dither'];
-const styles = process.argv.slice(3).length ? process.argv.slice(3) : ALL;
+const args = process.argv.slice(3);
+const set = (args.find((a) => a.startsWith('--squads=')) ?? '--squads=default').slice(9);
+const picked = args.filter((a) => !a.startsWith('--'));
+const styles = picked.length ? picked : ALL;
 const b = await chromium.launch();
 const rows = [];
 for (const style of styles) {
@@ -14,8 +18,9 @@ for (const style of styles) {
   await p.goto(url + '?play&mode=dev&lang=en&layout=sc1');
   await p.waitForFunction(() => window.__gameReady && window['pokemon-factions']?.view, null, { timeout: 120000 });
   await p.waitForTimeout(500);
-  const r = await p.evaluate(async (style) => {
+  const r = await p.evaluate(async ([style, set]) => {
     const pf = window['pokemon-factions'], w = pf.world, P = w.map.play;
+    pf.ctx.issue({ t: 'sbSetDev', key: 'squadSet', value: set });
     // 'off': the same fight with no combat effects drawn (the baseline)
     if (style === 'off') { pf.view.combat.draw = () => {}; pf.view.combat.handle = () => {}; }
     else (await import('/src/vfx/settings.ts')).setVfxStyleId(style);
@@ -48,9 +53,9 @@ for (const style of styles) {
     const avg = dts.reduce((s, x) => s + x, 0) / dts.length;
     const low = dts[Math.floor(dts.length * 0.99)];
     return { fps: Math.round(1000 / avg), low1: Math.round(1000 / low), maxFx, squads: w.squads.length };
-  }, style);
-  rows.push({ style, ...r });
-  console.log(JSON.stringify({ style, ...r }));
+  }, [style, set]);
+  rows.push({ style, set, ...r });
+  console.log(JSON.stringify({ style, set, ...r }));
   await p.close();
 }
 await b.close();

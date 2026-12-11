@@ -1,5 +1,36 @@
 # View style comparison
 
+## Fourth feedback round (2026-12-11)
+
+Every open point was asked first; the answers are in the plan.
+
+| Part | What |
+| --- | --- |
+| Porygon's fire moment | It fires at the start of the Shoot frame where its body leans furthest forward. Measured on the sheet, that is **frame 5 (0.20 s)** in all 8 directions; frame 4 is still 1 px short. The beam starts at the **tip of its face in that frame**, measured for each direction (`scripts/anim-data.mjs`, which writes `fireSec` and `muzzle` to `anim.json`). The old Dev Mode fire choice is gone. |
+| Porygon's beam | Redone after the move **Texture** (Conversion, 텍스처). I found its battle stills from Platinum, Black/White and Sun/Moon on WikiDex: a grid of see-through square tiles in white, pink, cyan and lavender that covers the Pokémon and flickers. The beam is now made of those tiles, flickering 24 times a second over a thin core line. On the target, a grid of tiles pops in from the middle, flickers and breaks apart. **Two versions in Dev Mode:** Tile stream (separate tiles of a few sizes flying along the line) and Tile ribbon (a band of tiles that scrolls). The digital, chromatic and cube beams are removed. |
+| Sight | A squad sees what it could **walk** to within 8 tiles, up or down the stairs. High ground still sees down a cliff in a straight 8-tile circle. From below, a squad sees **2 tiles onto the higher ground** past the cliff edge. Fog of war uses the same sight, so what you see is what your units can fight. |
+| Chasing | A squad picks and keeps chasing an enemy on its own only when the **walk to get it in range** is within a limit, counting stairs and detours; shorter walks come first. Melee walks to the enemy; ranged walks to the nearest spot in range (0 if it can already shoot, even across a cliff). Units below now go up after enemies they see on a cliff. The limit is in **Dev Mode: 6 / 8 / 10 tiles** (8 until you pick). |
+| Reinforce | **1% of max HP a second**, 5 s a press (5% a press). |
+| Revive wait | After a member faints or comes back, the next one waits a moment, so a squad near a member's line doesn't come back, faint and come back again. The HP still rises meanwhile. **Dev Mode: 1 / 2 / 3 s** (1 s until you pick). |
+| Squad sizes | **Dev Mode: 4-3-2-2** (the wiki's, the default) **/ 5-3-1-1 / All 15 / All 20** (first / middle / final / non-evolving). Every squad changes size at once and keeps its HP percentage. HP per member stays the same, so a 20-member squad has 20 times the HP. Squads over 5 stand in rings so they don't pile up, and their selection panel shows the count instead of pips. |
+
+**Speed with big squads** (100 squads fighting; headless browser with a software GPU, so compare rows, not devices):
+
+| Squad sizes | Pokémon | Frames a second | Simulation per tick (desktop) |
+| --- | --- | --- | --- |
+| 4-3-2-2 | about 200 | 6 | 4.4–6.4 ms between runs (5.9 ms before the sight change) |
+| 5-3-1-1 | about 240 | 6 | 4.5 ms |
+| All 15 | about 840 | 3 | 9.8 ms |
+| All 20 | about 1,130 | 2 | 14.4 ms (10.3 ms before the sight change) |
+
+With 15 or 20 members, drawing costs about three times as much and the simulation about three times as much. Each tick must finish in 50 ms on the iPad. Fights that size would need work on both sides before they are playable on an iPad.
+
+**Waiting for the owner in Dev Mode → DEV:**
+- Porygon beam: Tile stream or Tile ribbon.
+- Chase walk limit: 6, 8 or 10 tiles.
+- Revive wait: 1, 2 or 3 s.
+- Squad sizes: which set to keep.
+
 ## Third feedback round (2026-12-09)
 
 - **Porygon beam versions** (Dev Mode → DEV → Porygon beam):
