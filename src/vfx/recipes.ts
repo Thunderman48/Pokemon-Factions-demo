@@ -1,13 +1,15 @@
 // What each effect is, described once as a short timeline of shapes; the painter draws it in the chosen style.
-// Melee moves copy the original moves (owner's list, 2026-12-08), Porygon has three projectiles and three beams.
+// Melee moves copy the original moves (owner's list, 2026-12-08); Porygon's beam copies Texture (Conversion).
 // Numbers are in tuning.ts. Times are seconds since the effect started (the hit frame).
 import type { AttackFx } from '../data';
 import type { Painter } from './painter';
 import { TUNE as T } from './tuning';
 
-/** Ranged looks: Porygon's Digital beam (owner, 2026-12-08), and a digital bolt kept as the projectile look
- *  for later ranged Pokémon that shoot projectiles. */
-export type PorygonFx = 'digitalBolt' | 'digitalBeam' | 'chromaticBeam' | 'cubeBeam' | 'chromaticCubeBeam';
+/** Ranged looks: Porygon's beam after the move Texture (owner, 2026-12-11; two versions in Dev Mode: separate
+ *  tiles streaming along the line, or a band of tiles), and a digital bolt kept as the projectile look for later
+ *  ranged Pokémon that shoot projectiles. */
+export type PorygonFx = 'digitalBolt' | 'textureStream' | 'textureRibbon';
+const isTexture = (m: Fx['move']) => m === 'textureStream' || m === 'textureRibbon';
 
 /** One live effect. Positions are world px; `x, y` is where it lands, `ax, ay` the attacker (if any). */
 export interface Fx {
@@ -52,6 +54,7 @@ function moveLife(m: Fx['move']): number {
     case 'bite': return T.bite.sec;
     case 'cometPunch': return T.cometPunch.sec;
     case 'bodySlam': return T.bodySlam.sec;
+    case 'textureStream': case 'textureRibbon': return T.texture.impactSec;
     default: return T.impact.sec;
   }
 }
@@ -106,8 +109,8 @@ function hit(p: Painter, fx: Fx, t: number) {
     case 'bite': return bite(p, fx, t);
     case 'cometPunch': return cometPunch(p, fx, t);
     case 'bodySlam': return bodySlam(p, fx, t);
-    case 'digitalBolt': case 'digitalBeam': return digitalImpact(p, fx, t);
-    case 'chromaticBeam': case 'cubeBeam': case 'chromaticCubeBeam': return chromaticImpact(p, fx, t);
+    case 'digitalBolt': return digitalImpact(p, fx, t);
+    case 'textureStream': case 'textureRibbon': return textureImpact(p, fx, t);
     default: return impact(p, fx, t, T.tackle.size, 1, T.hitCore, T.hitMid, T.tackle.sec);
   }
 }
@@ -204,22 +207,34 @@ function bodySlam(p: Painter, fx: Fx, t: number) {
 
 // ---------------------------------------------------------------- Porygon
 
-/** The charge flash at Porygon when it fires (the muzzle). */
+/** The flash at the shooter's face when it fires: Texture tiles flickering round the face tip, or (the digital
+ *  bolt) a cyan and magenta burst. */
 function charge(p: Painter, fx: Fx, t: number) {
+  if (isTexture(fx.move)) {
+    const X = T.texture, f = clamp01(t / X.startSec);
+    if (f >= 1) return;
+    const fr = flick(t);
+    for (let k = 0; k < X.startTiles; k++) {
+      if (rnd(fx.seed + fr, k + 30) > X.on) continue;
+      const r = X.startSpread * (0.3 + 0.7 * out3(f));
+      const x = fx.ax + (rnd(fx.seed, k + 10) - 0.5) * 2 * r, y = fx.ay + (rnd(fx.seed, k + 20) - 0.5) * 2 * r;
+      p.tile(x, y, X.stream.sizes[k % X.stream.sizes.length], tileColour(fx.seed + fr, k), X.alpha * (1 - f));
+    }
+    if (f < 0.4) p.tile(fx.ax, fx.ay, 3, 0xffffff, 1 - f / 0.4);
+    return;
+  }
   const C = T.charge, f = clamp01(t / C.sec);
   if (f >= 1) return;
-  const [c1, c2] = porygonColours(fx.move as PorygonFx);
   const s = C.size * (0.5 + 0.5 * out3(clamp01(f / 0.3)));
-  p.glow(fx.ax, fx.ay, s * 2, c2, 1 - f);
-  p.burst(fx.ax, fx.ay, s, s * 0.3, c1, fade(f, 0.3), f * 3, 0, 1);
+  p.glow(fx.ax, fx.ay, s * 2, T.magenta, 1 - f);
+  p.burst(fx.ax, fx.ay, s, s * 0.3, T.cyan, fade(f, 0.3), f * 3, 0, 1);
   p.disc(fx.ax, fx.ay, s * 0.35, 0xffffff, 1 - f, true);
 }
 
-function porygonColours(m: PorygonFx): [number, number] {
-  if (m === 'chromaticBeam' || m === 'chromaticCubeBeam') return [0xffffff, T.chroma.red];
-  if (m === 'cubeBeam') return [0xffffff, T.chroma.blue];
-  return [T.cyan, T.magenta];
-}
+/** Texture's flicker: the frame number (tiles re-pick their colour and blink each frame). */
+const flick = (t: number) => Math.floor(t * T.texture.flickerHz);
+/** One of Texture's four colours (white, pink, cyan, lavender), picked per tile and flicker frame. */
+const tileColour = (seed: number, k: number) => { const c = T.texture.colors; return c[Math.floor(rnd(seed, k) * c.length) % c.length]; };
 
 function digitalImpact(p: Painter, fx: Fx, t: number) {
   impact(p, fx, t, 0.9, 1, 0xe8ffff, T.cyan);
@@ -232,26 +247,26 @@ function digitalImpact(p: Painter, fx: Fx, t: number) {
   }
 }
 
-/** The hit of the new beam versions: a white burst split into red and blue at the edges, and (cube beams) cubes
- *  scattering out. */
-function chromaticImpact(p: Painter, fx: Fx, t: number) {
-  const f = clamp01(t / T.impact.sec);
+/** Texture's hit (owner, 2026-12-11): a grid of see-through square tiles over the target's body, like the move's
+ *  tiles covering the Pokémon. The cells pop in from the middle, flicker through the colours, then break apart
+ *  and fade. */
+function textureImpact(p: Painter, fx: Fx, t: number) {
+  const X = T.texture, f = clamp01(t / X.impactSec);
   if (f >= 1) return;
-  const C = T.chroma, s = T.impact.size * (fx.crit ? T.crit.scale : 1);
-  const r = s * (0.4 + 0.9 * out3(f));
-  p.ring(fx.x - C.split, fx.y, r, 1.5, C.red, (1 - f) * 0.8, 0.75);
-  p.ring(fx.x + C.split, fx.y, r, 1.5, C.blue, (1 - f) * 0.8, 0.75);
-  p.ring(fx.x, fx.y, r, 1.5, 0xffffff, 1 - f, 0.75);
-  if (t < T.impact.flashSec) p.disc(fx.x, fx.y, s * 0.7, 0xffffff, 1, true);
-  p.burst(fx.x, fx.y, s * 0.7 * (0.6 + 0.4 * out3(clamp01(f / 0.25))), s * 0.25, 0xffffff, 1 - f, rnd(fx.seed, 3) * TAU, 0, 1);
-  if (fx.lite) return;
-  const cubes = fx.move === 'cubeBeam' || fx.move === 'chromaticCubeBeam';
-  for (let k = 0; k < (cubes ? 6 : 5); k++) {
-    const ang = rnd(fx.seed, 80 + k) * TAU, d = 3 + 13 * out3(f);
-    const x = fx.x + Math.cos(ang) * d, y = fx.y + Math.sin(ang) * d * 0.7;
-    if (cubes) p.cube(x, y, C.cube * (1 - f * 0.5), f * 6 + k, 0xffffff, k % 2 ? C.red : 0xc8e8ff, k % 2 ? 0x903048 : C.blue, 1 - f);
-    else p.dot(x, y, 2, k % 2 ? C.red : C.blue, 1 - f);
-  }
+  const n = X.grid + (fx.crit ? 1 : 0), cell = X.gridCell, fr = flick(t);
+  const appear = clamp01(f / 0.15), brk = clamp01((f - X.breakAt) / (1 - X.breakAt));
+  const half = (n - 1) / 2;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i, ci = i - half, cj = j - half;
+      // pop in from the middle outward
+      if (Math.max(Math.abs(ci), Math.abs(cj)) > appear * (half + 0.5)) continue;
+      if (rnd(fx.seed + fr, k + 200) > X.on * (1 - brk * 0.6)) continue;
+      const d = 1 + brk * X.breakPx / Math.max(1, half);
+      const x = fx.x + ci * cell * d, y = fx.y + cj * cell * d;
+      p.tile(x, y, cell - 1 - (brk > 0.5 ? 1 : 0), tileColour(fx.seed + fr, k + 300), X.alpha * (1 - brk), k % 3 === 0 ? X.rim : 0);
+    }
+  if (t < T.impact.flashSec) p.tile(fx.x, fx.y, cell * 1.5, 0xffffff, 1);
 }
 
 /** Beams (owner, 2026-12-08: instant hit): drawn from Porygon to its target as the hit lands, then fading. */
@@ -264,50 +279,32 @@ function beam(p: Painter, fx: Fx, t: number) {
   const reach = out3(clamp01(f / 0.15));
   const ex = fx.ax + dx * reach, ey = fx.ay + dy * reach;
   const thin = 1 - clamp01((f - 0.4) / 0.6);
-  const w = B.width * (fx.crit ? 1.5 : 1) * thin;
+  const big = fx.crit ? T.crit.scale : 1;
   const a = thin;
-  const frame = Math.floor(t * 20);
-  if (fx.move !== 'digitalBeam') {
-    // the new versions (owner, 2026-12-09): a white beam whose edges split into red and blue (chromatic), and/or
-    // small spinning cubes running along it (like Porygon's Conversion, 텍스처, in the games)
-    const C = T.chroma, chroma = fx.move !== 'cubeBeam';
-    if (chroma) {
-      const jit = (rnd(fx.seed + frame, 1) - 0.5) * C.jitter;
-      const off = C.split + jit;
-      p.line(fx.ax + nx * off, fx.ay + ny * off, ex + nx * off, ey + ny * off, w * 1.1, C.red, a * 0.85);
-      p.line(fx.ax - nx * off, fx.ay - ny * off, ex - nx * off, ey - ny * off, w * 1.1, C.blue, a * 0.85);
-      p.line(fx.ax, fx.ay, ex, ey, w * 1.3, 0xffffff, a);
-      for (let k = 0; k < 5; k++) {
-        const s = rnd(fx.seed + frame, k + 20) * reach, side = k % 2 ? 1 : -1;
-        p.dot(fx.ax + dx * s + nx * side * (off + 1.5), fx.ay + dy * s + ny * side * (off + 1.5), 1.5, side > 0 ? C.red : C.blue, a);
+  const X = T.texture, fr = flick(t);
+  // a thin core line under the tiles, so the beam reads as one line
+  p.line(fx.ax, fx.ay, ex, ey, 1, X.core, a * X.coreAlpha, false);
+  const along = len * reach;
+  if (fx.move === 'textureRibbon') {
+    // a band of tiles, `rows` across, scrolling toward the target; cells blink and change colour
+    const R = X.ribbon, cells = Math.max(1, Math.floor(along / R.cell)), shift = Math.floor(t * R.scroll);
+    for (let c = 0; c < cells; c++)
+      for (let r = 0; r < R.rows; r++) {
+        const id = (c - shift) * R.rows + r;
+        if (rnd(fx.seed + fr, id + 500) > X.on) continue;
+        const s0 = ((c + 0.5) * R.cell) / len, o = (r - (R.rows - 1) / 2) * R.cell;
+        p.tile(fx.ax + dx * s0 + nx * o, fx.ay + dy * s0 + ny * o, R.cell * thin * big, tileColour(fx.seed + fr, id + 600), X.alpha * a);
       }
-    } else {
-      p.line(fx.ax, fx.ay, ex, ey, w * 2.6, 0xa8e0ff, a * 0.6);
-      p.line(fx.ax, fx.ay, ex, ey, w * 1.3, 0xffffff, a);
+  } else {
+    // separate tiles of a few sizes flying along the line toward the target
+    const S = X.stream, n = Math.max(3, Math.round((len / 10) * S.count));
+    for (let k = 0; k < n; k++) {
+      const s0 = (((k + rnd(fx.seed, k + 400) * 0.6) / n + t * S.speed) % 1) * reach;
+      if (rnd(fx.seed + fr, k + 700) > X.on) continue;
+      const o = (rnd(fx.seed, k + 410) - 0.5) * 2 * S.spread;
+      const size = S.sizes[Math.floor(rnd(fx.seed, k + 420) * S.sizes.length) % S.sizes.length] * (0.5 + 0.5 * thin) * big;
+      p.tile(fx.ax + dx * s0 + nx * o, fx.ay + dy * s0 + ny * o, size, tileColour(fx.seed + fr, k + 800), X.alpha * a, size >= 4 ? X.rim : 0);
     }
-    if (fx.move !== 'chromaticBeam') {
-      const n = Math.max(2, Math.floor((len * reach) / C.cubeSpacing));
-      for (let k = 0; k < n; k++) {
-        const s = ((k + t * C.cubeSpeed) / n) % 1 * reach;
-        const x = fx.ax + dx * s, y = fx.ay + dy * s, rot = t * C.cubeSpin + k;
-        const sz = C.cube * (0.8 + 0.4 * rnd(fx.seed, k + 40)) * thin;
-        if (chroma) {
-          p.cube(x - 1, y, sz, rot, C.red, C.red, 0x903048, a * 0.6);
-          p.cube(x + 1, y, sz, rot, C.blue, C.blue, 0x284890, a * 0.6);
-        }
-        p.cube(x, y, sz, rot, 0xffffff, chroma ? 0xd8d8f0 : 0xc8e8ff, chroma ? 0x9090b0 : C.blue, a);
-      }
-    }
-    return;
-  }
-  p.line(fx.ax, fx.ay, ex, ey, w * 2.2, T.magenta, a * 0.7);
-  p.line(fx.ax, fx.ay, ex, ey, w, T.cyan, a);
-  p.line(fx.ax, fx.ay, ex, ey, Math.max(1, w * 0.4), 0xffffff, a);
-  // pixel noise along the beam, a new pattern every 1/20 s
-  for (let k = 0; k < 6; k++) {
-    const s = rnd(fx.seed + frame, k) * reach;
-    const o = (rnd(fx.seed + frame, k + 9) - 0.5) * 6;
-    p.dot(fx.ax + dx * s + nx * o, fx.ay + dy * s + ny * o, 1.5, k % 2 ? T.cyan : T.magenta, a);
   }
 }
 

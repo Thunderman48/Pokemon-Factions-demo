@@ -43,7 +43,16 @@ export interface Species {
 export type AttackFx = 'tackle' | 'headbutt' | 'bite' | 'cometPunch' | 'bodySlam';
 
 /** Seconds from the start of an attack animation to its hit frame, and its whole length (from the sprites). */
-export interface AnimTiming { hitSec: number; totalSec: number; /** when the hit frame ends (e.g. after a charge-up) */ hitEndSec?: number }
+export interface AnimTiming {
+  hitSec: number;
+  totalSec: number;
+  /** Ranged Shoot: the shot leaves at the start of this frame, where the body reaches furthest forward (owner,
+   *  2026-12-11: Porygon fires at the bottom of its lean), and from `muzzle[row]`: the face tip in that frame, in
+   *  sprite px from the frame centre, per PMD direction row. Measured from the sheet by scripts/anim-data.mjs. */
+  fireFrame?: number;
+  fireSec?: number;
+  muzzle?: [number, number][];
+}
 
 export interface PartySlot { kind: 'worker' | 'free' | 'sub' | 'legend'; species: string | null; tier: number }
 

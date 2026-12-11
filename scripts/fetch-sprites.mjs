@@ -2,6 +2,7 @@
 // and writes public/sprites/manifest.json + CREDITS.md.
 // Run: npm run sprites
 import { mkdir, writeFile } from 'node:fs/promises';
+import { writeAnimData } from './lib/anim-data.mjs';
 
 const BASE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master';
 const SPECIES = [
@@ -89,18 +90,8 @@ for (const s of SPECIES) {
   credits.push({ s, used, rows, portrait, prow });
 }
 await writeFile('public/sprites/manifest.json', JSON.stringify(manifest, null, 1));
-// attack timings for the simulation (it can't read sprites): seconds to the hit frame and the whole animation
-const anim = { _source: 'Written by scripts/fetch-sprites.mjs from the PMD AnimData (frame durations are 1/60 s).' };
-const secs = (a, upTo) => a.durations.slice(0, upTo).reduce((x, y) => x + y, 0) / 60;
-for (const [key, e] of Object.entries(manifest)) {
-  anim[key] = {};
-  for (const name of ['attack', 'shoot']) {
-    const a = e.anims[name];
-    // hitEndSec: when the hit frame ends (Porygon's Shoot marks its hit before a long charge-up frame)
-    if (a) anim[key][name] = { hitSec: secs(a, a.hit ?? 0), hitEndSec: secs(a, (a.hit ?? 0) + 1), totalSec: secs(a, a.durations.length) };
-  }
-}
-await writeFile('src/data/anim.json', JSON.stringify(anim, null, 2) + '\n');
+// attack timings for the simulation (it can't read sprites), and where and when a ranged shot leaves
+writeAnimData(manifest);
 
 const who = (id) => {
   if (id === 'CHUNSOFT') return 'Spike Chunsoft';

@@ -416,7 +416,7 @@ export const ko: Strings = {
       chaseWalk: '추격 이동 거리', reviveWait: '부활 대기', squadSizes: '분대 크기',
     } as Record<string, string>,
     devOptions: {
-      'porygonBeam.digital': '디지털', 'porygonBeam.chromatic': '색수차', 'porygonBeam.cubes': '큐브', 'porygonBeam.chromaticCubes': '색수차 + 큐브',
+      'porygonBeam.stream': '타일 흐름', 'porygonBeam.ribbon': '타일 띠',
       'chaseWalk.6': '6칸', 'chaseWalk.8': '8칸', 'chaseWalk.10': '10칸',
       'reviveWait.1': '1초', 'reviveWait.2': '2초', 'reviveWait.3': '3초',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': '모두 15', 'squadSizes.all20': '모두 20',

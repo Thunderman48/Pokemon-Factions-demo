@@ -170,17 +170,14 @@ export class Painter {
     if (!this.style.soft || this.style.outline) this.g.stroke({ color: TUNE.outline, width: this.style.outline ? 1.5 : 1, alpha: a });
   }
 
-  /** A small 3D cube (iso view), turned by `rot`: a light top, a mid left side and a dark right side. */
-  cube(x: number, y: number, s: number, rot: number, top: number, left: number, right: number, a: number) {
+  /** A flat see-through square, pixel-sharp in every style (Texture's tiles, owner 2026-12-11), with an optional
+   *  brighter 1 px rim. No glow, even in soft styles: many tiles' glows add up to plain white. */
+  tile(x: number, y: number, size: number, color: number, a: number, rim = 0) {
     a = this.alpha(a);
-    if (!a || s <= 0) return;
-    const P = (k: number, r: number, dy = 0): [number, number] => [x + Math.cos(rot + (k * Math.PI) / 3) * r, y + Math.sin(rot + (k * Math.PI) / 3) * r * 0.9 + dy];
-    // the hexagon's corners and its centre; the three faces meet in the centre
-    const c: [number, number] = [x, y];
-    const h = [0, 1, 2, 3, 4, 5].map((k) => P(k, s));
-    // faces without the dark outline (it muddies something this small), and one thin light edge on top
-    const face = (i: number, col: number) => this.poly([...c, ...h[i], ...h[(i + 1) % 6], ...h[(i + 2) % 6]], col, a, false);
-    face(4, top); face(0, right); face(2, left);
+    if (!a || size <= 0) return;
+    const s = Math.max(1, Math.round(size)), x0 = Math.round(x - s / 2), y0 = Math.round(y - s / 2);
+    this.g.rect(x0, y0, s, s).fill({ color, alpha: a });
+    if (rim && s >= 3) this.g.rect(x0 + 0.5, y0 + 0.5, s - 1, s - 1).stroke({ color: rim, width: 1, alpha: a });
   }
 
   /** A small particle (debris, sparks, digital pixels): a square in pixel styles, soft light in soft ones. */

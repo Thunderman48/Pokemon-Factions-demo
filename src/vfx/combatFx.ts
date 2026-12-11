@@ -43,6 +43,9 @@ export interface FxHelpers {
   tilePx: number;
   /** The screen direction a Pokémon's sprite is drawn facing (one of its 8 directions), as a unit vector. */
   facing: (fx: number, fy: number) => [number, number];
+  /** Where a shot leaves a Pokémon facing (fx, fy), in px from its feet on screen: the face tip of its sprite at
+   *  the fire frame (anim.json muzzle), or null when its data has none. */
+  muzzle: (species: string, fx: number, fy: number) => [number, number] | null;
 }
 
 interface Num { text: Text; squadId: number; value: number; crit: boolean; start: number; wx: number; wy: number; style: string }
@@ -55,10 +58,9 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const out3 = (f: number) => 1 - (1 - f) * (1 - f) * (1 - f);
 const in2 = (f: number) => f * f;
 
-/** Porygon's beam look: a Dev Mode choice (owner, 2026-12-09: try other versions of the Digital beam). */
+/** Porygon's beam look: a Dev Mode choice (owner, 2026-12-11: redone after Texture; tiles streaming or a band). */
 function beamLook(): PorygonFx {
-  const v = devChoice('porygonBeam');
-  return v === 'chromatic' ? 'chromaticBeam' : v === 'cubes' ? 'cubeBeam' : v === 'chromaticCubes' ? 'chromaticCubeBeam' : 'digitalBeam';
+  return devChoice('porygonBeam') === 'ribbon' ? 'textureRibbon' : 'textureStream';
 }
 
 /** The VFX style picked in Settings → Display (PMD by default; owner, 2026-12-08). */
@@ -127,11 +129,16 @@ export class CombatFx {
         this.add({ kind: 'swipe', start: time, x, y: y - ly, ax, ay, gy: y, crit: e.crit, move, seed: this.seed++, r: 0, lite });
     } else if (e.t === 'fire' || e.t === 'beam') {
       if (!h.visible(e.x, e.y)) return;
-      // the shot leaves from the front of the face (Porygon's nose; owner, 2026-12-09), not the middle of the sprite
+      // the shot leaves from the tip of the face at the bottom of the lean (owner, 2026-12-11), measured on the
+      // sprite for each direction; without that data, a little in front of the body
       const [bx, by] = h.at(e.x, e.y, e.z);
-      const mz = T.muzzle[e.species] ?? T.muzzle.default;
-      const [ux, uy] = h.facing(e.fx, e.fy);
-      const x = bx + ux * mz.forward, y = by - h.lift(e.memberId, e.species) - mz.up + uy * mz.forward * 0.6;
+      const tip = h.muzzle(e.species, e.fx, e.fy);
+      let x: number, y: number;
+      if (tip) { x = Math.round(bx) + tip[0]; y = Math.round(by) + tip[1]; }
+      else {
+        const [ux, uy] = h.facing(e.fx, e.fy);
+        x = bx + ux * T.muzzle.forward; y = by - h.lift(e.memberId, e.species) - T.muzzle.up + uy * T.muzzle.forward * 0.6;
+      }
       const move: PorygonFx = e.t === 'beam' ? beamLook() : 'digitalBolt';
       this.add({ kind: 'charge', start: time, x, y, ax: x, ay: y, gy: y, crit: false, move, seed: this.seed++, r: 0, lite });
       if (e.t === 'beam') {

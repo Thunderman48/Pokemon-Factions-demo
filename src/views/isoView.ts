@@ -684,6 +684,17 @@ export class IsoView implements View {
         const d = FACING8[pmdRow(dx, dy)];
         return [d[0], d[1]];
       },
+      muzzle: (species: string, fx: number, fy: number): [number, number] | null => {
+        const t = DATA.anim[species]?.shoot, a = this.ctx.sprites[species]?.anims.shoot;
+        if (!t?.muzzle || t.fireFrame === undefined || !a) return null;
+        const [dx, dy] = this.proj.screenDir(fx, fy);
+        const row = pmdRow(dx, dy);
+        const tip = t.muzzle[row];
+        if (!tip) return null;
+        // the sprite is drawn with this frame's ground marker on the feet (see the member drawing above)
+        const [ax, ay] = frameAnchor(a, row, Math.min(t.fireFrame, a.frames - 1), CONFIG.units.attackLunge);
+        return [tip[0] - ax, tip[1] - ay];
+      },
     };
     // (the attack animation is drawn from the previous tick, like the units, so a hit shown now matches its hit frame)
     for (const e of w.events) {

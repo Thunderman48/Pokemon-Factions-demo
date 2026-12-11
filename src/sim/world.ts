@@ -869,7 +869,8 @@ export class World {
 
   private startAttack(m: Member, e: Member) {
     const t = attackTiming(m.squad.species);
-    const total = t ? t.totalSec : 0, hitSec = t ? t.hitSec : 0;
+    // a ranged shot leaves at the bottom of the lean (fireSec, owner 2026-12-11); otherwise on the hit frame
+    const total = t ? t.totalSec : 0, hitSec = t ? t.fireSec ?? t.hitSec : 0;
     const window = ATTACK_INTERVAL * DT;
     m.atkScale = total > window ? total / window : 1;
     m.atkStart = this.tick;

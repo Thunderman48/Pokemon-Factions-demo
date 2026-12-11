@@ -89,9 +89,14 @@ for (const style of styles.length ? styles : ALL) {
   const P = await p.evaluate(() => window['pokemon-factions'].world.map.play);
   const sheet = [];
   // one pair per move, placed fresh right before it's filmed, far enough apart not to mix
-  const rows = [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'], ['porygon', 'Digital beam']];
+  const rows = [['eevee', 'Tackle'], ['zigzagoon', 'Headbutt'], ['rattata', 'Bite'], ['kangaskhan', 'Comet Punch'], ['snorlax', 'Body Slam'], ['porygon', 'Texture: stream'], ['porygon', 'Texture: ribbon']];
   for (let k = 0; k < rows.length; k++) {
     const [sp, label] = rows[k];
+    // Porygon's beam versions are a Dev Mode choice: pick it with the DEV tab's buttons (row 1)
+    if (sp === 'porygon') {
+      await p.click('.sb-panel .tab:nth-child(4)');
+      await p.locator('.sb-dev-row').nth(0).locator('.opt').nth(label.includes('ribbon') ? 1 : 0).click();
+    }
 
     const x = P.x0 + 9 + k * 5, y = P.y0 + 58;
     const ranged = sp === 'porygon';

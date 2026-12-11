@@ -113,6 +113,23 @@ describe('fights', () => {
     expect(e.hp).toBeLessThan(e.maxHp);
   });
 
+  test('Porygon fires at the bottom of its lean: the start of the Shoot frame that reaches furthest (owner, 2026-12-11)', () => {
+    const m = new Match(field(), 9);
+    const p = spawn(m.world, 'porygon', 0, 10, 10), e = spawn(m.world, 'bidoof', 1, 14, 10);
+    cmd(m, 0, { t: 'attack', squads: [p.id], target: e.id });
+    let wait = -1;
+    for (let k = 0; k < 3 * TICK_RATE && wait < 0; k++) {
+      m.step();
+      const start = Math.min(...p.members.map((q) => (q.atkStart >= 0 ? q.atkStart : Infinity)));
+      if (m.world.events.some((ev) => ev.t === 'beam')) wait = m.world.tick - 1 - start;
+      m.world.events.length = 0;
+    }
+    const t = DATA.anim.porygon.shoot;
+    expect(t.fireFrame).toBe(5);
+    expect(wait).toBe(Math.round(t.fireSec! / DT));
+    expect(t.muzzle).toHaveLength(8);
+  });
+
   test('a small random wait after each attack (±0.1 s, same average), from the match generator', () => {
     const m = new Match(field(), 10);
     const a = spawn(m.world, 'eevee', 0, 10, 10);

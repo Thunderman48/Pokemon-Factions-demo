@@ -60,15 +60,27 @@ export const TUNE = {
   charge: { sec: 0.12, size: 6 },
   /** Height above the ground that projectiles and beams fly at, in levels. */
   lift: 0.45,
-  /** Where a shot leaves the shooter: px forward along the way its sprite faces, and px above its body centre
-   *  (owner, 2026-12-09: Porygon's beam comes out of its nose). */
-  muzzle: { porygon: { forward: 9, up: 3 }, default: { forward: 6, up: 0 } } as Record<string, { forward: number; up: number }>,
+  /** Where a shot leaves a shooter with no measured face tip (anim.json muzzle): px forward along the way its
+   *  sprite faces, and px above its body centre. */
+  muzzle: { forward: 6, up: 0 },
   digitalBolt: { trail: 6, step: 2, head: 2 },
-  /** The new beam versions (owner, 2026-12-09; Dev Mode): red and blue edges split this far (px) from the white
-   *  core, flickering by up to `jitter` px; cubes of `cube` px every `cubeSpacing` px, moving and spinning. */
-  chroma: { red: 0xf84868, blue: 0x4898f8, split: 1.6, jitter: 0.8, cube: 3, cubeSpacing: 9, cubeSpeed: 6, cubeSpin: 9 },
-  /** Porygon's Digital beam (owner, 2026-12-08: instant hit): how long it stays on screen after it fires. */
-  beam: { sec: 0.22, width: 2 },
+  /** Porygon's beam (owner, 2026-12-11: redone after the move Texture / Conversion, 텍스처): see-through square
+   *  tiles in Texture's colours that flicker. `flickerHz`: how often tiles change colour and blink; `on`: the share
+   *  of tiles shown in a flicker frame. Stream: `count` tiles per 10 px of beam, sizes `sizes` px, `spread` px off
+   *  the line, scrolling at `speed` beam lengths a second. Ribbon: a band `rows` tiles across of `cell` px tiles,
+   *  scrolling `scroll` cells a second. Start: `startTiles` tiles around the face for `startSec`. Impact: a grid of
+   *  `grid` × `grid` tiles of `gridCell` px over the target that pops in, flickers, then breaks up. */
+  texture: {
+    colors: [0xffffff, 0xf870c0, 0x70e0f8, 0xb8a8f8],
+    rim: 0xffffff,
+    flickerHz: 24, on: 0.75, alpha: 0.8, core: 0xffffff, coreAlpha: 0.55,
+    stream: { count: 2.4, sizes: [2, 3, 4, 5], spread: 3.5, speed: 1.6 },
+    ribbon: { rows: 2, cell: 3, scroll: 14 },
+    startTiles: 5, startSec: 0.14, startSpread: 4,
+    grid: 4, gridCell: 4, impactSec: 0.38, breakAt: 0.55, breakPx: 9,
+  },
+  /** Porygon's beam (owner, 2026-12-08: instant hit): how long it stays on screen after it fires. */
+  beam: { sec: 0.26 },
 
   // ---------- colours ----------
   /** Normal-type hits: white core, warm yellow mid, orange accent (one dominant hue, small accents). */

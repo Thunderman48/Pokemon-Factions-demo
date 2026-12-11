@@ -7,8 +7,8 @@
 export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: 'squadSet' | 'reviveCooldownSec' | 'chaseWalkTiles'; num?: boolean } }
 
 const CHOICES: DevChoice[] = [
-  // versions of Porygon's Digital beam (owner, 2026-12-09): white with red and blue chromatic edges, cubes, or both
-  { id: 'porygonBeam', options: ['digital', 'chromatic', 'cubes', 'chromaticCubes'], value: 'digital' },
+  // Porygon's beam redone after the move Texture (owner, 2026-12-11): tiles streaming along it, or a band of tiles
+  { id: 'porygonBeam', options: ['stream', 'ribbon'], value: 'stream' },
   // the longest walk (tiles) to get an enemy in range that a squad still picks and chases on its own (owner, 2026-12-11)
   { id: 'chaseWalk', options: ['6', '8', '10'], value: '8', sim: { key: 'chaseWalkTiles', num: true } },
   // the wait before the next member can come back after a faint or a revive (owner, 2026-12-11: short)
