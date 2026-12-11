@@ -45,7 +45,7 @@ Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age 
 | **Units** | SIDE: You / Enemy (whose units you place and command; the fog follows that side). The Pokémon grid: pick one, then click the map to place full squads; right click, Esc or the same button again stops. |
 | **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
 | **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
-| **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, lasting for the session: PORYGON BEAM (Tile stream / Tile ribbon, after the move Texture), CHASE WALK LIMIT (6 / 8 / 10 tiles), REVIVE WAIT (1 / 2 / 3 s), SQUAD SIZES (4-3-2-2 / 5-3-1-1 / All 15 / All 20). The last three change the match, so they are sent as a command and stay in step. **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
+| **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, lasting for the session: PORYGON BEAM (Shed / Sparks / Dissolve / Shatter), PORYGON HIT (Texture grid / Square burst / Square ring / Glitch), CHASE WALK LIMIT (6 / 8 / 10 tiles), REVIVE WAIT (1 / 2 / 3 s), SQUAD SIZES (4-3-2-2 / 5-3-1-1 / All 15 / All 20), GROUP MOVE (StarCraft II / Company of Heroes), PUSHING (idle only / also fighting), SQUAD SPREAD (0.6 / 0.8 / 1 tile), SQUAD GAP (0.5 / 1 / 1.5 tiles). The ones that change the match are sent as a command and stay in step. **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
 
 Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 

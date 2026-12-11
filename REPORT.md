@@ -1,5 +1,50 @@
 # View style comparison
 
+## Fifth feedback round (2026-12-11)
+
+Every open point was asked first; the answers are in the plan.
+
+**Porygon's beam, second try.** A white glowing beam (a white core with a pale glow) with squares in the colours of the move Texture (white, pink, cyan, lavender) that flicker. Versions in **Dev Mode → Porygon beam**:
+- **Shed:** squares peel off both sides while it fires.
+- **Sparks:** squares burst from the face and run along the beam.
+- **Dissolve:** the beam turns into squares from tail to tip as it ends.
+- **Shatter:** the beam breaks into squares that fly out and drop.
+
+Hit versions in **Dev Mode → Porygon hit**:
+- **Texture grid:** the grid of tiles from before.
+- **Square burst:** a white flash, then squares flying out.
+- **Square ring:** a ring of squares spreading on the ground.
+- **Glitch:** rows of squares flicker across the target, then a white flash.
+
+**Army movement**, after StarCraft II, Company of Heroes and Dawn of War IV:
+
+| Part | What |
+| --- | --- |
+| Squad spread | A squad's Pokémon stand the member spacing apart, not in a clump. Members never stand inside each other, and they settle without shuffling. |
+| Squad gap | Squads keep a gap between them. Walking squads drift apart (separation steering), and overlapping ones are pushed apart (collisions). |
+| Pushing | A walking squad bumps your idle squads out of its way, and a bumped squad bumps the next (transitive bumping). Hold Position squads and enemies are never pushed: walkers slide round them. **Dev Mode:** idle squads only, or fighting squads too. |
+| Group move | **StarCraft II:** a spread-out group sent outside its own area keeps its shape (the magic box); a group that's together gathers round the click in rings, a squad gap apart. **Company of Heroes:** rows across the way the group moved, wider than deep. **Dev Mode** has both. |
+| Arrival | A squad blocked near its place counts as arrived; the distance grows with the size of the group. A squad that makes no progress re-plans its path, and stops if it is near its place. |
+| Melee | **1v1 duels where possible** (Dawn of War IV). Each melee Pokémon takes an enemy nobody is fighting yet, and that enemy answers, so they fight face to face. Duels line up along the line between the two squads and keep apart, so a clash reads as a front of separate fights, not a ball. Partners stay together while both live. In uneven fights, the extras take spots round their target. Ranged Pokémon still switch to a closer enemy, as before. |
+
+**Before and after:** 40 squads were sent to one spot. Before, they piled into one ball. Now, they spread over a wide area (screenshots sent with this round).
+
+**Speed** (headless browser, software graphics: compare the rows, not devices):
+
+| Squad sizes | Simulation per tick, 100 squads fighting | Frames a second |
+| --- | --- | --- |
+| 4-3-2-2 | 5.8 ms (the same as before) | 5 (6 before; more squads were still alive at the moment measured) |
+| All 20 | 17.8 ms (14.4 ms before) | 2 (2 before) |
+
+**Waiting for the owner in Dev Mode → DEV:**
+- Porygon beam: Shed, Sparks, Dissolve or Shatter.
+- Porygon hit: Texture grid, Square burst, Square ring or Glitch.
+- Group move: StarCraft II or Company of Heroes.
+- Pushing: idle only, or also fighting.
+- Squad spread: 0.6, 0.8 or 1 tile.
+- Squad gap: 0.5, 1 or 1.5 tiles.
+- Still waiting from the last round: chase walk limit, revive wait and squad sizes.
+
 ## Fourth feedback round (2026-12-11)
 
 Every open point was asked first; the answers are in the plan.
