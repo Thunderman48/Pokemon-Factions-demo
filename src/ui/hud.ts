@@ -468,7 +468,7 @@ export class Hud {
     const cls = TEXT.classes[kit?.cls ?? 'none'];
     info.append(name, el('div', 'sel-sub', `${cls} · ${TEXT.squadInfo(s.members.length)}`), hpBar(s.hp / s.maxHp, true));
     // member pips: how many of the squad's Pokémon are alive (Reinforce brings the rest back)
-    const max = s.size;
+    const max = s.slots.length;
     if (max > 1) {
       const pips = el('div', 'pips');
       pips.title = TEXT.membersLong;

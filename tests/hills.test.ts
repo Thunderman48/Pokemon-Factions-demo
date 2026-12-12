@@ -124,8 +124,7 @@ describe('moving around hills', () => {
           if (p && (p[0] !== i || p[1] !== j) && !map.canStep(p[0], p[1], i, j)) problems.push(`group ${k}: member ${q.id} broke a level ${p} → ${i},${j}`);
           prev.set(q.id, [i, j]);
         }
-        // arrived and standing near their leader (2026-12-12: reserved spots may sit a little further out to make room)
-        done = squads.every((sq) => !sq.path.length && sq.members.every((q) => Math.hypot(q.x - sq.x, q.y - sq.y) < 2.5));
+        done = squads.every((sq) => !sq.path.length && sq.members.every((q) => Math.hypot(q.x - sq.x, q.y - sq.y) < 1.6));
       }
       if (!done) problems.push(`group ${k}: not all there in ${(limit * DT).toFixed(1)} s`);
     });

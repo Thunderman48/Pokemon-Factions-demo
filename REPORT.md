@@ -1,6 +1,35 @@
 # View style comparison
 
-## Seventh feedback round (2026-12-12): movement remake
+## Movement reverted to round 4 (2026-12-12)
+
+**Why:** you found the round 7 remake worse than before in both control and looks, though it fixed the twitching.
+
+**What changed:**
+- Movement is back to round 4's: the member clump, separation, catch-up, short paths and targeting from before the round 5 army work.
+- Removed: everything movement-related from rounds 5–7.
+  - `src/sim/move/`.
+  - Squad bodies, bumping, group places, cohesion, duels and battle lines.
+  - Their Dev Mode rows.
+  - `tests/army.test.ts`.
+- Kept, because it isn't movement:
+  - Porygon beams and hits.
+  - Cliff corners.
+  - Trees, forest sight and the tree rows.
+  - The far-away recall.
+  - The chase limit of 6 tiles.
+  - The sight speed-ups.
+  - The determinism guard's sub-folder check.
+- Added: a member whose spot falls inside a tree trunk now stands at the trunk's edge. Without it, it was pushed out and walked back in.
+- New tool: `scripts/checks/clips.mjs` records short GIFs of test scenes (a squad walking, a 4v4 clash) for judging movement.
+
+**Checks:**
+- 80 tests pass.
+- The sandbox, orders and fit checks pass with no errors.
+- The clips match round 4's.
+
+Movement is now rebuilt part by part with you. The programme is in the plan: collision and spacing, then squad movement, group movement, melee, and the related parts.
+
+## Seventh feedback round (2026-12-12): movement remake (reverted, see above)
 
 You said the whole movement system was broken:
 - Pile-ups.

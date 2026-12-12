@@ -17,11 +17,6 @@ const CHOICES: DevChoice[] = [
   { id: 'reviveWait', options: ['1', '2', '3'], value: '1', sim: { key: 'reviveCooldownSec', num: true } },
   // squad sizes: the wiki's 4-3-2-2, 5-3-1-1, or Dawn of War-style squads of 15 or 20 (owner, 2026-12-11)
   { id: 'squadSizes', options: ['default', '5-3-1-1', 'all15', 'all20'], value: 'default', sim: { key: 'squadSet' } },
-  // movement remake (owner, 2026-12-12): the squads' shape while walking, where a group move puts squads, spacing
-  { id: 'shape', options: ['auto', 'wedge', 'line', 'column', 'loose'], value: 'auto', sim: { key: 'shape' } },
-  { id: 'groupPlace', options: ['coh', 'sc2'], value: 'coh', sim: { key: 'groupPlace' } },
-  { id: 'memberSpacing', options: ['0.4', '0.5', '0.6', '0.7'], value: '0.5', sim: { key: 'memberSpacing', num: true } },
-  { id: 'squadGap', options: ['0.25', '0.5', '0.75', '1'], value: '0.5', sim: { key: 'squadGap', num: true } },
   // trees units walk through (owner, 2026-12-12): speed there, the sight a tree tile costs from inside, trunk size
   { id: 'treeSpeed', options: ['0.5', '0.65', '0.8'], value: '0.65', sim: { key: 'treeSpeed', num: true } },
   { id: 'forestSight', options: ['1.5', '2', '3'], value: '2', sim: { key: 'forestSight', num: true } },

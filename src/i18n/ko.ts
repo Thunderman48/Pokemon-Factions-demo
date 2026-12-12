@@ -414,7 +414,6 @@ export const ko: Strings = {
     devLabels: {
       porygonBeam: '폴리곤 빔', porygonHit: '폴리곤 피격',
       reviveWait: '부활 대기', squadSizes: '분대 크기',
-      shape: '분대 대형', groupPlace: '집단 배치', memberSpacing: '분대 간격', squadGap: '분대 사이 거리',
       treeSpeed: '나무 사이 이동 속도', forestSight: '숲 시야', trunkSize: '나무 줄기',
     } as Record<string, string>,
     devOptions: {
@@ -422,10 +421,6 @@ export const ko: Strings = {
       'porygonHit.grid': '텍스처 격자', 'porygonHit.burst': '사각 폭발', 'porygonHit.ring': '사각 고리', 'porygonHit.glitch': '글리치',
       'reviveWait.1': '1초', 'reviveWait.2': '2초', 'reviveWait.3': '3초',
       'squadSizes.default': '4-3-2-2', 'squadSizes.5-3-1-1': '5-3-1-1', 'squadSizes.all15': '모두 15', 'squadSizes.all20': '모두 20',
-      'shape.auto': '자동', 'shape.wedge': '쐐기', 'shape.line': '횡대', 'shape.column': '종대', 'shape.loose': '느슨하게',
-      'groupPlace.coh': '컴퍼니 오브 히어로즈 줄', 'groupPlace.sc2': '스타크래프트 II',
-      'memberSpacing.0.4': '0.4칸', 'memberSpacing.0.5': '0.5칸', 'memberSpacing.0.6': '0.6칸', 'memberSpacing.0.7': '0.7칸',
-      'squadGap.0.25': '0.25칸', 'squadGap.0.5': '0.5칸', 'squadGap.0.75': '0.75칸', 'squadGap.1': '1칸',
       'treeSpeed.0.5': '50%', 'treeSpeed.0.65': '65%', 'treeSpeed.0.8': '80%',
       'forestSight.1.5': '나무당 1.5칸', 'forestSight.2': '나무당 2칸', 'forestSight.3': '나무당 3칸',
       'trunkSize.0.15': '0.15칸', 'trunkSize.0.25': '0.25칸', 'trunkSize.0.35': '0.35칸',

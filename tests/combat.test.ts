@@ -37,7 +37,7 @@ describe('fights', () => {
     while (m.world.squadById.has(a.id) && m.world.squadById.has(b.id) && t < 60 * TICK_RATE) { m.step(); t++; }
     const seconds = t / TICK_RATE;
     console.log(`4 v 4 fight: ${seconds.toFixed(1)} s`);
-    // crits and the attack wait's jitter make it vary between seeds: 21.6–25.9 s over seeds 1–6 (2026-12-12)
+    // crits and the attack wait's jitter make it vary between seeds (2026-12-12)
     expect(seconds).toBeGreaterThan(20);
     expect(seconds).toBeLessThan(30);
   });
@@ -65,10 +65,10 @@ describe('fights', () => {
     expect(s.members.length).toBe(2);
     run(m, C.reviveCooldownSec + 0.1);
     expect(s.members.length).toBe(3);
-    // at a place in the squad's shape (a wedge facing +y): near the leader, never on another member
     const back = s.members[s.members.length - 1];
-    expect(Math.hypot(back.x - s.x, back.y - s.y)).toBeLessThan(2);
-    for (const o of s.members) if (o !== back) expect(Math.hypot(back.x - o.x, back.y - o.y)).toBeGreaterThan(0.3);
+    const slot = s.slots[back.slot];
+    expect(back.x).toBeCloseTo(s.x + slot.ox, 9);
+    expect(back.y).toBeCloseTo(s.y + slot.oy, 9);
     expect(m.world.events.some((e) => e.t === 'sendOut')).toBe(true);
   });
 
@@ -140,8 +140,7 @@ describe('fights', () => {
     for (let k = 0; k < 60 * TICK_RATE; k++) {
       m.step();
       for (const q of a.members) {
-        // the wait drawn when the attack starts (a member nudged out of reach can start its next one a tick later)
-        if (q.atkStart === m.world.tick - 1 && !last.has(q.atkStart * 1000 + q.id)) { waits.push(q.cooldown); last.set(q.atkStart * 1000 + q.id, 1); }
+        if (q.atkStart === m.world.tick - 1) { const l = last.get(q.id); if (l !== undefined) waits.push(q.atkStart - l); last.set(q.id, q.atkStart); }
       }
     }
     const avg = waits.reduce((x, y) => x + y, 0) / waits.length;
@@ -186,9 +185,9 @@ describe('auto-attack', () => {
     expect(c.order?.type).toBe('move'); // it carries on to the spot after the fight
   });
 
-  test('each ranged member goes for the closest enemy it can see, and switches when another comes closer (melee duel instead)', () => {
+  test('each member goes for the closest enemy it can see, and switches when another comes closer', () => {
     const m = new Match(field(), 11);
-    const a = spawn(m.world, 'porygon', 0, 10, 10);
+    const a = spawn(m.world, 'eevee', 0, 10, 10);
     const far = spawn(m.world, 'kangaskhan', 1, 13, 10);
     far.hp = 1e9;
     run(m, 1);
@@ -320,25 +319,25 @@ describe('squad-size trial (Dev Mode, owner 2026-12-11)', () => {
     m.world.damage(e, 200, 0, 10, 10); // 50%
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: '5-3-1-1' });
     m.step();
-    expect([e.size, k.size, s.size]).toEqual([5, 1, 1]);
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([5, 1, 1]);
     expect(e.hp / e.maxHp).toBeCloseTo(0.5);
     expect(e.members.length).toBe(3); // 250 HP: members round up
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'all20' });
     m.step();
-    expect([e.size, k.size, s.size]).toEqual([20, 20, 20]);
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([20, 20, 20]);
     expect(e.members.length).toBe(10);
     expect(k.members.length).toBe(20);
     // new squads use the set too, and their places don't pile up
     const n = spawn(m.world, 'zigzagoon', 0, 20, 30);
     expect(n.members.length).toBe(20);
     let close = 0;
-    for (let a = 0; a < n.members.length; a++) for (let b = a + 1; b < n.members.length; b++) {
-      const dx = n.members[a].x - n.members[b].x, dy = n.members[a].y - n.members[b].y;
+    for (let a = 0; a < n.slots.length; a++) for (let b = a + 1; b < n.slots.length; b++) {
+      const dx = n.slots[a].ox - n.slots[b].ox, dy = n.slots[a].oy - n.slots[b].oy;
       if (dx * dx + dy * dy < 0.3 * 0.3) close++;
     }
     expect(close).toBe(0);
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'default' });
     m.step();
-    expect([e.size, k.size, s.size]).toEqual([4, 2, 2]);
+    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([4, 2, 2]);
   });
 });
