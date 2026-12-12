@@ -699,6 +699,7 @@ export class IsoView implements View {
     // (the attack animation is drawn from the previous tick, like the units, so a hit shown now matches its hit frame)
     for (const e of w.events) {
       if (e.t === 'faint') this.addCorpse(e);
+      else if (e.t === 'recallFar') this.addCorpse({ ...e, t: 'faint' }, true);
       else this.combat.handle(e, this.time, helpers, this.ctx.dmgNumbers);
     }
     w.events.length = 0;
@@ -717,18 +718,21 @@ export class IsoView implements View {
     return Math.max(TUNE.bodyLiftMin, Math.min(TUNE.bodyLiftMax, Math.round(a.fh * TUNE.bodyLift)));
   }
 
-  private addCorpse(e: Extract<SimEvent, { t: 'faint' }>) {
+  /** A fainted member (its Faint / Hurt animation, then the recall), or with `standing` a member recalled for being
+   *  too far from its squad (owner, 2026-12-12): the recall at once, from its standing pose. */
+  private addCorpse(e: Extract<SimEvent, { t: 'faint' }>, standing = false) {
     // fog: enemies fainting where the local player can't see leave nothing on screen
     if (e.team !== this.ctx.localTeam && !this.ctx.fog.visibleAt(e.x, e.y)) return;
     const sp = this.ctx.sprites[e.species];
     if (!sp) return;
     // Faint where the sprite has it, else Hurt (owner, 2026-12-07)
-    const anim: AnimName = sp.anims.faint ? 'faint' : sp.anims.hurt ? 'hurt' : 'idle';
+    const anim: AnimName = standing ? 'idle' : sp.anims.faint ? 'faint' : sp.anims.hurt ? 'hurt' : 'idle';
     const body = new Sprite(), red = new Sprite();
     red.tint = TUNE.recallRed;
     red.alpha = 0;
     this.objects.addChild(body, red);
-    this.corpses.push({ id: e.memberId, body, red, species: e.species, anim, x: e.x, y: e.y, z: e.z, fx: e.fx, fy: e.fy, start: this.time, recall: -1 });
+    const start = standing ? this.time - sp.anims[anim]!.total : this.time;
+    this.corpses.push({ id: e.memberId, body, red, species: e.species, anim, x: e.x, y: e.y, z: e.z, fx: e.fx, fy: e.fy, start, recall: -1 });
   }
 
   /** Fainted members: their Faint / Hurt animation once, then the quick Poké Ball recall (owner, 2026-12-07). */

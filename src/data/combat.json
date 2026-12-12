@@ -47,6 +47,6 @@
   "_attackJitterSec": "Random wait after each attack, ± with the same average, so members don't all strike at once (owner, 2026-12-08).",
   "reviveCooldownSec": 1,
   "_reviveCooldownSec": "After a member faints or comes back, the next one can't come back for this long, so a squad near a member's line doesn't flicker (owner, 2026-12-11: short; Dev Mode tries 1, 2 and 3 s).",
-  "chaseWalkTiles": 8,
-  "_chaseWalkTiles": "A squad picks and chases an enemy on its own only if the walk to get it in attack range is this long or less, counting stairs and detours (owner, 2026-12-11; Dev Mode tries 6, 8 and 10)."
+  "chaseWalkTiles": 6,
+  "_chaseWalkTiles": "A squad picks and chases an enemy on its own only if the walk to get it in attack range is this long or less, counting stairs and detours (owner, 2026-12-11; 6 tiles picked 2026-12-12)."
 }

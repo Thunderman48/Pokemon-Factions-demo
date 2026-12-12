@@ -49,7 +49,7 @@ describe('chasing by walking distance (owner, 2026-12-11)', () => {
     m.step();
     const w = m.world.walkToReach(high, low);
     expect(w).toBeGreaterThan(1);
-    expect(w).toBeLessThanOrEqual(m.world.dev.chaseWalkTiles);
+    expect(w).toBeLessThanOrEqual(DATA.combat.chaseWalkTiles);
     expect(high.engaged).toBe(low.id);
     const hp = low.hp;
     run(m, 6);
@@ -61,13 +61,13 @@ describe('chasing by walking distance (owner, 2026-12-11)', () => {
     const high = spawn(m.world, 'eevee', 0, 21.5, 20.5), low = spawn(m.world, 'bidoof', 1, 18.5, 20.5);
     m.step();
     expect(m.world.canSee(high, low)).toBe(true);
-    expect(m.world.walkToReach(high, low)).toBeGreaterThan(m.world.dev.chaseWalkTiles);
+    expect(m.world.walkToReach(high, low)).toBeGreaterThan(DATA.combat.chaseWalkTiles);
     expect(high.engaged).toBe(0);
   });
 
   test('a squad below goes up the stairs after an enemy it sees on the cliff', () => {
     const m = new Match(plateau(), 5);
-    const low = spawn(m.world, 'eevee', 0, 18.5, 6.5), high = spawn(m.world, 'rattata', 1, 21.5, 6.5);
+    const low = spawn(m.world, 'eevee', 0, 17.5, 5.5), high = spawn(m.world, 'rattata', 1, 21.5, 4.5);
     high.hp = 1e9;
     cmd(m, { t: 'hold', squads: [high.id] }, 1); // it stays up there
     m.step();
@@ -77,20 +77,13 @@ describe('chasing by walking distance (owner, 2026-12-11)', () => {
     expect(low.members.some((q) => m.world.map.level[m.world.map.idx(Math.floor(q.x), Math.floor(q.y))] === 1)).toBe(true);
   });
 
-  test('the Dev Mode limit decides: 6 tiles leaves an enemy a 10-tile limit chases', () => {
-    const go = (limit: number) => {
-      const m = new Match(plateau(), 6);
-      cmd(m, { t: 'sbSetDev', key: 'chaseWalkTiles', value: limit });
-      m.step();
-      const high = spawn(m.world, 'eevee', 0, 21.5, 7.5), low = spawn(m.world, 'rattata', 1, 17.5, 7.5);
-      m.step();
-      return { w: m.world.walkToReach(high, low), engaged: high.engaged === low.id };
-    };
-    const a = go(6), b = go(10);
-    expect(a.w).toBeGreaterThan(6);
-    expect(b.w).toBeGreaterThan(6);
-    expect(b.w).toBeLessThanOrEqual(10);
-    expect([a.engaged, b.engaged]).toEqual([false, true]);
+  test('the 6-tile limit (owner, 2026-12-12) leaves an enemy a longer walk away', () => {
+    const m = new Match(plateau(), 6);
+    const high = spawn(m.world, 'eevee', 0, 21.5, 7.5), low = spawn(m.world, 'rattata', 1, 17.5, 7.5);
+    m.step();
+    expect(DATA.combat.chaseWalkTiles).toBe(6);
+    expect(m.world.walkToReach(high, low)).toBeGreaterThan(6);
+    expect(high.engaged).toBe(0);
   });
 
   test('ranged: it needs no walk when the enemy is already in range across the cliff', () => {

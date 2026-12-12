@@ -109,7 +109,7 @@ describe('determinism', { timeout: 20000 }, () => {
       at(120, ENEMY, { t: 'sbHeal', squad: red[0], fraction: 1 }),
       at(150, PLAYER, { t: 'sbSetDev', key: 'squadSet', value: '5-3-1-1' }),
       at(151, ENEMY, { t: 'sbSetDev', key: 'reviveCooldownSec', value: 2 }),
-      at(152, PLAYER, { t: 'sbSetDev', key: 'chaseWalkTiles', value: 6 }),
+      at(152, PLAYER, { t: 'sbSetDev', key: 'memberSpacing', value: 0.6 }),
       at(200, ENEMY, { t: 'sbSetDev', key: 'squadSet', value: 'all15' }),
       at(160, PLAYER, { t: 'moveOnly', squads: [blue[0]], x: cx + 6, y: cy }),
       at(300, PLAYER, { t: 'sbReset' }),

@@ -46,13 +46,14 @@ export function dumpWorld(w: World) {
     squads: w.squads.map((s) => ({
       id: s.id, species: s.species, team: s.team, x: s.x, y: s.y, speed: s.speed, hp: s.hp, maxHp: s.maxHp,
       engaged: s.engaged, repathAt: s.repathAt, healUntil: s.healUntil, reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext, reviveReadyTick: s.reviveReadyTick, body: s.body, group: s.group, arrive: s.arrive, stuck: s.stuck, stuckHits: s.stuckHits, wx: s.wx, wy: s.wy,
+      away: s.away.map((a) => [a.slot, a.at, a.cooldown]),
       order: s.order ? JSON.parse(JSON.stringify(s.order)) : null,
       path: s.path.map((p) => [p.x, p.y]),
       slots: s.slots.map((q) => [q.ox, q.oy]),
       members: s.members.map((m) => ({
         id: m.id, slot: m.slot, x: m.x, y: m.y, z: m.z, fx: m.fx, fy: m.fy, targetId: m.targetId,
         cooldown: m.cooldown, atkStart: m.atkStart, atkScale: m.atkScale, hitTick: m.hitTick, hitMemberId: m.hitMemberId, hitSquadId: m.hitSquadId,
-        nav: m.nav.map((p) => [p.x, p.y]),
+        nav: m.nav.map((p) => [p.x, p.y]), farTicks: m.farTicks,
       })),
     })),
     projectiles: w.projectiles.map((p) => ({ id: p.id, team: p.team, x: p.x, y: p.y, z: p.z, targetId: p.targetId, squadId: p.squadId, damage: p.damage, crit: p.crit, srcId: p.srcId, species: p.species })),

@@ -13,8 +13,6 @@ const CHOICES: DevChoice[] = [
   // ends (dissolve, shatter); and its hit
   { id: 'porygonBeam', options: ['shed', 'sparks', 'dissolve', 'shatter'], value: 'shed' },
   { id: 'porygonHit', options: ['grid', 'burst', 'ring', 'glitch'], value: 'grid' },
-  // the longest walk (tiles) to get an enemy in range that a squad still picks and chases on its own (owner, 2026-12-11)
-  { id: 'chaseWalk', options: ['6', '8', '10'], value: '8', sim: { key: 'chaseWalkTiles', num: true } },
   // the wait before the next member can come back after a faint or a revive (owner, 2026-12-11: short)
   { id: 'reviveWait', options: ['1', '2', '3'], value: '1', sim: { key: 'reviveCooldownSec', num: true } },
   // squad sizes: the wiki's 4-3-2-2, 5-3-1-1, or Dawn of War-style squads of 15 or 20 (owner, 2026-12-11)

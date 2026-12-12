@@ -52,6 +52,9 @@ export interface Member {
   hitSquadId: number;
   /** Its own short path, when the straight line to where it's going is blocked (a hill, a cliff corner). */
   nav: { x: number; y: number }[];
+  /** Ticks it has been more than recallFarTiles' walk from its squad's centre (owner, 2026-12-12): it walks back,
+   *  and after recallAfterSec it is recalled and sent out at its place. 0: near. */
+  farTicks: number;
 }
 
 export type Order =
@@ -104,14 +107,15 @@ export interface Squad {
   stuckHits: number;
   wx: number;
   wy: number;
+  /** Members recalled for being too far away (owner, 2026-12-12), in their balls until tick `at`, when they are sent
+   *  out at their place. They are still members for the HP pool. */
+  away: { slot: number; at: number; cooldown: number }[];
 }
 
 /** Match settings the Dev Mode trials change through a sandbox command (hashed, so they stay in sync). */
 export interface DevSettings {
   squadSet: SquadSet;
   reviveCooldownSec: number;
-  /** Longest walk (tiles) to get an enemy in attack range that a squad still picks and chases on its own. */
-  chaseWalkTiles: number;
   /** Army movement trials (owner, 2026-12-11): how a group move places squads, which squads movers may push,
    *  the spacing between a squad's members and the gap between squads (tiles). */
   groupMove: 'sc2' | 'coh';
@@ -121,7 +125,7 @@ export interface DevSettings {
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
-  squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec, chaseWalkTiles: C.chaseWalkTiles,
+  squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec,
   groupMove: 'sc2', pushing: 'idle', memberSpacing: E.memberSpacingTiles, squadGap: E.squadGapTiles,
 });
 
@@ -150,6 +154,8 @@ export type SimEvent =
   | { t: 'beam'; memberId: number; species: string; x: number; y: number; z: number; fx: number; fy: number; targetId: number; tx: number; ty: number; tz: number }
   | { t: 'faint'; species: string; team: number; memberId: number; x: number; y: number; z: number; fx: number; fy: number }
   | { t: 'sendOut'; squadId: number; memberId: number }
+  /** A member too far from its squad goes back into its ball (owner, 2026-12-12); it is sent out again later. */
+  | { t: 'recallFar'; species: string; team: number; memberId: number; x: number; y: number; z: number; fx: number; fy: number }
   | { t: 'blast'; x: number; y: number; z: number; radius: number };
 
 /** Who made a hit, for the view's effects only. */
@@ -208,7 +214,7 @@ export class World {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0,
-      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y,
+      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y, away: [],
     };
     this.setSlots(sq, count);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
@@ -264,7 +270,6 @@ export class World {
       this.dev.squadSet = value as SquadSet;
       for (const sq of [...this.squads]) this.resize(sq, squadSize(sq.species, this.dev.squadSet));
     } else if (key === 'reviveCooldownSec' && typeof value === 'number' && value >= 0 && value <= 10) this.dev.reviveCooldownSec = value;
-    else if (key === 'chaseWalkTiles' && typeof value === 'number' && value >= 1 && value <= 32) this.dev.chaseWalkTiles = value;
   }
 
   private resize(sq: Squad, count: number) {
@@ -272,6 +277,7 @@ export class World {
     sq.maxHp = count * C.memberHp;
     sq.hp = sq.maxHp * frac;
     this.setSlots(sq, count);
+    sq.away = []; // recalled members come back with the others below
     const alive = Math.min(count, Math.ceil(sq.hp / C.memberHp));
     // the extra members go back to their balls; the kept ones take the first places
     while (sq.members.length > alive) this.faint(sq.members[sq.members.length - 1]);
@@ -283,7 +289,7 @@ export class World {
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
     const m: Member = {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
-      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [],
+      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], farTicks: 0,
     };
     // a place in a wall, on another level or behind a cliff from the centre: it starts at the centre
     const [ti, tj] = this.map.tileAt(m.x, m.y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
@@ -501,7 +507,9 @@ export class World {
     });
     sq.hp = Math.max(0, sq.hp - amount);
     const alive = Math.ceil(sq.hp / C.memberHp);
-    while (sq.members.length > alive) {
+    while (sq.members.length + sq.away.length > alive) {
+      // members in their balls after a recall (too far away) count last
+      if (!sq.members.length) { sq.away.pop(); continue; }
       // the member that was hit faints first, then the ones nearest the hit (owner, 2026-12-07)
       let victim = at && sq.members.includes(at) ? at : null;
       if (!victim) {
@@ -525,21 +533,57 @@ export class World {
   private reviveOwed(sq: Squad) {
     if (this.tick < sq.reviveReadyTick) return;
     const alive = Math.min(sq.slots.length, Math.ceil(sq.hp / C.memberHp));
-    if (sq.members.length < alive) this.reviveOne(sq);
+    if (sq.members.length + sq.away.length < alive) this.reviveOne(sq);
   }
 
   private reviveOne(sq: Squad) {
-    const used = new Set(sq.members.map((m) => m.slot));
+    const used = new Set([...sq.members.map((m) => m.slot), ...sq.away.map((a) => a.slot)]);
     let slot = 0;
     while (used.has(slot)) slot++;
-    // at its own place in the squad, not the centre (owner, 2026-12-08: less clustered), if it can stand there
+    this.sendOutAt(sq, slot);
+    sq.reviveReadyTick = this.tick + Math.round(this.dev.reviveCooldownSec * TICK_RATE);
+  }
+
+  /** A member comes out of its ball at its own place in the squad, not the centre (owner, 2026-12-08: less
+   *  clustered), if it can stand there. */
+  private sendOutAt(sq: Squad, slot: number): Member {
     const off = sq.slots[slot] ?? { ox: 0, oy: 0 };
     let x = sq.x + off.ox, y = sq.y + off.oy;
     const [ti, tj] = this.map.tileAt(x, y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
     if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, x, y, 0)) { x = sq.x; y = sq.y; }
     const m = this.addMember(sq, slot, x, y);
     this.events.push({ t: 'sendOut', squadId: sq.id, memberId: m.id });
-    sq.reviveReadyTick = this.tick + Math.round(this.dev.reviveCooldownSec * TICK_RATE);
+    return m;
+  }
+
+  /** Safety recall (owner, 2026-12-12): a member more than recallFarTiles' walk from its squad's centre walks back;
+   *  if it is still that far after recallAfterSec, it goes back into its ball and is sent out at its place in the
+   *  squad recallFarSec later (the length of the recall). HP is the squad's, so it keeps it. */
+  private stepFar() {
+    const after = Math.round(E.recallAfterSec * TICK_RATE);
+    for (const sq of this.squads) {
+      for (const m of [...sq.members]) {
+        const [i, j] = this.map.tileAt(m.x, m.y);
+        const far = this.sightOf(sq).walk(i, j) > E.recallFarTiles;
+        m.farTicks = far ? m.farTicks + 1 : 0;
+        if (m.farTicks >= after) this.recallFar(m);
+      }
+      while (sq.away.length && sq.away[0].at <= this.tick) {
+        const a = sq.away.shift()!;
+        this.sendOutAt(sq, a.slot).cooldown = a.cooldown;
+      }
+    }
+  }
+
+  private recallFar(m: Member) {
+    const sq = m.squad;
+    this.events.push({ t: 'recallFar', species: sq.species, team: sq.team, memberId: m.id, x: m.x, y: m.y, z: m.z, fx: m.fx, fy: m.fy });
+    this.setTarget(m, 0);
+    sq.members.splice(sq.members.indexOf(m), 1);
+    this.members.splice(this.members.indexOf(m), 1);
+    this.memberById.delete(m.id);
+    // sent out in order of recall (a later recall never comes out first)
+    sq.away.push({ slot: m.slot, at: this.tick + Math.round(E.recallFarSec * TICK_RATE), cooldown: m.cooldown });
   }
 
   private faint(m: Member) {
@@ -629,7 +673,7 @@ export class World {
   /** What this squad sees and how far it walks from its tile (owner, 2026-12-11). */
   sightOf(sq: Squad): SightField {
     const [ci, cj] = this.map.tileAt(sq.x, sq.y);
-    const r = Math.ceil(Math.max(C.visionTiles, this.dev.chaseWalkTiles + this.reach(sq))) + 1;
+    const r = Math.ceil(Math.max(C.visionTiles, C.chaseWalkTiles + this.reach(sq), E.recallFarTiles)) + 1;
     let f = this.sightFields.get(sq.id);
     if (!f || f.ci !== ci || f.cj !== cj || f.r !== r) this.sightFields.set(sq.id, (f = new SightField(this.map, ci, cj, r)));
     return f;
@@ -670,7 +714,7 @@ export class World {
 
   /** Is that enemy close enough by walking to pick or keep chasing on its own (Dev Mode limit, owner 2026-12-11)? */
   private chaseable(sq: Squad, t: Squad) {
-    return this.walkToReach(sq, t) <= this.dev.chaseWalkTiles;
+    return this.walkToReach(sq, t) <= C.chaseWalkTiles;
   }
 
   private reach(sq: Squad) {
@@ -687,7 +731,7 @@ export class World {
       const d = dist2(sq.x, sq.y, t.x, t.y);
       if (hold && d > near * near) continue;
       const w = hold ? 0 : this.walkToReach(sq, t);
-      if (w > this.dev.chaseWalkTiles) continue;
+      if (w > C.chaseWalkTiles) continue;
       const fighter = canAttack(t.species);
       if ((fighter && !bestFighter) || (fighter === bestFighter && (w < bw || (w === bw && d < bd)))) { best = t; bestFighter = fighter; bw = w; bd = d; }
     }
@@ -718,6 +762,7 @@ export class World {
     this.navBudget = DATA.engine.navPathsPerTick;
     this.buildAttackers();
     for (const m of this.members) this.stepMember(m);
+    this.stepFar();
     this.stepProjectiles();
     // hits land after everyone has moved, in the order they happened (member id order)
     const hits = this.pendingHits;
@@ -850,7 +895,9 @@ export class World {
     let tx: number, ty: number;
     if (m.cooldown > 0) m.cooldown--;
     const targetSquad = this.squadById.get(sq.engaged);
-    const fighting = targetSquad && !sq.path.length;
+    // too far from its squad (owner, 2026-12-12): it stops fighting and walks back to its place
+    if (m.farTicks > 0 && m.targetId) this.setTarget(m, 0);
+    const fighting = targetSquad && !sq.path.length && m.farTicks === 0;
 
     // a pending hit lands on its tick, even if the target has walked away (melee; owner, 2026-12-07)
     if (m.hitTick === this.tick) this.release(m);
@@ -1009,7 +1056,7 @@ export class World {
       for (const t of this.squads) {
         if (t.team === sq.team || !t.members.length || !this.canSee(sq, t)) continue;
         const walk = hold ? 0 : this.walkToReach(sq, t);
-        if (walk > this.dev.chaseWalkTiles) continue;
+        if (walk > C.chaseWalkTiles) continue;
         list.push({ t, walk, fighter: canAttack(t.species) });
       }
       this.cand.set(sq.id, list);
