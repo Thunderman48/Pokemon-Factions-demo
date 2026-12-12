@@ -1,5 +1,113 @@
 # View style comparison
 
+## Sixth feedback round (2026-12-12)
+
+Every open point was asked first; the answers are in the plan.
+
+**Cliff corners.** A raised tile whose corner is drawn cut off diagonally now counts as high ground only on its high half, everywhere:
+- **Paths:** low-ground paths cut across the low triangle instead of going round the whole square.
+- **Clicks:** a click on the triangle stays on low ground; units no longer walk up the hill.
+- **Fog:** a Pokémon standing in the triangle is seen as low ground.
+
+The fog's drawing is still per tile, so the triangle is shaded like its high tile.
+
+**Chase walk:** 6 tiles. That is the game's value now, and its Dev row is gone.
+
+**Safety recall:**
+- A Pokémon more than 8 tiles' walk from its squad's centre stops fighting and walks back.
+- If it is still that far after 5 s, it goes back into its Poké Ball, using the existing recall effect from its standing pose.
+- 0.6 s later (the length of the recall), it is sent out at its place in the squad.
+- The HP is the squad's, so nothing is lost.
+- If the squad takes damage meanwhile, the Pokémon on the field faint first.
+
+**Trees:**
+- Units walk through tree tiles, slowly, round a small trunk in the middle of the tile.
+- Paths go round a forest unless going through is still quicker.
+- **Forests hide what is in them** (StarCraft II's sight blockers): from outside, nothing sees into a forest or through it, not even from high ground.
+- A squad standing in a forest sees out, but each tree tile it looks across costs extra sight.
+- Rocks, bushes and ruins still block.
+
+Dev Mode:
+
+| Row | Options |
+| --- | --- |
+| Tree walk speed | 50 / **65** / 80 % |
+| Forest sight | **1.5** / 2 / 3 tiles a tree |
+| Tree trunk | 0.15 / **0.25** / 0.35 tiles |
+
+**Squad positioning** (references: StarCraft II's group movement and Company of Heroes' squad moves):
+- **Tighter.** Dev Mode offers Squad spread 0.4 / **0.5** / 0.6 / 0.7 tiles and Squad gap 0.25 / **0.5** / 0.75 / 1 tile. Both start at 0.5.
+- **Good places.**
+  - Every squad of a group move gets its own place on open ground its body fits on, with the gap to the others.
+  - A place that falls in a wall, in water or on another squad moves to the nearest free spot.
+  - Places are given out in the order the squads stand, so their paths don't cross.
+- **No shoving.**
+  - Idle squads never push each other.
+  - A squad that overlaps another after stopping settles apart for 2 s at most; only the one that stopped last moves.
+  - After that, everything stands still.
+- **Arrival.**
+  - A squad blocked by group-mates already standing counts as arrived only near its own place.
+  - The allowance is 0.15 + 0.15 × √(squads), down from 0.6 × √(squads) × 2. A group of 40 used to stop up to 7.8 tiles short.
+  - A squad that makes no progress re-plans; it gives up after 5 s, or at once if it is near its place.
+- **Rocking.** A Pokémon next to its spot no longer rocks back and forth against a neighbour.
+- I tried having bumped squads walk back to their places (Company of Heroes). It caused new back-and-forth, so I removed it. Bumped squads stand where they were pushed, as in StarCraft II and the approved plan.
+
+Measured: 40 squads moved together, starting in an 8 × 5 block. Round 5 is shown before the arrow, this round after it:
+
+| Measure | StarCraft II, open field | StarCraft II, test map (walls) | Company of Heroes, test map |
+| --- | --- | --- | --- |
+| Total squad drift in the 3 s after the last arrives | 79 → 0 tiles | 83 → 0 tiles | 1.7 → 0.5 tiles |
+| Back-and-forth twitches a second (all Pokémon) | 24 → 0 | 78 → 0 | 18 → 0 |
+| Average distance from its place | 1.8 → 0.4 tiles | 5.8 → 2.3 tiles | 4.4 → 2.0 tiles |
+| Farthest squad from the click | 10.2 → 7.6 tiles | 12.7 → 10.4 tiles | 20.8 → 12.4 tiles |
+
+On the test map, squads queuing round walls still get bumped off their places by about 2 tiles on average.
+
+**How a squad stays together** (Dev Mode → Squad cohesion):
+- **Formation** (the default): the places turn to face the way the squad walks, or the enemy it fights, at up to 12° a tick (Company of Heroes).
+- **Area:** each Pokémon keeps its own offset while walking. Stopped, it stays wherever it is inside the squad's circle and only steps in if it is outside (Dawn of War).
+- **Herd:** Pokémon stay put within a comfort circle (80 % of the squad's size) round the centre and step back to its edge when outside. While walking they drift along a little slower, so the herd trails behind (flocking).
+
+**Melee duel versions** (Dev Mode → Melee duels):
+1. **Front line** (the default, round 5's): pairs stand along the line between the two squads, and extras surround.
+2. **Battle line:** the squads meet along a line halfway between them, and the pairs face each other across it. Extras wait one spacing behind and step in when a duel opens (Total War).
+3. **Free pairs:** each pair fights where it met, with no line.
+4. **Circling:** free pairs that step round each other between swings.
+5. **Light:** close to normal fighting. There are no locked pairs; a Pokémon prefers an enemy fewer of its side are on, and still switches to a closer enemy.
+
+**Speed** (sim ms a tick, 100 squads attack-moving into each other on the test map; the map's cliff cuts frozen in both, as in the game):
+
+| | Round 5 | Now |
+| --- | --- | --- |
+| Normal sizes | 3.9 | 3.7 |
+| All 20 | 13.2 | 13.7 |
+
+Forest sight first made it about 40 % slower. Sight fields are now shared by every squad on the same tile, and the forest shading is worked out in one pass. The simulation now also freezes the map's cliff cuts when a match starts; before, only the drawing did.
+
+**Tests changed:**
+- The "4 v 4 fight lasts about 26 s" test now accepts 20–30 s instead of 22–30 s. Crits and the attack wait's jitter make it run 21.6–25.9 s over seeds 1–6, at every spacing.
+- The map fingerprint ignores the trees' new walkability.
+- The chase tests use the fixed 6 tiles.
+
+**New tests:**
+- Corners.
+- Recall.
+- Trees: paths, slowness, trunks and sight.
+- Positioning: no shoving or rocking after arrival, no crossing, spread.
+- Each cohesion version.
+- Each duel version in a 4 v 4 and a 4 v 2.
+- The determinism test now changes the new Dev settings mid-game.
+
+There are 111 tests in all. The sandbox, orders, fit and army checks pass with no errors.
+
+**Waiting for your pick in Dev Mode → DEV:**
+- Porygon beam and Porygon hit.
+- Revive wait and squad sizes.
+- Group move and pushing.
+- Squad spread and squad gap.
+- Tree walk speed, forest sight and tree trunk.
+- Squad cohesion and melee duels.
+
 ## Fifth feedback round (2026-12-11)
 
 Every open point was asked first; the answers are in the plan.
