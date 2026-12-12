@@ -47,8 +47,10 @@ export class Heap {
   }
 }
 
-/** Returns tile centres from start to goal (excluding the start tile), or null if unreachable. */
-export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: number): { x: number; y: number }[] | null {
+/** Returns tile centres from start to goal (excluding the start tile), or null if unreachable. `treeCost`: a step into
+ *  a tree tile costs that many times more (they are slow to walk through; owner, 2026-12-12), so paths go round a
+ *  forest unless going through is still quicker. */
+export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: number, treeCost = 1): { x: number; y: number }[] | null {
   const n = map.n;
   if (!map.walkable(gi, gj)) return null;
   if (si === gi && sj === gj) return [];
@@ -75,7 +77,7 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
       if (!map.inside(ni, nj)) continue;
       const nk = nj * n + ni;
       if (closed[nk] || !map.canStep(ci, cj, ni, nj)) continue;
-      const cost = g[cur] + (dx && dy ? SQRT2 : 1);
+      const cost = g[cur] + (dx && dy ? SQRT2 : 1) * (treeCost !== 1 && map.isTree(ni, nj) ? treeCost : 1);
       if (cost < g[nk]) {
         g[nk] = cost;
         from[nk] = cur;
@@ -87,7 +89,21 @@ export function findPath(map: GameMap, si: number, sj: number, gi: number, gj: n
   const tiles: number[] = [];
   for (let k = goal; k !== start; k = from[k]) tiles.push(k);
   tiles.reverse();
-  return smooth(map, si + 0.5, sj + 0.5, tiles.map((k) => ({ x: (k % n) + 0.5, y: Math.floor(k / n) + 0.5 })));
+  return smooth(map, si + 0.5, sj + 0.5, tiles.map((k) => ({ x: (k % n) + 0.5, y: Math.floor(k / n) + 0.5 })), treeCost, tiles.map((k) => g[k]));
+}
+
+/** The cost of walking a straight line (tiles, a tree tile's part counted `treeCost` times). */
+function lineCost(map: GameMap, x0: number, y0: number, x1: number, y1: number, treeCost: number) {
+  const dist = len(x1 - x0, y1 - y0);
+  if (treeCost === 1) return dist;
+  const steps = Math.max(1, Math.ceil(dist / 0.1)), part = dist / steps;
+  let c = 0;
+  for (let s = 0; s < steps; s++) {
+    const t = (s + 0.5) / steps;
+    const [i, j] = map.tileAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+    c += map.isTree(i, j) ? part * treeCost : part;
+  }
+  return c;
 }
 
 /** Can a unit walk in a straight line between two points without breaking movement rules? With `clear`, the
@@ -117,19 +133,23 @@ export function lineWalkable(map: GameMap, x0: number, y0: number, x1: number, y
   return true;
 }
 
-/** Drop path points that can be skipped with a straight walk. */
-function smooth(map: GameMap, sx: number, sy: number, pts: { x: number; y: number }[]) {
+/** Drop path points that can be skipped with a straight walk (with slow trees: only where the straight walk costs
+ *  no more than the path it skips, so a path round a forest isn't cut back through it). `g`: the path's cost to
+ *  each point. */
+function smooth(map: GameMap, sx: number, sy: number, pts: { x: number; y: number }[], treeCost = 1, g: number[] = []) {
   if (pts.length < 2) return pts;
   const out: { x: number; y: number }[] = [];
-  let ax = sx, ay = sy;
+  let ax = sx, ay = sy, ag = 0;
   let i = 0;
   while (i < pts.length) {
     let far = i;
     for (let k = pts.length - 1; k > i; k--) {
-      if (lineWalkable(map, ax, ay, pts[k].x, pts[k].y)) { far = k; break; }
+      if (!lineWalkable(map, ax, ay, pts[k].x, pts[k].y)) continue;
+      if (treeCost !== 1 && lineCost(map, ax, ay, pts[k].x, pts[k].y, treeCost) > g[k] - ag + 0.25) continue;
+      far = k; break;
     }
     out.push(pts[far]);
-    ax = pts[far].x; ay = pts[far].y;
+    ax = pts[far].x; ay = pts[far].y; ag = g[far] ?? 0;
     i = far + 1;
   }
   return out;

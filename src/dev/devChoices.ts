@@ -20,8 +20,13 @@ const CHOICES: DevChoice[] = [
   // army movement (owner, 2026-12-11): how a group move places squads, who may be pushed, and the spacing
   { id: 'groupMove', options: ['sc2', 'coh'], value: 'sc2', sim: { key: 'groupMove' } },
   { id: 'pushing', options: ['idle', 'fighting'], value: 'idle', sim: { key: 'pushing' } },
-  { id: 'memberSpacing', options: ['0.6', '0.8', '1'], value: '0.8', sim: { key: 'memberSpacing', num: true } },
-  { id: 'squadGap', options: ['0.5', '1', '1.5'], value: '1', sim: { key: 'squadGap', num: true } },
+  // tighter spacing (owner, 2026-12-12: too spread out)
+  { id: 'memberSpacing', options: ['0.4', '0.5', '0.6', '0.7'], value: '0.5', sim: { key: 'memberSpacing', num: true } },
+  { id: 'squadGap', options: ['0.25', '0.5', '0.75', '1'], value: '0.5', sim: { key: 'squadGap', num: true } },
+  // trees units walk through (owner, 2026-12-12): speed there, the sight a tree tile costs from inside, trunk size
+  { id: 'treeSpeed', options: ['0.5', '0.65', '0.8'], value: '0.65', sim: { key: 'treeSpeed', num: true } },
+  { id: 'forestSight', options: ['1.5', '2', '3'], value: '2', sim: { key: 'forestSight', num: true } },
+  { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
 ];
 
 export const devChoices = () => CHOICES;

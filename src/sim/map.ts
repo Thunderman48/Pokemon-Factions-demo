@@ -152,11 +152,18 @@ export class GameMap {
     return g === Ground.Water || g === Ground.Shallow;
   }
 
-  /** Can a unit stand on this tile at all? (Shallows and the bridge are walkable; deep water is not.) */
+  /** Can a unit stand on this tile at all? (Shallows and the bridge are walkable; deep water is not.) Trees don't
+   *  block (owner, 2026-12-12): units walk between the trunks, slowly (see isTree). */
   walkable(i: number, j: number): boolean {
     if (!this.inside(i, j) || !this.inPlay(i, j)) return false;
     const k = this.idx(i, j);
-    return this.ground[k] !== Ground.Water && this.prop[k] === Prop.None && this.building[k] < 0;
+    const p = this.prop[k];
+    return this.ground[k] !== Ground.Water && (p === Prop.None || p === Prop.Tree) && this.building[k] < 0;
+  }
+
+  /** A tree stands on this tile: walkable but slow, with a trunk in the middle, and it hides what is in the forest. */
+  isTree(i: number, j: number): boolean {
+    return this.inside(i, j) && this.prop[this.idx(i, j)] === Prop.Tree;
   }
 
   /** Height groups this tile connects to: one bit per level, plus one bit per ramp. */

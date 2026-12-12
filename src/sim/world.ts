@@ -122,11 +122,17 @@ export interface DevSettings {
   pushing: 'idle' | 'fighting';
   memberSpacing: number;
   squadGap: number;
+  /** Trees (owner, 2026-12-12): walk speed share on a tree tile, the sight a tree tile costs from inside a forest
+   *  (tiles), and the trunk's radius (tiles) that units walk round. */
+  treeSpeed: number;
+  forestSight: number;
+  trunkSize: number;
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
   squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec,
   groupMove: 'sc2', pushing: 'idle', memberSpacing: E.memberSpacingTiles, squadGap: E.squadGapTiles,
+  treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles,
 });
 
 export interface Projectile {
@@ -265,7 +271,10 @@ export class World {
       d[key] = value;
       // new formations at the new spacing; members keep their places' numbers
       if (key === 'memberSpacing') for (const sq of this.squads) this.setSlots(sq, sq.slots.length);
-    } else if (key === 'squadSet' && typeof value === 'string' && (squadSets() as string[]).includes(value)) {
+    } else if (key === 'treeSpeed' && typeof value === 'number' && value >= 0.1 && value <= 1) d.treeSpeed = value;
+    else if (key === 'forestSight' && typeof value === 'number' && value >= 1 && value <= 8) d.forestSight = value;
+    else if (key === 'trunkSize' && typeof value === 'number' && value >= 0 && value <= 0.45) d.trunkSize = value;
+    else if (key === 'squadSet' && typeof value === 'string' && (squadSets() as string[]).includes(value)) {
       if (this.dev.squadSet === value) return;
       this.dev.squadSet = value as SquadSet;
       for (const sq of [...this.squads]) this.resize(sq, squadSize(sq.species, this.dev.squadSet));
@@ -337,7 +346,7 @@ export class World {
         dest = { x: t.i + 0.5, y: t.j + 0.5 }; di = t.i; dj = t.j;
       }
       used.add(dj * this.map.n + di);
-      const path = findPath(this.map, si, sj, di, dj);
+      const path = findPath(this.map, si, sj, di, dj, this.treeCost());
       if (!path) continue;
       if (path.length) path[path.length - 1] = { x: dest.x, y: dest.y };
       sq.path = path;
@@ -490,7 +499,7 @@ export class World {
     const [si, sj] = this.map.tileAt(sq.x, sq.y);
     const mask = reachableCached(this.map, si, sj);
     const dest = nearestReachable(this.map, mask, target.x, target.y);
-    sq.path = dest ? findPath(this.map, si, sj, dest.i, dest.j) ?? [] : [];
+    sq.path = dest ? findPath(this.map, si, sj, dest.i, dest.j, this.treeCost()) ?? [] : [];
     sq.repathAt = this.tick + DATA.engine.repathTicks;
   }
 
@@ -675,7 +684,8 @@ export class World {
     const [ci, cj] = this.map.tileAt(sq.x, sq.y);
     const r = Math.ceil(Math.max(C.visionTiles, C.chaseWalkTiles + this.reach(sq), E.recallFarTiles)) + 1;
     let f = this.sightFields.get(sq.id);
-    if (!f || f.ci !== ci || f.cj !== cj || f.r !== r) this.sightFields.set(sq.id, (f = new SightField(this.map, ci, cj, r)));
+    const forest = this.dev.forestSight;
+    if (!f || f.ci !== ci || f.cj !== cj || f.r !== r || f.forest !== forest) this.sightFields.set(sq.id, (f = new SightField(this.map, ci, cj, r, forest)));
     return f;
   }
 
@@ -878,8 +888,17 @@ export class World {
     }
   }
 
+  /** A* cost of a step into a tree tile (they are slow; owner, 2026-12-12). */
+  private treeCost() { return 1 / this.dev.treeSpeed; }
+
+  /** Walk speed share where a point is: slower on a tree tile (owner, 2026-12-12). */
+  private ground(x: number, y: number) {
+    const [i, j] = this.map.tileAt(x, y);
+    return this.map.isTree(i, j) ? this.dev.treeSpeed : 1;
+  }
+
   private walk(sq: Squad) {
-    let step = sq.speed * DT;
+    let step = sq.speed * DT * this.ground(sq.x, sq.y);
     while (step > 0 && sq.path.length) {
       const p = sq.path[0];
       const dx = p.x - sq.x, dy = p.y - sq.y;
@@ -949,7 +968,7 @@ export class World {
     let mx = 0, my = 0;
     const dx = tx - m.x, dy = ty - m.y;
     const dist = len(dx, dy);
-    const speed = sq.speed * DATA.engine.catchUpFactor;
+    const speed = sq.speed * DATA.engine.catchUpFactor * this.ground(m.x, m.y);
     if (dist > 0.03) {
       const s = Math.min(dist, speed * DT);
       mx = (dx / dist) * s;
@@ -1031,7 +1050,7 @@ export class World {
         let [gi, gj] = map.tileAt(tx, ty);
         // a spot it can't reach (another level): head for the squad centre instead
         if (!map.walkable(gi, gj) || (map.conn(gi, gj) & map.conn(si, sj)) === 0) [gi, gj] = map.tileAt(m.squad.x, m.squad.y);
-        const p = findPath(map, si, sj, gi, gj);
+        const p = findPath(map, si, sj, gi, gj, this.treeCost());
         m.nav = p && p.length ? p : [];
         // start from where it stands: skip to the farthest waypoint it can walk to straight away
         for (let k = m.nav.length - 1; k > 0; k--) if (lineWalkable(map, m.x, m.y, m.nav[k].x, m.nav[k].y, 0)) { m.nav.splice(0, k); break; }
@@ -1149,7 +1168,7 @@ export class World {
       const end = sq.path[sq.path.length - 1];
       const [si, sj] = this.map.tileAt(sq.x, sq.y);
       const [ei, ej] = this.map.tileAt(end.x, end.y);
-      const p = findPath(this.map, si, sj, ei, ej);
+      const p = findPath(this.map, si, sj, ei, ej, this.treeCost());
       if (p && p.length) { p[p.length - 1] = end; sq.path = p; }
     }
   }
@@ -1419,6 +1438,26 @@ export class World {
     }
   }
 
+  /** A step (dx, dy) ending at (x, y), changed so it ends outside every tree trunk near there (a circle of the Dev
+   *  Mode trunk size round the tree tile's centre): pushed out to the trunk's edge, so the member slides round it. */
+  private offTrunks(x: number, y: number, dx: number, dy: number): [number, number] {
+    const r = this.dev.trunkSize;
+    if (r <= 0) return [dx, dy];
+    const ci = Math.floor(x), cj = Math.floor(y);
+    for (let j = cj - 1; j <= cj + 1; j++)
+      for (let i = ci - 1; i <= ci + 1; i++) {
+        if (!this.map.isTree(i, j)) continue;
+        const ex = x - (i + 0.5), ey = y - (j + 0.5), d2 = ex * ex + ey * ey;
+        if (d2 >= r * r) continue;
+        const d = Math.sqrt(d2);
+        // exactly on the centre: out the way it came from
+        const [ux, uy] = d > 1e-6 ? [ex / d, ey / d] : (() => { const l = len(dx, dy); return l > 1e-9 ? [-dx / l, -dy / l] : [0, 1]; })();
+        const nx = i + 0.5 + ux * r, ny = j + 0.5 + uy * r;
+        dx += nx - x; dy += ny - y; x = nx; y = ny;
+      }
+    return [dx, dy];
+  }
+
   /** Move with sliding along walls and cliffs. Returns the movement actually made. */
   private tryMove(m: Member, dx: number, dy: number, near = false): { x: number; y: number } {
     const map = this.map;
@@ -1430,6 +1469,8 @@ export class World {
       if (Math.abs(ai - bi) > 1 || Math.abs(aj - bj) > 1) return false;
       return map.canStep(ai, aj, bi, bj);
     };
+    // tree trunks (owner, 2026-12-12): where it would stand is moved out of any trunk, so it walks round it
+    [dx, dy] = this.offTrunks(m.x + dx, m.y + dy, dx, dy);
     if (ok(m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; return { x: dx, y: dy }; }
     // slide along the wall; near its spot, not when the slide is a sliver of the step (no shuffling against it)
     const min = near ? (Math.abs(dx) + Math.abs(dy)) * E.slideMinShare : 0;

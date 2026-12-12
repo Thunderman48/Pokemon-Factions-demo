@@ -63,6 +63,7 @@ export class Fog {
           const dx = i + 0.5 - x, dy = j + 0.5 - y;
           if (dx * dx + dy * dy > r2) continue;
           if (map.visionLevel(i, j) > level) continue; // can't see up a cliff
+          if (map.isTree(i, j)) continue; // nor into a forest (owner, 2026-12-12)
           s[j * n + i] = VISIBLE;
         }
     };
