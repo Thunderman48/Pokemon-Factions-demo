@@ -20,21 +20,21 @@ describe('safety recall (owner, 2026-12-12)', () => {
   test('a member 9 tiles away walks back before it is recalled', () => {
     const m = new Match(field(), 1);
     const sq = m.world.addSquad('zigzagoon', 0, 10.5, 10.5);
-    const mem = sq.members[0];
+    const mem = sq.members[sq.members.length - 1]; // a follower (the first is the leader: the squad's position)
     mem.x = 19.6; mem.y = 10.5;
     m.step();
     expect(mem.farTicks).toBeGreaterThan(0);
     for (let k = 0; k < 4 * TICK_RATE; k++) m.step();
     expect(m.world.memberById.get(mem.id)).toBe(mem);
     expect(mem.farTicks).toBe(0);
-    expect(Math.hypot(mem.x - sq.x, mem.y - sq.y)).toBeLessThan(sq.body + 0.5);
+    expect(Math.hypot(mem.x - sq.x, mem.y - sq.y)).toBeLessThan(2);
   });
 
   test('one that can\'t get back is recalled after 5 s and sent out at its place, with the squad\'s HP unchanged', () => {
     const m = new Match(field(true), 1);
     const sq = m.world.addSquad('zigzagoon', 0, 10.5, 10.5);
     const count = sq.members.length, hp = sq.hp;
-    const mem = sq.members[0], slot = mem.slot;
+    const mem = sq.members[sq.members.length - 1], slot = mem.slot;
     mem.x = 31.5; mem.y = 31.5;
     const recallAt = Math.round(E.recallAfterSec * TICK_RATE);
     for (let k = 0; k < recallAt - 1; k++) m.step();
@@ -48,14 +48,14 @@ describe('safety recall (owner, 2026-12-12)', () => {
     expect(sq.members.length).toBe(count);
     expect(sq.away.length).toBe(0);
     const back = sq.members.find((q) => q.slot === slot)!;
-    expect(Math.hypot(back.x - sq.x, back.y - sq.y)).toBeLessThan(sq.body + 0.5);
+    expect(Math.hypot(back.x - sq.x, back.y - sq.y)).toBeLessThan(2);
     expect(sq.hp).toBe(hp);
   });
 
   test('damage while it is in its ball takes the members on the field first', () => {
     const m = new Match(field(true), 1);
     const sq = m.world.addSquad('zigzagoon', 0, 10.5, 10.5);
-    sq.members[0].x = 31.5; sq.members[0].y = 31.5;
+    sq.members[sq.members.length - 1].x = 31.5; sq.members[sq.members.length - 1].y = 31.5;
     for (let k = 0; k < Math.round(E.recallAfterSec * TICK_RATE); k++) m.step();
     expect(sq.away.length).toBe(1);
     const before = sq.members.length;

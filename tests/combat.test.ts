@@ -65,10 +65,10 @@ describe('fights', () => {
     expect(s.members.length).toBe(2);
     run(m, C.reviveCooldownSec + 0.1);
     expect(s.members.length).toBe(3);
+    // at a place in the squad's shape (a wedge facing +y): near the leader, never on another member
     const back = s.members[s.members.length - 1];
-    const slot = s.slots[back.slot];
-    expect(back.x).toBeCloseTo(s.x + slot.ox, 9);
-    expect(back.y).toBeCloseTo(s.y + slot.oy, 9);
+    expect(Math.hypot(back.x - s.x, back.y - s.y)).toBeLessThan(2);
+    for (const o of s.members) if (o !== back) expect(Math.hypot(back.x - o.x, back.y - o.y)).toBeGreaterThan(0.3);
     expect(m.world.events.some((e) => e.t === 'sendOut')).toBe(true);
   });
 
@@ -320,25 +320,25 @@ describe('squad-size trial (Dev Mode, owner 2026-12-11)', () => {
     m.world.damage(e, 200, 0, 10, 10); // 50%
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: '5-3-1-1' });
     m.step();
-    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([5, 1, 1]);
+    expect([e.size, k.size, s.size]).toEqual([5, 1, 1]);
     expect(e.hp / e.maxHp).toBeCloseTo(0.5);
     expect(e.members.length).toBe(3); // 250 HP: members round up
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'all20' });
     m.step();
-    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([20, 20, 20]);
+    expect([e.size, k.size, s.size]).toEqual([20, 20, 20]);
     expect(e.members.length).toBe(10);
     expect(k.members.length).toBe(20);
     // new squads use the set too, and their places don't pile up
     const n = spawn(m.world, 'zigzagoon', 0, 20, 30);
     expect(n.members.length).toBe(20);
     let close = 0;
-    for (let a = 0; a < n.slots.length; a++) for (let b = a + 1; b < n.slots.length; b++) {
-      const dx = n.slots[a].ox - n.slots[b].ox, dy = n.slots[a].oy - n.slots[b].oy;
+    for (let a = 0; a < n.members.length; a++) for (let b = a + 1; b < n.members.length; b++) {
+      const dx = n.members[a].x - n.members[b].x, dy = n.members[a].y - n.members[b].y;
       if (dx * dx + dy * dy < 0.3 * 0.3) close++;
     }
     expect(close).toBe(0);
     cmd(m, 0, { t: 'sbSetDev', key: 'squadSet', value: 'default' });
     m.step();
-    expect([e.slots.length, k.slots.length, s.slots.length]).toEqual([4, 2, 2]);
+    expect([e.size, k.size, s.size]).toEqual([4, 2, 2]);
   });
 });
