@@ -1,5 +1,111 @@
 # View style comparison
 
+## Seventh feedback round (2026-12-12): movement remake
+
+You said the whole movement system was broken:
+- Pile-ups.
+- Group moves that felt off.
+- Melee that was still a ball.
+- Units that twitched and never settled.
+- Weird collision.
+
+You asked for a total remake based on real RTS games, including the extra systems they add. The decisions you made are in the plan.
+
+### What the research showed I had been missing
+- **An invisible squad centre.** Squads were steered by an invisible point, and the Pokémon chased spots round it. Company of Heroes uses a real leader soldier. They keep the virtual leader "as nonvirtual as possible", because in Homeworld it drifted away from the units.
+- **No speed matching.** Company of Heroes speeds followers up or slows them down by how far they are from their place.
+- **No planning memory.** Spots, targets and sides were re-decided every tick. Age of Empires' lead programmer calls deciding "within a single frame of reference" their biggest movement mistake.
+- **No real stop.** There was no velocity, no slowing down on arrival and no stop that stays stopped.
+- **No reserved spots.** Neither destination spots nor melee attack spots were reserved.
+- **No strict push order.** Without one, units go round and round each other.
+- **No battle line.**
+
+### What is new (all in `src/sim/move/`)
+**Bodies** (`body.ts`):
+- Each Pokémon has a velocity. It speeds up and slows down smoothly, and slows to stop on its goal.
+- It stops within 0.06 tiles and only starts again for a goal more than 0.35 tiles away. This is the anti-twitch core.
+- A hard body (0.35 × the spacing) is never overlapped. The spacing is kept softly, so Pokémon squeeze through gaps but keep apart in the open.
+- Push order: holding = fighting = enemies > walking > walking back > standing.
+  - A walking Pokémon steps standing allies aside, and they walk back to their spot once it has passed (StarCraft II).
+  - Hold, fighting and enemy Pokémon are never pushed; walkers steer round them on a kept side.
+- A squad-mate near its spot that touches one already standing stops too (synchronised arrival).
+
+**Squads as Company of Heroes formations** (`formation.ts`):
+- A real leader walks the path. The squad's position is the leader's.
+- Followers aim at their place round where the leader will be 1 s ahead, with their speed matched to their place.
+- A place behind a wall moves to the nearest tile a short search reaches, so the shape squeezes through a 1-tile gap.
+- Each Pokémon has a little personal drift.
+- At the end, each Pokémon reserves its own spot, and nobody else can stop there.
+
+**Group moves** (`group.ts`):
+- The group's centre ignores stragglers (The Maestros).
+- Company of Heroes rows: columns by the squads' order across the move, then front to back. No squad crosses another.
+- StarCraft II: a spread group keeps its shape; otherwise the squads pack round the click.
+- Every place is checked to be reachable, with room for the shape.
+- The group walks at its slowest squad's speed.
+
+**Melee** (`melee.ts`):
+- When two squads meet, their melee Pokémon pair up once, in order along the front, 1v1 first. A free enemy answers its attacker.
+- Pairs are kept until one faints.
+- The pairs stand on two facing lines, half the reach either side of a shared line, a spacing apart.
+- Round each Pokémon there is room for 6 attackers (⌊2π(r + r) / 2r⌋).
+- Extras take free spots; with no room, they wait one spacing behind their own line and step in when a spot frees.
+
+**Removed:**
+- The squad-centre collisions, bumping, settle windows and the arrival radius.
+- The cohesion modes and the five duel styles.
+- Their six Dev Mode rows.
+
+### Dev Mode → DEV (new rows; the old movement rows are gone)
+
+| Row | Options |
+| --- | --- |
+| Squad shape | **Auto** (Company of Heroes: a wide wedge in the open, a wedge in narrower places, a column through gaps) / Wedge / Line / Column / Loose |
+| Group place | **Company of Heroes rows** / StarCraft II |
+| Squad spread | 0.4 / **0.5** / 0.6 / 0.7 tiles |
+| Squad gap | 0.25 / **0.5** / 0.75 / 1 tile |
+
+### Measured (40 squads moved together; a 10 v 10 melee clash)
+Round 6 is shown before the arrow, this round after it. "Settled" means everyone has stood still for 1 s.
+
+| | Round 6 | Now |
+| --- | --- | --- |
+| Twitches a second while moving, open field (CoH / SC2) | 1.8 / 1.1 | 0.3 / 0.1 |
+| Twitches a second while moving, test map (CoH / SC2) | 48 / 98 | 23 / 40 |
+| Movement in the 3 s after settling | 0 | 0 |
+| Time to settle, open field / test map (CoH) | 9.3 / 16.1 s | 11.1 / 16.9 s |
+| Clash: front-line depth (standard deviation across the front) | 0.45 / 0.26 tiles | 0.12 / 0.14 tiles |
+| Clash: Pokémon in 1v1 pairs | 72 of 72 | 64 of 72 (8 wait or take an attack spot) |
+
+What's still weak:
+- On the test map, Pokémon still change direction while a crowd squeezes round walls: 23–40 times a second, spread over about 160 Pokémon.
+- Group moves take a little longer to settle, because leaders wait for their followers.
+- In the crush of a charge, hard bodies can give by up to 20 %.
+
+**Speed** (sim ms a tick, 100 squads fighting on the test map, cliff cuts frozen as in the game):
+
+| | Round 6 | Now |
+| --- | --- | --- |
+| Normal sizes | 3.7 | 2.9 |
+| All 20 | 13.7 (1,221 Pokémon) | 17.2 (1,876 Pokémon) |
+
+**Tests:**
+- `tests/army.test.ts` is rewritten: no twitching, formations while walking, squeezing through a gap, reserved spots, push and return, Hold and enemies, both group places, the battle lines, attack room and the waiting row.
+- Hills, corners, trees, recall, sight, combat and determinism pass. The hills group test allows spots up to 2.5 tiles from the leader, because spots may move aside for room.
+- The determinism guard now also checks sub-folders of `src/sim`.
+- 101 tests pass. The sandbox, orders and army browser checks have no errors.
+
+### Research sources
+- **Chris Jurney, "Company of Heroes Squad Formations Explained"**, *AI Game Programming Wisdom 4* (read in full): leader prediction, speed matching, softened offsets, drift, formation context, the destination formation and its reservations, and the virtual leader's weakness.
+- **Dave Pottinger, "Coordinated Unit Movement"** (Age of Empires), gamedeveloper.com: collision priority rules, step-aside-and-return, planning memory, overlap in hand-to-hand combat, and "single frame of reference" as the biggest mistake.
+- **Dru Erridge, "Group Pathfinding & Movement in RTS Style Games"** (The Maestros), gamebreaking.com: transitive bumping, push rules, SmartCenter, corner offsets, and their weaknesses.
+- **jdxdev, "Boids for RTS"** and the RTS Pathfinding 1–3 posts: separation traps units, side-locked avoidance, synchronised arrival, push priority by state, and formation spacing of 1.5–2.5 × the hard radius.
+- **HowToRTS** (steering, physics, avoidance and continuum crowds): Planetary Annihilation's half-size physics body.
+- **Elijah Emerson, "Crowd Pathfinding and Steering Using Flow Field Tiles"**, *Game AI Pro* (Supreme Commander 2): repathing on every collision compounds; prefer pushing and sliding.
+- **CENDRE-RTS issue #389** and **Kenshi**'s surround slots: melee attackers capped by room round the target, with the rest waiting.
+- **Mount & Blade II developer blogs**: battle AI in layers (tactic → formation → individual).
+- **Could not be read** (paywall or bot check): the StarCraft II GDC 2011 talk, Total War's soldier-level rules, the StarCraft unit-motion paper (AIIDE 2015), and Team Liquid's movement threads. I didn't fill these gaps from memory.
+
 ## Sixth feedback round (2026-12-12)
 
 Every open point was asked first; the answers are in the plan.

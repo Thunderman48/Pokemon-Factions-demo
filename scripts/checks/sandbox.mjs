@@ -82,11 +82,11 @@ await p.screenshot({ path: `${out}/sb-players.png` });
 await p.click('.sb-panel .tab:nth-child(4)');
 await toolBtn(4, 4); // squad sizes: all 20
 await toolBtn(3, 2); // revive wait 2 s
-await toolBtn(12, 3); // cohesion: herd
-await toolBtn(13, 2); // melee duels: battle line
+await toolBtn(5, 4); // squad shape: column
+await toolBtn(6, 2); // group place: StarCraft II
 await toolBtn(9, 1); // tree walk speed 50%
 await p.waitForTimeout(400);
-r.devSim = await pf(() => ({ ...window['pokemon-factions'].world.dev, biggest: Math.max(...window['pokemon-factions'].world.squads.map((s) => s.slots.length)) }));
+r.devSim = await pf(() => ({ ...window['pokemon-factions'].world.dev, biggest: Math.max(...window['pokemon-factions'].world.squads.map((s) => s.size)) }));
 await p.screenshot({ path: `${out}/sb-dev.png` });
 // Reset
 await p.click('.sb-panel .tab:nth-child(3)');

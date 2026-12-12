@@ -47,7 +47,7 @@ const army = [];
 for (let k = 0; k < 40; k++) army.push([kinds[k % 5], 0, AREA.x - 12 + (k % 8) * 1.2, AREA.y - 10 + Math.floor(k / 8) * 1.2]);
 const options = await (async () => {
   const p = await page();
-  const has = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().some((c) => c.id === 'groupMove'));
+  const has = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().some((c) => c.id === 'groupMove' || c.id === 'groupPlace'));
   await p.close();
   return has ? [0, 1] : [null];
 })();
@@ -55,11 +55,14 @@ for (const opt of options) {
   const p = await page();
   if (opt !== null) {
     await p.click('.sb-panel .tab:nth-child(4)');
-    await p.locator('.sb-dev-row').nth(4).locator('.opt').nth(opt).click();
+    // the group row (round 5–6: Group move, row 5; round 7: Group place, row 6)
+    const row = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().findIndex((c) => c.id === 'groupMove' || c.id === 'groupPlace'));
+    await p.locator('.sb-dev-row').nth(row).locator('.opt').nth(opt).click();
     await p.waitForTimeout(200);
   }
   const r = await scene(p, { place: army, orders: { 0: { t: 'move', x: AREA.x + 4, y: AREA.y + 4 } }, ticks: 20 * 20, cx: AREA.x + 4, cy: AREA.y + 4, zoom: 1.2 });
-  const name = `${out}/${prefix}-move${opt === null ? '' : opt === 0 ? '-sc2' : '-coh'}.png`;
+  const ids = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().find((c) => c.id === 'groupMove' || c.id === 'groupPlace')?.options ?? []);
+  const name = `${out}/${prefix}-move${opt === null ? '' : '-' + ids[opt]}.png`;
   await p.screenshot({ path: name, clip: { x: 0, y: 40, width: 1020, height: 560 } });
   console.log(name, JSON.stringify(r));
   await p.close();
@@ -79,11 +82,11 @@ for (const opt of options) {
   console.log(name, JSON.stringify(r));
   await p.close();
 }
-// round 6 (owner, 2026-12-12): duel versions, cohesion versions, a forest crossing and a cliff corner. Only when the
-// build has them.
-const has6 = await (async () => {
+// round 7 (owner, 2026-12-12: movement remake): each squad shape walking in the open and through a gap, a 6 v 6
+// melee clash, and a walker crossing a line of idle allies (push and return). Only when the build has them.
+const has7 = await (async () => {
   const p = await page();
-  const ok = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().some((c) => c.id === 'duelStyle'));
+  const ok = await p.evaluate(async () => (await import('/src/dev/devChoices.ts')).devChoices().some((c) => c.id === 'shape'));
   await p.close();
   return ok;
 })();
@@ -97,57 +100,45 @@ const setDev = (p, kv) => p.evaluate(async (kv) => {
   }
   pf.match.step();
 }, kv);
-if (has6) {
-  for (const style of ['front', 'line', 'free', 'circle', 'light']) {
+{
+  // the 6 v 6 clash (the old build too, for before/after)
+  const p = await page();
+  const place = [];
+  const melee = ['eevee', 'zigzagoon', 'rattata', 'kangaskhan'];
+  for (let k = 0; k < 6; k++) { place.push([melee[k % 4], 0, AREA.x - 8 + k * 2.6, AREA.y - 4]); place.push([melee[(k + 1) % 4], 1, AREA.x - 8 + k * 2.6, AREA.y + 3]); }
+  const r = await scene(p, { place, tough: true, orders: {}, ticks: 5 * 20, cx: AREA.x - 1.5, cy: AREA.y, zoom: 2 });
+  await p.screenshot({ path: `${out}/${prefix}-clash6.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
+  console.log('clash6', JSON.stringify(r));
+  await p.close();
+}
+if (has7) {
+  for (const shape of ['auto', 'wedge', 'line', 'column', 'loose']) {
     const p = await page();
-    await setDev(p, [['duelStyle', style]]);
+    await setDev(p, [['shape', shape]]);
     const place = [];
-    for (let k = 0; k < 3; k++) { place.push(['eevee', 0, AREA.x - 4 + k * 3, AREA.y - 3]); place.push(['rattata', 1, AREA.x - 4 + k * 3, AREA.y + 3]); }
-    const r = await scene(p, { place, tough: true, orders: {}, ticks: 4 * 20, cx: AREA.x - 1, cy: AREA.y, zoom: 2.4 });
-    const name = `${out}/${prefix}-duel-${style}.png`;
-    await p.screenshot({ path: name, clip: { x: 0, y: 40, width: 1020, height: 560 } });
-    console.log(name, JSON.stringify(r));
+    for (let k = 0; k < 4; k++) place.push([kinds[k % 4], 0, AREA.x - 14, AREA.y - 6 + k * 3]);
+    const r = await scene(p, { place, orders: { 0: { t: 'move', x: AREA.x + 10, y: AREA.y - 1 } }, ticks: 3 * 20, cx: AREA.x - 6, cy: AREA.y - 1, zoom: 2 });
+    await p.screenshot({ path: `${out}/${prefix}-shape-${shape}.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
+    console.log(shape, JSON.stringify(r));
     await p.close();
   }
-  for (const cohesion of ['formation', 'area', 'herd']) {
-    const p = await page();
-    await setDev(p, [['cohesion', cohesion]]);
-    const place = [];
-    for (let k = 0; k < 6; k++) place.push([kinds[k % 4], 0, AREA.x - 12 + (k % 3) * 2, AREA.y - 2 + Math.floor(k / 3) * 2]);
-    const r = await scene(p, { place, orders: { 0: { t: 'move', x: AREA.x + 8, y: AREA.y } }, ticks: 2 * 20, cx: AREA.x - 6, cy: AREA.y, zoom: 2.2 });
-    await p.screenshot({ path: `${out}/${prefix}-cohesion-${cohesion}-walk.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
-    await p.evaluate(async () => { const pf = window['pokemon-factions']; for (let k = 0; k < 160; k++) pf.match.step(); pf.view.setCenter(pf.world.map.play.x0 + 32, pf.world.map.play.y0 + 58); await new Promise((r) => setTimeout(r, 500)); });
-    await p.screenshot({ path: `${out}/${prefix}-cohesion-${cohesion}-stop.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
-    console.log(cohesion, JSON.stringify(r));
-    await p.close();
-  }
-  // a squad walking through a forest and one rounding a cut cliff corner (found on the test map)
   {
     const p = await page();
-    const r = await p.evaluate(async () => {
-      const pf = window['pokemon-factions'], w = pf.world, m = w.map, P = m.play;
-      for (const s of [...w.squads]) w.damage(s, 1e9, 0, s.x, s.y);
-      let forest = null, corner = null;
-      for (let j = P.y0 + 4; j < P.y1 - 4 && !forest; j++) for (let i = P.x0 + 4; i < P.x1 - 8 && !forest; i++) {
-        let n = 0; for (let b = -1; b <= 1; b++) for (let a = 0; a < 4; a++) if (m.isTree(i + a, j + b)) n++;
-        if (n >= 9 && m.walkable(i - 3, j) && m.walkable(i + 6, j) && !m.isTree(i - 3, j)) forest = [i, j];
-      }
-      for (let j = P.y0 + 3; j < P.y1 - 3 && !corner; j++) for (let i = P.x0 + 3; i < P.x1 - 3 && !corner; i++) if (m.cliffCut(i, j)) corner = [i, j, m.cliffCut(i, j)];
-      return { forest, corner };
-    });
-    console.log('found', JSON.stringify(r));
-    if (r.forest) {
-      const [i, j] = r.forest, P = await p.evaluate(() => window['pokemon-factions'].world.map.play);
-      await scene(p, { place: [['zigzagoon', 0, i - 3 - P.x0, j - P.y0], ['eevee', 0, i - 3 - P.x0, j + 1.5 - P.y0]], orders: { 0: { t: 'move', x: i + 7 - P.x0, y: j - P.y0 } }, ticks: 3 * 20, cx: i + 1.5 - P.x0, cy: j - P.y0, zoom: 2.4 });
-      await p.screenshot({ path: `${out}/${prefix}-forest.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
-    }
-    if (r.corner) {
-      const [i, j, c] = r.corner, P = await p.evaluate(() => window['pokemon-factions'].world.map.play);
-      // the cut corner's low neighbours: from one to the other, across the triangle
-      const d = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]][c];
-      await scene(p, { place: [['zigzagoon', 0, i + d[0] + 0.5 - P.x0, j + 0.5 - P.y0 + d[1] * 2]], orders: { 0: { t: 'move', x: i + 0.5 + d[0] * 2 - P.x0, y: j + d[1] + 0.5 - P.y0 } }, ticks: 2 * 20, cx: i + 0.5 - P.x0, cy: j + 0.5 - P.y0, zoom: 3 });
-      await p.screenshot({ path: `${out}/${prefix}-corner.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
-    }
+    const place = [];
+    for (let k = 0; k < 5; k++) place.push(['snorlax', 0, AREA.x - 2, AREA.y - 5 + k * 2]);
+    place.push(['eevee', 0, AREA.x - 10, AREA.y - 1]);
+    // the walker (last placed) crosses the line; photographed as it passes, then after
+    await scene(p, { place, orders: {}, ticks: 1, cx: AREA.x - 2, cy: AREA.y - 1, zoom: 2.2 });
+    await p.evaluate(async (A) => {
+      const pf = window['pokemon-factions'], w = pf.world, P = w.map.play;
+      const walker = w.squads.find((s) => s.species === 'eevee');
+      pf.match.schedule({ tick: pf.match.tick, player: 0, seq: 990000, c: { t: 'move', squads: [walker.id], x: P.x0 + A.x + 8, y: P.y0 + A.y - 1 } });
+      for (let k = 0; k < 52; k++) pf.match.step();
+      await new Promise((r) => setTimeout(r, 500));
+    }, AREA);
+    await p.screenshot({ path: `${out}/${prefix}-push-during.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
+    await p.evaluate(async () => { const pf = window['pokemon-factions']; for (let k = 0; k < 120; k++) pf.match.step(); await new Promise((r) => setTimeout(r, 500)); });
+    await p.screenshot({ path: `${out}/${prefix}-push-after.png`, clip: { x: 0, y: 40, width: 1020, height: 560 } });
     await p.close();
   }
 }
