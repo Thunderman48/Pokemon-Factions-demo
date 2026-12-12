@@ -52,13 +52,17 @@ export function buildGrid(w: World) {
   return g;
 }
 
-function* near(w: World, g: Map<number, Member[]>, x: number, y: number) {
+/** The Pokémon in the 3 × 3 tiles round (x, y), into a reused list (grid order: rows, then id). */
+const nearBuf: Member[] = [];
+function near(w: World, g: Map<number, Member[]>, x: number, y: number): Member[] {
   const n = w.map.n, ci = Math.floor(x), cj = Math.floor(y);
+  nearBuf.length = 0;
   for (let j = cj - 1; j <= cj + 1; j++)
     for (let i = ci - 1; i <= ci + 1; i++) {
       const c = g.get(j * n + i);
-      if (c) yield* c;
+      if (c) for (let k = 0; k < c.length; k++) nearBuf.push(c[k]);
     }
+  return nearBuf;
 }
 
 /** Sets a Pokémon's goal. A goal it is already standing on (an idle Pokémon within restartTiles) doesn't wake it. */
@@ -132,15 +136,17 @@ function moveOne(w: World, g: Map<number, Member[]>, m: Member) {
   m.z = w.map.heightAt(m.x, m.y);
 }
 
-/** The nearest body ahead it may not push (an enemy, or one with the same or a higher push order from another
- *  squad), within `look` tiles along its way; the side to pass on, kept while it is the same body. */
+/** The nearest body ahead it may not push (an enemy, or an ally of a higher push order: holding, fighting), within
+ *  `look` tiles along its way; the side to pass on, kept while it is the same body. */
 function avoid(w: World, g: Map<number, Member[]>, m: Member, ux: number, uy: number, look: number): { s: number; k: number } | null {
   const need = 2 * hardR(w) + w.dev.memberSpacing * E.avoidMarginShare;
   const pm = prio(m);
   let best: Member | null = null, ba = Infinity, bl = 0;
   for (const o of near(w, g, m.x, m.y)) {
     if (o === m || o.squad === m.squad) continue;
-    if (o.squad.team === m.squad.team && prio(o) < pm) continue; // it will be pushed aside
+    // allies it outranks step aside; allies of its own rank (other walkers) are only touched, not steered round
+    // (jdxdev: avoid only what holds its ground; constant steering round walkers makes them weave)
+    if (o.squad.team === m.squad.team && prio(o) <= pm) continue;
     if (m.fight && o.id === m.targetId) continue;
     const rx = o.x - m.x, ry = o.y - m.y;
     const along = rx * ux + ry * uy;
@@ -257,19 +263,20 @@ export function navigate(w: World, m: Member, tx: number, ty: number): [number, 
   const map = w.map;
   const far = dist2(m.x, m.y, tx, ty) > 0.36;
   if (!far) m.nav = [];
+  let stale = false;
   if (m.nav.length) {
     // the goal moves on (a formation place): the path's end follows it while the end still sees it straight;
-    // else the path is planned again
+    // else the path is planned again at once (the old one is followed until then: no heading into a wall)
     const end = m.nav[m.nav.length - 1];
     if (dist2(end.x, end.y, tx, ty) > 0.0001) {
       const prev = m.nav.length > 1 ? m.nav[m.nav.length - 2] : { x: m.x, y: m.y };
       if (lineWalkable(map, prev.x, prev.y, tx, ty, 0)) m.nav[m.nav.length - 1] = { x: tx, y: ty };
-      else m.nav = [];
+      else stale = true;
     }
   }
   // blocked last tick (it moved much less than it wanted), or its regular check: is the straight line clear?
   const blocked = m.mode !== 'idle' && len(m.x - m.px, m.y - m.py) < m.squad.speed * DT * 0.3;
-  if (!m.nav.length && far && (blocked || (w.tick + m.id) % E.navCheckTicks === 0) && !lineWalkable(map, m.x, m.y, tx, ty, 0)) {
+  if ((stale || (!m.nav.length && (blocked || (w.tick + m.id) % E.navCheckTicks === 0))) && far && !lineWalkable(map, m.x, m.y, tx, ty, 0)) {
     if (w.navBudget > 0) {
       w.navBudget--;
       const [si, sj] = map.tileAt(m.x, m.y);
