@@ -179,6 +179,9 @@ export function forgetAreas(map: GameMap) { areaCache.delete(map); }
 /** The reachable tile nearest to a point (spiral search). */
 export function nearestReachable(map: GameMap, mask: Uint8Array, x: number, y: number, exclude?: Set<number>): { i: number; j: number } | null {
   const n = map.n;
+  // the tile the point is on as the rules see it (a click on a cliff's cut-off corner is low ground)
+  const [ti, tj] = map.tileAt(x, y);
+  if (map.inside(ti, tj) && mask[tj * n + ti] && !exclude?.has(tj * n + ti)) return { i: ti, j: tj };
   const ci = Math.floor(x), cj = Math.floor(y);
   for (let r = 0; r < n; r++) {
     let best: { i: number; j: number } | null = null;

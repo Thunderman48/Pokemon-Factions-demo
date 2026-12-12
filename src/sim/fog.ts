@@ -36,7 +36,8 @@ export class Fog {
   /** Is this tile visible right now (always true with fog off)? */
   visibleAt(x: number, y: number): boolean {
     if (!this.enabled) return true;
-    const i = Math.floor(x), j = Math.floor(y);
+    // the tile the point is on as the rules see it (a raised tile's cut-off corner is low ground)
+    const [i, j] = this.world.map.tileAt(x, y);
     if (i < 0 || j < 0 || i >= this.n || j >= this.n) return false;
     return this.state[j * this.n + i] === VISIBLE;
   }
@@ -53,7 +54,7 @@ export class Fog {
     const s = this.state;
     for (let k = 0; k < s.length; k++) if (s[k] === VISIBLE) s[k] = EXPLORED;
     const reveal = (x: number, y: number, r: number) => {
-      const vi = Math.floor(x), vj = Math.floor(y);
+      const [vi, vj] = map.tileAt(x, y);
       if (!map.inside(vi, vj)) return;
       const level = map.visionLevel(vi, vj);
       const r2 = r * r;

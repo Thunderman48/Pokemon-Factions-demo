@@ -193,12 +193,25 @@ export class GameMap {
     if (!this.walkable(bi, bj)) return false;
     if ((this.conn(ai, aj) & this.conn(bi, bj)) === 0) return false;
     if (ai !== bi && aj !== bj) {
-      if (!this.walkable(bi, aj) || !this.walkable(ai, bj)) return false;
       const ca = this.conn(ai, aj);
       const cb = this.conn(bi, bj);
-      if ((this.conn(bi, aj) & ca & cb) === 0 || (this.conn(ai, bj) & ca & cb) === 0) return false;
+      // the two tiles beside the step; a raised tile whose cut-off corner is the step's corner counts as the low
+      // ground drawn there (owner, 2026-12-12: only half the tile is high)
+      const both = ca & cb;
+      if (!this.cornerPasses(bi, aj, ai - bi, bj - aj, both) || !this.cornerPasses(ai, bj, bi - ai, aj - bj, both)) return false;
     }
     return true;
+  }
+
+  /** Can a diagonal step on height groups `mask` pass tile (i, j)'s corner toward (sx, sy)? A raised tile whose corner
+   *  there is cut off is the low ground of its diagonal neighbour at that corner. */
+  private cornerPasses(i: number, j: number, sx: number, sy: number, mask: number): boolean {
+    if (!this.walkable(i, j)) return false;
+    if (this.conn(i, j) & mask) return true;
+    const cut = this.cliffCut(i, j);
+    if (!cut || CUT_DIR[cut][0] !== sx || CUT_DIR[cut][1] !== sy) return false;
+    const di = i + sx, dj = j + sy;
+    return this.walkable(di, dj) && (this.conn(di, dj) & mask) !== 0;
   }
 
   /** Height of ramp r at world point (x, y). */

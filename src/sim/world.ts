@@ -322,7 +322,7 @@ export class World {
       let mask = masks.get(key);
       if (!mask) { mask = reachableCached(this.map, si, sj); masks.set(key, mask); }
       // its place, if it can get there; else the nearest tile it can reach that no other squad took
-      const wi = Math.floor(want.x), wj = Math.floor(want.y), wk = wj * this.map.n + wi;
+      const [wi, wj] = this.map.tileAt(want.x, want.y), wk = wj * this.map.n + wi;
       let dest: { x: number; y: number }, di: number, dj: number;
       if (this.map.inside(wi, wj) && mask[wk] && !used.has(wk)) { dest = want; di = wi; dj = wj; }
       else {
@@ -481,7 +481,7 @@ export class World {
   }
 
   private repathToTarget(sq: Squad, target: Squad) {
-    const si = Math.floor(sq.x), sj = Math.floor(sq.y);
+    const [si, sj] = this.map.tileAt(sq.x, sq.y);
     const mask = reachableCached(this.map, si, sj);
     const dest = nearestReachable(this.map, mask, target.x, target.y);
     sq.path = dest ? findPath(this.map, si, sj, dest.i, dest.j) ?? [] : [];
@@ -601,9 +601,10 @@ export class World {
   /** Sandbox: one full squad on the nearest walkable tile to a point. */
   spawnAt(species: string, team: number, x: number, y: number) {
     if (!DATA.species[species]) return;
-    const [i, j] = this.nearestWalkable(Math.floor(x), Math.floor(y));
+    const [ti, tj] = this.map.tileAt(x, y);
+    const [i, j] = this.nearestWalkable(ti, tj);
     if (!this.map.walkable(i, j)) return;
-    const ci = Math.floor(x) === i && Math.floor(y) === j;
+    const ci = ti === i && tj === j;
     this.addSquad(species, team, ci ? x : i + 0.5, ci ? y : j + 0.5);
   }
 
@@ -987,7 +988,8 @@ export class World {
         m.nav = p && p.length ? p : [];
         // start from where it stands: skip to the farthest waypoint it can walk to straight away
         for (let k = m.nav.length - 1; k > 0; k--) if (lineWalkable(map, m.x, m.y, m.nav[k].x, m.nav[k].y, 0)) { m.nav.splice(0, k); break; }
-        if (m.nav.length && Math.floor(tx) === gi && Math.floor(ty) === gj) m.nav[m.nav.length - 1] = { x: tx, y: ty };
+        const [ei, ej] = map.tileAt(tx, ty);
+        if (m.nav.length && ei === gi && ej === gj) m.nav[m.nav.length - 1] = { x: tx, y: ty };
       }
     }
     while (m.nav.length && dist2(m.x, m.y, m.nav[0].x, m.nav[0].y) < 0.04) m.nav.shift();
@@ -1099,7 +1101,8 @@ export class World {
       // re-plan from where it was pushed to
       const end = sq.path[sq.path.length - 1];
       const [si, sj] = this.map.tileAt(sq.x, sq.y);
-      const p = findPath(this.map, si, sj, Math.floor(end.x), Math.floor(end.y));
+      const [ei, ej] = this.map.tileAt(end.x, end.y);
+      const p = findPath(this.map, si, sj, ei, ej);
       if (p && p.length) { p[p.length - 1] = end; sq.path = p; }
     }
   }
