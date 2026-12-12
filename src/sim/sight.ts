@@ -52,19 +52,32 @@ export class SightField {
     }
     // sight: the same walk, but a tree tile costs `forest` tiles from inside a forest and can't be seen from outside
     const v = C.visionTiles, v2 = v * v, vc = v * STRAIGHT;
-    const tree = (i: number, j: number) => map.inside(i, j) && map.prop[map.idx(i, j)] === Prop.Tree;
+    // tree tiles in the window (null: none)
+    const tm = this.treeMask(map, ci, cj, r);
+    const trees = !!tm;
+    const tree = (i: number, j: number) => !!tm && tm[at(i, j)] === 1;
     const inside = tree(ci, cj);
     const hidden = (i: number, j: number) => !inside && tree(i, j);
     let look = cost;
-    const trees = this.hasTrees(map, ci, cj, r);
-    // the straight look (down or across) doesn't pass a tree tile either (only the walk-like look above does)
-    const clear = (i: number, j: number) => {
-      if (!trees) return true;
-      if (tree(i, j)) return false;
-      const x0 = ci + 0.5, y0 = cj + 0.5, dx = i - ci, dy = j - cj, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 3);
-      for (let k = 1; k < n; k++) if (tree(Math.floor(x0 + (dx * k) / n), Math.floor(y0 + (dy * k) / n))) return false;
-      return true;
-    };
+    // the straight look (down or across) doesn't pass a tree tile either (only the walk-like look above does):
+    // worked out ring by ring outward, a tile is shaded if the tile before it on the line from the squad is a tree
+    // or shaded
+    let shade: Uint8Array | null = null;
+    if (trees) {
+      shade = new Uint8Array(size * size);
+      const sh = shade, t = tm!;
+      const mark = (di: number, dj: number, d: number) => {
+        const pk = (dj * (d - 1)) / d, pi = (di * (d - 1)) / d;
+        const q = (Math.round(pk) + r) * size + Math.round(pi) + r;
+        if (sh[q] || t[q]) sh[(dj + r) * size + di + r] = 1;
+      };
+      // each ring's edge once: top and bottom rows, then the two sides between them
+      for (let d = 2; d <= r; d++) {
+        for (let a = -d; a <= d; a++) { mark(a, -d, d); mark(a, d, d); }
+        for (let a = -d + 1; a <= d - 1; a++) { mark(-d, a, d); mark(d, a, d); }
+      }
+    }
+    const clear = (i: number, j: number) => !shade || (!shade[at(i, j)] && !tree(i, j));
     if (trees && (!inside || this.forest !== 1)) {
       look = new Int32Array(size * size).fill(-1);
       look[at(ci, cj)] = 0;
@@ -76,11 +89,11 @@ export class SightField {
           const ni = i + di, nj = j + dj;
           if (ni < ci - r || nj < cj - r || ni > ci + r || nj > cj + r) continue;
           const nk = at(ni, nj);
-          if (cost[nk] < 0 || !map.canStep(i, j, ni, nj)) continue;
-          const isTree = tree(ni, nj);
+          if (cost[nk] < 0) continue;
+          const isTree = tm![nk] === 1;
           if (isTree && !inside) continue;
           const nc = look[k] + (isTree ? Math.round(step * this.forest) : step);
-          if (nc > vc || (look[nk] >= 0 && look[nk] <= nc)) continue;
+          if (nc > vc || (look[nk] >= 0 && look[nk] <= nc) || !map.canStep(i, j, ni, nj)) continue;
           look[nk] = nc;
           heap.push(nk, nc);
         }
@@ -110,11 +123,14 @@ export class SightField {
       }
   }
 
-  /** Any tree in the window (else the sight pass can reuse the walk costs)? */
-  private hasTrees(map: GameMap, ci: number, cj: number, r: number) {
+  /** The window's tree tiles (1), or null when there are none (then the sight pass reuses the walk costs). */
+  private treeMask(map: GameMap, ci: number, cj: number, r: number): Uint8Array | null {
+    const size = 2 * r + 1;
+    let m: Uint8Array | null = null;
     for (let j = Math.max(0, cj - r); j <= Math.min(map.n - 1, cj + r); j++)
-      for (let i = Math.max(0, ci - r); i <= Math.min(map.n - 1, ci + r); i++) if (map.prop[map.idx(i, j)] === Prop.Tree) return true;
-    return false;
+      for (let i = Math.max(0, ci - r); i <= Math.min(map.n - 1, ci + r); i++)
+        if (map.prop[map.idx(i, j)] === Prop.Tree) { (m ??= new Uint8Array(size * size))[(j - cj + r) * size + i - ci + r] = 1; }
+    return m;
   }
 
   private index(i: number, j: number): number {

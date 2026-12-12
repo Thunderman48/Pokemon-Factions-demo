@@ -221,6 +221,8 @@ export class World {
 
   constructor(private scene: SceneDef, seed: number) {
     this.map = scene.map;
+    // the map is final once a match starts: cliff cuts (used by every move since 2026-12-12) are looked up
+    this.map.freezeCuts();
     this.rng = new Rng(seed);
     this.stress = scene.stress ?? { player: { x: 20, y: 48 }, enemy: { x: 50, y: 50 } };
     for (const s of scene.squads) this.addSquad(s.species, s.team, s.x, s.y);
@@ -780,6 +782,7 @@ export class World {
   /** Sight and walk costs around each squad (src/sim/sight.ts), kept until it changes tile. Worked out from the
    *  map and the tile only, so this cache is not game state (not hashed). */
   private sightFields = new Map<number, SightField>();
+  private fieldCache = new Map<number, SightField>();
   /** Walks to reach worked out this tick (squad id × 1e6 + target id). */
   private walkCache = new Map<number, number>();
   private walkCacheTick = -1;
@@ -790,7 +793,17 @@ export class World {
     const r = Math.ceil(Math.max(C.visionTiles, C.chaseWalkTiles + this.reach(sq), E.recallFarTiles)) + 1;
     let f = this.sightFields.get(sq.id);
     const forest = this.dev.forestSight;
-    if (!f || f.ci !== ci || f.cj !== cj || f.r !== r || f.forest !== forest) this.sightFields.set(sq.id, (f = new SightField(this.map, ci, cj, r, forest)));
+    if (!f || f.ci !== ci || f.cj !== cj || f.r !== r || f.forest !== forest) {
+      // fields depend only on the map, the tile, the range and the forest choice: shared by every squad there (a
+      // fight crosses the same tiles back and forth), and the cache is emptied when it grows large
+      const key = ((ci * 4096 + cj) * 64 + r) * 16 + Math.round(forest * 2);
+      f = this.fieldCache.get(key);
+      if (!f) {
+        if (this.fieldCache.size >= 4096) this.fieldCache.clear();
+        this.fieldCache.set(key, (f = new SightField(this.map, ci, cj, r, forest)));
+      }
+      this.sightFields.set(sq.id, f);
+    }
     return f;
   }
 
