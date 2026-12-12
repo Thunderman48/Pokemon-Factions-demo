@@ -414,7 +414,7 @@ export const en = {
       porygonBeam: 'Porygon beam', porygonHit: 'Porygon hit',
       reviveWait: 'Revive wait', squadSizes: 'Squad sizes',
       groupMove: 'Group move', pushing: 'Pushing', memberSpacing: 'Squad spread', squadGap: 'Squad gap',
-      treeSpeed: 'Tree walk speed', forestSight: 'Forest sight', trunkSize: 'Tree trunk', cohesion: 'Squad cohesion',
+      treeSpeed: 'Tree walk speed', forestSight: 'Forest sight', trunkSize: 'Tree trunk', cohesion: 'Squad cohesion', duelStyle: 'Melee duels',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
@@ -429,6 +429,7 @@ export const en = {
       'forestSight.1.5': '1.5 tiles a tree', 'forestSight.2': '2 tiles a tree', 'forestSight.3': '3 tiles a tree',
       'trunkSize.0.15': '0.15 tiles', 'trunkSize.0.25': '0.25 tiles', 'trunkSize.0.35': '0.35 tiles',
       'cohesion.formation': 'Formation', 'cohesion.area': 'Area', 'cohesion.herd': 'Herd',
+      'duelStyle.front': 'Front line', 'duelStyle.line': 'Battle line', 'duelStyle.free': 'Free pairs', 'duelStyle.circle': 'Circling', 'duelStyle.light': 'Light',
     } as Record<string, string>,
   },
   devButton: 'DEV',

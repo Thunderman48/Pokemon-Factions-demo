@@ -415,7 +415,7 @@ export const ko: Strings = {
       porygonBeam: '폴리곤 빔', porygonHit: '폴리곤 피격',
       reviveWait: '부활 대기', squadSizes: '분대 크기',
       groupMove: '집단 이동', pushing: '밀어내기', memberSpacing: '분대 간격', squadGap: '분대 사이 거리',
-      treeSpeed: '나무 사이 이동 속도', forestSight: '숲 시야', trunkSize: '나무 줄기', cohesion: '분대 유지 방식',
+      treeSpeed: '나무 사이 이동 속도', forestSight: '숲 시야', trunkSize: '나무 줄기', cohesion: '분대 유지 방식', duelStyle: '근접 결투',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
@@ -430,6 +430,7 @@ export const ko: Strings = {
       'forestSight.1.5': '나무당 1.5칸', 'forestSight.2': '나무당 2칸', 'forestSight.3': '나무당 3칸',
       'trunkSize.0.15': '0.15칸', 'trunkSize.0.25': '0.25칸', 'trunkSize.0.35': '0.35칸',
       'cohesion.formation': '대형', 'cohesion.area': '구역', 'cohesion.herd': '무리',
+      'duelStyle.front': '전선', 'duelStyle.line': '전열', 'duelStyle.free': '자유 결투', 'duelStyle.circle': '원 돌기', 'duelStyle.light': '가볍게',
     } as Record<string, string>,
   },
   devButton: 'DEV',

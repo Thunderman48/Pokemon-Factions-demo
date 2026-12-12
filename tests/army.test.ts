@@ -300,3 +300,59 @@ describe('how a squad stays together (owner, 2026-12-12; Dev Mode)', () => {
     for (const q of sq.members) expect(Math.hypot(q.x - sq.x, q.y - sq.y)).toBeLessThan(sq.body * DATA.engine.herdComfortShare + 0.1);
   });
 });
+
+describe('melee duel versions (owner, 2026-12-12; Dev Mode)', () => {
+  const mutual = (w: World, sq: Squad) => sq.members.filter((a) => { const t = w.memberById.get(a.targetId); return t && t.targetId === a.id; });
+  const clash = (style: string, seed: number, vs = 'rattata') => {
+    const m = new Match(field(), seed);
+    cmd(m, 0, { t: 'sbSetDev', key: 'duelStyle', value: style });
+    m.step();
+    const w = m.world;
+    const a = spawn(w, 'eevee', 0, 20, 20), b = spawn(w, vs, 1, 20, 25);
+    a.hp = a.maxHp = b.hp = b.maxHp = 1e6;
+    let closest = Infinity;
+    run(m, 3, () => {
+      for (let i = 0; i < w.members.length; i++) for (let j = i + 1; j < w.members.length; j++)
+        closest = Math.min(closest, Math.hypot(w.members[i].x - w.members[j].x, w.members[i].y - w.members[j].y));
+    });
+    return { m, w, a, b, closest };
+  };
+
+  for (const style of ['front', 'line', 'free', 'circle', 'light']) {
+    test(`${style}: 4 v 4, every enemy is fought and members never stand inside each other`, () => {
+      const { w, a, b, closest } = clash(style, 21);
+      for (const e of b.members) expect(a.members.some((q) => q.targetId === e.id)).toBe(true);
+      expect(closest).toBeGreaterThan(w.dev.memberSpacing * DATA.engine.memberCollideShare * 0.5);
+      if (style !== 'light') expect(mutual(w, a).length).toBe(4);
+    });
+    test(`${style}: 4 v 2, both enemies are fought`, () => {
+      const { a, b } = clash(style, 22, 'kangaskhan');
+      for (const e of b.members) expect(a.members.some((q) => q.targetId === e.id)).toBe(true);
+    });
+  }
+
+  test('battle line: each squad stands in a row across the line between them', () => {
+    const { a, b } = clash('line', 23);
+    for (const sq of [a, b]) {
+      const ux = b.x - a.x, uy = b.y - a.y, l = Math.hypot(ux, uy);
+      const along = sq.members.map((q) => (q.x * ux + q.y * uy) / l);
+      expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.35); // a row, not a clump
+    }
+  });
+
+  test('circling: partners move round each other between swings', () => {
+    const { m, w, a } = clash('circle', 24);
+    const p = mutual(w, a)[0], t = w.memberById.get(p.targetId)!;
+    const ang0 = Math.atan2(p.y - t.y, p.x - t.x);
+    run(m, 2);
+    const ang1 = Math.atan2(p.y - t.y, p.x - t.x);
+    let da = Math.abs(ang1 - ang0);
+    if (da > Math.PI) da = 2 * Math.PI - da;
+    expect(da).toBeGreaterThan(0.3);
+  });
+
+  test('light: no locked pairs; melee spreads over the enemies', () => {
+    const { w, b } = clash('light', 25);
+    for (const e of b.members) expect((w as unknown as { attackers: Map<number, number[]> }).attackers.get(e.id)?.length ?? 0).toBeLessThanOrEqual(2);
+  });
+});

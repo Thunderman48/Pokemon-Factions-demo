@@ -29,6 +29,8 @@ const CHOICES: DevChoice[] = [
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
   // how a squad stays together (owner, 2026-12-12): turning formation, an area, or a loose herd
   { id: 'cohesion', options: ['formation', 'area', 'herd'], value: 'formation', sim: { key: 'cohesion' } },
+  // melee duels (owner, 2026-12-12): front line, battle line, free pairs, circling, or light (close to normal fighting)
+  { id: 'duelStyle', options: ['front', 'line', 'free', 'circle', 'light'], value: 'front', sim: { key: 'duelStyle' } },
 ];
 
 export const devChoices = () => CHOICES;

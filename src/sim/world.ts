@@ -144,12 +144,16 @@ export interface DevSettings {
   /** How a squad stays together (owner, 2026-12-12): turning formation places (Company of Heroes), anywhere inside
    *  its area (Dawn of War), or a loose herd that follows the centre. */
   cohesion: 'formation' | 'area' | 'herd';
+  /** How melee members duel (owner, 2026-12-12): see World.meleeSpot. */
+  duelStyle: DuelStyle;
 }
+export type DuelStyle = 'front' | 'line' | 'free' | 'circle' | 'light';
+const DUEL_STYLES: DuelStyle[] = ['front', 'line', 'free', 'circle', 'light'];
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
   squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec,
   groupMove: 'sc2', pushing: 'idle', memberSpacing: E.memberSpacingTiles, squadGap: E.squadGapTiles,
-  treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles, cohesion: 'formation',
+  treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles, cohesion: 'formation', duelStyle: 'front',
 });
 
 export interface Projectile {
@@ -283,6 +287,7 @@ export class World {
     const d = this.dev;
     if (key === 'groupMove' && (value === 'sc2' || value === 'coh')) d.groupMove = value;
     else if (key === 'cohesion' && (value === 'formation' || value === 'area' || value === 'herd')) d.cohesion = value;
+    else if (key === 'duelStyle' && (DUEL_STYLES as string[]).includes(value as string)) d.duelStyle = value as DuelStyle;
     else if (key === 'pushing' && (value === 'idle' || value === 'fighting')) d.pushing = value;
     else if ((key === 'memberSpacing' || key === 'squadGap') && typeof value === 'number' && value >= 0.2 && value <= 4) {
       if (d[key] === value) return;
@@ -1068,13 +1073,14 @@ export class World {
 
     if (fighting) {
       const melee = DATA.species[sq.species]?.attack !== 'ranged';
-      const e = melee ? this.duelTarget(m, targetSquad) : this.memberTarget(m, targetSquad);
+      const light = this.dev.duelStyle === 'light';
+      const e = melee && !light ? this.duelTarget(m, targetSquad) : this.memberTarget(m, targetSquad);
       if (e) {
         const reach = this.reach(sq);
         const dx = e.x - m.x, dy = e.y - m.y;
         const d = len(dx, dy);
         // melee: its own spot round the target (face to face in a duel; extras on other sides); ranged: in range
-        const [sx, sy] = melee ? this.meleeSpot(m, e, reach) : [e.x - (dx / (d || 1)) * reach * E.meleeStandShare, e.y - (dy / (d || 1)) * reach * E.meleeStandShare];
+        const [sx, sy] = melee && !light ? this.meleeSpot(m, e, reach) : [e.x - (dx / (d || 1)) * reach * E.meleeStandShare, e.y - (dy / (d || 1)) * reach * E.meleeStandShare];
         if (d <= reach) {
           m.fx = dx; m.fy = dy;
           if (m.cooldown <= 0 && m.hitTick < this.tick) this.startAttack(m, e);
@@ -1467,11 +1473,22 @@ export class World {
     // a duel faces along the line between the two squads, so the duels stand side by side along a front (a clash,
     // not a ball); otherwise the first attacker keeps the side it came from
     const duel = anchor.targetId === e.id && e.targetId === anchor.id;
-    let ux = duel ? anchor.squad.x - e.squad.x : anchor.x - e.x, uy = duel ? anchor.squad.y - e.squad.y : anchor.y - e.y;
+    const style = this.dev.duelStyle;
+    // front: along the line between the squads; free and circling: where the pair met (the side it came from)
+    const front = duel && style === 'front';
+    let ux = front ? anchor.squad.x - e.squad.x : anchor.x - e.x, uy = front ? anchor.squad.y - e.squad.y : anchor.y - e.y;
     let l = len(ux, uy);
     if (l < 1e-6) { ux = anchor.x - e.x; uy = anchor.y - e.y; l = len(ux, uy); }
     if (l < 1e-6) { ux = 0; uy = 1; } else { ux /= l; uy /= l; }
-    if (anchor === m) return [e.x + ux * r, e.y + uy * r];
+    if (style === 'line' && duel) return this.lineSpot(m, e, r, anchor === m);
+    if (anchor === m) {
+      // circling: between swings, the pair steps round each other (the same way for both: by the lower id)
+      if (style === 'circle' && duel) {
+        const a = (E.circleStepTiles / r) * (Math.min(m.id, e.id) % 2 === 0 ? 1 : -1), c = cos(a), sn = sin(a);
+        [ux, uy] = [ux * c - uy * sn, ux * sn + uy * c];
+      }
+      return [e.x + ux * r, e.y + uy * r];
+    }
     let taken = this.spotsTaken.get(e.id);
     if (!taken) this.spotsTaken.set(e.id, (taken = new Set()));
     const S = E.surroundSpots;
@@ -1490,6 +1507,21 @@ export class World {
     return [bx, by];
   }
 
+  /** Battle line (owner, 2026-12-12; Total War): the two squads meet along a line halfway between them, across the
+   *  way from one to the other. A dueling member stands on its own side of the line at half its reach, at its
+   *  duel's place along the line (so each pair faces the other across it); an extra stands one member spacing
+   *  further back, behind its target, and steps into the front when a duel opens for it. */
+  private lineSpot(m: Member, e: Member, r: number, front: boolean): [number, number] {
+    const A = m.squad, B = e.squad;
+    let ux = B.x - A.x, uy = B.y - A.y;
+    const l = len(ux, uy);
+    if (l < 1e-6) { ux = e.x - m.x; uy = e.y - m.y; const l2 = len(ux, uy) || 1; ux /= l2; uy /= l2; } else { ux /= l; uy /= l; }
+    const vx = -uy, vy = ux, cx = (A.x + B.x) / 2, cy = (A.y + B.y) / 2;
+    const px = front ? (m.x + e.x) / 2 : e.x, py = front ? (m.y + e.y) / 2 : e.y;
+    const t = (px - cx) * vx + (py - cy) * vy, back = r / 2 + (front ? 0 : this.dev.memberSpacing);
+    return [cx + vx * t - ux * back, cy + vy * t - uy * back];
+  }
+
   /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
    *  workers, looked at again every few ticks so a closer enemy takes over. An Attack order (or a box attack)
    *  keeps it to that squad's members. Ties: the lowest id (members are in id order). */
@@ -1501,9 +1533,12 @@ export class World {
     if (cur && !recheck && (!fixed || cur.squad === targetSquad)) return cur;
     // distance: straight, plus the squad's walk to get that squad in range (owner, 2026-12-11), squared
     const hold = o?.type === 'hold';
+    // light duels (owner, 2026-12-12): melee prefers an enemy fewer of its side are on, by crowd tiles each
+    const crowd = DATA.species[sq.species]?.attack !== 'ranged' ? E.lightCrowdTiles : 0;
     const key = (c: Member, walk: number) => {
       const d = dist2(m.x, m.y, c.x, c.y);
-      return walk > 0 ? (walk + Math.sqrt(d)) * (walk + Math.sqrt(d)) : d;
+      const extra = walk + (crowd ? crowd * (this.attackers.get(c.id)?.filter((id) => id !== m.id).length ?? 0) : 0);
+      return extra > 0 ? (extra + Math.sqrt(d)) * (extra + Math.sqrt(d)) : d;
     };
     let best: Member | undefined, bd = Infinity, bestFighter = false;
     const consider = (c: Member, fighter: boolean, walk: number) => {
