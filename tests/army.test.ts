@@ -247,3 +247,56 @@ describe('squad positioning (owner, 2026-12-12: bad spots, shoving, too spread o
     });
   }
 });
+
+describe('how a squad stays together (owner, 2026-12-12; Dev Mode)', () => {
+  const setup = (cohesion: string) => {
+    const m = new Match(field(), 2);
+    cmd(m, 0, { t: 'sbSetDev', key: 'cohesion', value: cohesion });
+    m.step();
+    const sq = spawn(m.world, 'zigzagoon', 0, 20, 30);
+    run(m, 1);
+    return { m, sq };
+  };
+
+  test('Formation: the places turn to face the way the squad walks', () => {
+    const { m, sq } = setup('formation');
+    cmd(m, 0, { t: 'move', squads: [sq.id], x: 44, y: 30 });
+    run(m, 4);
+    expect(sq.fx).toBeGreaterThan(0.99);
+    for (const q of sq.members) {
+      const s = sq.slots[q.slot];
+      // facing +x: local (ox, oy) → world (ox·fy + oy·fx, −ox·fx + oy·fy) = (oy, −ox)
+      expect(Math.hypot(q.x - (sq.x + s.oy), q.y - (sq.y - s.ox))).toBeLessThan(0.35);
+    }
+  });
+
+  test('Area: a member nudged inside the area stays there; one outside steps back in', () => {
+    const { m, sq } = setup('area');
+    const [a, b] = sq.members;
+    a.x += 0.15; a.y += 0.1;
+    const ax = a.x, ay = a.y;
+    b.x = sq.x + 3; b.y = sq.y;
+    run(m, 2);
+    expect(Math.hypot(a.x - ax, a.y - ay)).toBeLessThan(0.12);
+    expect(Math.hypot(b.x - sq.x, b.y - sq.y)).toBeLessThanOrEqual(sq.body + 0.05);
+  });
+
+  test('Area: while walking, members keep their own offsets from the centre', () => {
+    const { m, sq } = setup('area');
+    const off = sq.members.map((q) => [q.x - sq.x, q.y - sq.y]);
+    cmd(m, 0, { t: 'move', squads: [sq.id], x: 44, y: 30 });
+    run(m, 4);
+    expect(sq.path.length).toBeGreaterThan(0);
+    sq.members.forEach((q, k) => expect(Math.hypot(q.x - sq.x - off[k][0], q.y - sq.y - off[k][1])).toBeLessThan(0.4));
+  });
+
+  test('Herd: walking, members trail behind the centre; stopped, they stay within the comfort circle', () => {
+    const { m, sq } = setup('herd');
+    cmd(m, 0, { t: 'move', squads: [sq.id], x: 44, y: 30 });
+    run(m, 4);
+    const behind = sq.members.reduce((a, q) => a + (sq.x - q.x), 0) / sq.members.length;
+    expect(behind).toBeGreaterThan(0.1);
+    run(m, 8);
+    for (const q of sq.members) expect(Math.hypot(q.x - sq.x, q.y - sq.y)).toBeLessThan(sq.body * DATA.engine.herdComfortShare + 0.1);
+  });
+});

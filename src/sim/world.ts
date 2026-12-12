@@ -20,6 +20,8 @@ const C = DATA.combat;
 const E = DATA.engine;
 /** More than two members can move in one tick, each (walking at the catch-up speed and pushed apart): the slack in
  *  World.inReachOf's quick test. */
+/** The Formation cohesion's most turn a tick (engine.formationTurnDeg). */
+const TURN_COS = cos((E.formationTurnDeg * TAU) / 360), TURN_SIN = sin((E.formationTurnDeg * TAU) / 360);
 const BOX_SLACK = 2 * (C.moveTilesPerSecond * DATA.engine.catchUpFactor + 1.6) * DT + 0.05;
 /** Ticks between two attacks of one member (placeholder: 1 attack a second). */
 export const ATTACK_INTERVAL = Math.round(TICK_RATE / C.attacksPerSecond);
@@ -55,6 +57,9 @@ export interface Member {
   /** Ticks it has been more than recallFarTiles' walk from its squad's centre (owner, 2026-12-12): it walks back,
    *  and after recallAfterSec it is recalled and sent out at its place. 0: near. */
   farTicks: number;
+  /** Its own offset from the squad centre (world axes) in the Area cohesion: kept while the squad walks. */
+  ox: number;
+  oy: number;
 }
 
 export type Order =
@@ -110,6 +115,12 @@ export interface Squad {
   /** Ticks left in which it may still settle apart from a team-mate it overlaps, after it stops or is bumped
    *  (owner, 2026-12-12: squads settle once, then stand still; no shoving forever where they don't fit). */
   settle: number;
+  /** Which way the squad faces (unit vector; owner, 2026-12-12: the Formation cohesion turns its places to it), and
+   *  how far its centre moved this tick. */
+  fx: number;
+  fy: number;
+  vx: number;
+  vy: number;
   /** Members recalled for being too far away (owner, 2026-12-12), in their balls until tick `at`, when they are sent
    *  out at their place. They are still members for the HP pool. */
   away: { slot: number; at: number; cooldown: number }[];
@@ -130,12 +141,15 @@ export interface DevSettings {
   treeSpeed: number;
   forestSight: number;
   trunkSize: number;
+  /** How a squad stays together (owner, 2026-12-12): turning formation places (Company of Heroes), anywhere inside
+   *  its area (Dawn of War), or a loose herd that follows the centre. */
+  cohesion: 'formation' | 'area' | 'herd';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
   squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec,
   groupMove: 'sc2', pushing: 'idle', memberSpacing: E.memberSpacingTiles, squadGap: E.squadGapTiles,
-  treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles,
+  treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles, cohesion: 'formation',
 });
 
 export interface Projectile {
@@ -223,7 +237,7 @@ export class World {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0,
-      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y, settle: E.settleTicks, away: [],
+      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y, settle: E.settleTicks, fx: 0, fy: 1, vx: 0, vy: 0, away: [],
     };
     this.setSlots(sq, count);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
@@ -268,6 +282,7 @@ export class World {
   setDev(key: string, value: number | string) {
     const d = this.dev;
     if (key === 'groupMove' && (value === 'sc2' || value === 'coh')) d.groupMove = value;
+    else if (key === 'cohesion' && (value === 'formation' || value === 'area' || value === 'herd')) d.cohesion = value;
     else if (key === 'pushing' && (value === 'idle' || value === 'fighting')) d.pushing = value;
     else if ((key === 'memberSpacing' || key === 'squadGap') && typeof value === 'number' && value >= 0.2 && value <= 4) {
       if (d[key] === value) return;
@@ -301,7 +316,7 @@ export class World {
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
     const m: Member = {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
-      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], farTicks: 0,
+      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], farTicks: 0, ox: x - sq.x, oy: y - sq.y,
     };
     // a place in a wall, on another level or behind a cliff from the centre: it starts at the centre
     const [ti, tj] = this.map.tileAt(m.x, m.y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
@@ -641,7 +656,8 @@ export class World {
    *  clustered), if it can stand there. */
   private sendOutAt(sq: Squad, slot: number): Member {
     const off = sq.slots[slot] ?? { ox: 0, oy: 0 };
-    let x = sq.x + off.ox, y = sq.y + off.oy;
+    // its place turned to the squad's facing (the same as the Formation cohesion's; no turn while facing +y)
+    let x = sq.x + off.ox * sq.fy + off.oy * sq.fx, y = sq.y - off.ox * sq.fx + off.oy * sq.fy;
     const [ti, tj] = this.map.tileAt(x, y), [ci, cj] = this.map.tileAt(sq.x, sq.y);
     if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, x, y, 0)) { x = sq.x; y = sq.y; }
     const m = this.addMember(sq, slot, x, y);
@@ -851,8 +867,10 @@ export class World {
       if (!cell) this.grid.set(k, (cell = []));
       cell.push(m);
     }
+    const at = this.squads.map((sq) => [sq.x, sq.y]);
     for (const sq of this.squads) this.stepSquad(sq);
     this.resolveSquads();
+    this.squads.forEach((sq, k) => { sq.vx = sq.x - at[k][0]; sq.vy = sq.y - at[k][1]; this.turnSquad(sq); });
     this.navBudget = DATA.engine.navPathsPerTick;
     this.buildAttackers();
     for (const m of this.members) this.stepMember(m);
@@ -972,6 +990,49 @@ export class World {
     }
   }
 
+  /** The squad turns toward where it walks, or in a fight toward the enemy squad, at most formationTurnRate a tick. */
+  private turnSquad(sq: Squad) {
+    let wx = sq.vx, wy = sq.vy;
+    const t = this.squadById.get(sq.engaged);
+    if (t && !sq.path.length) { wx = t.x - sq.x; wy = t.y - sq.y; }
+    const l = len(wx, wy);
+    if (l < 1e-4) return;
+    wx /= l; wy /= l;
+    const dot = sq.fx * wx + sq.fy * wy, cross = sq.fx * wy - sq.fy * wx;
+    if (dot >= TURN_COS) { sq.fx = wx; sq.fy = wy; return; }
+    const sgn = cross >= 0 ? 1 : -1;
+    const nx = sq.fx * TURN_COS - sq.fy * TURN_SIN * sgn, ny = sq.fx * TURN_SIN * sgn + sq.fy * TURN_COS;
+    const nl = len(nx, ny);
+    sq.fx = nx / nl; sq.fy = ny / nl;
+  }
+
+  /** Where a member not in a fight heads, by the cohesion choice (owner, 2026-12-12):
+   *  - formation: its place, turned to the squad's facing (places are laid out facing +y);
+   *  - area: while the squad walks, its own offset from the centre; stopped, it stays where it is unless it is
+   *    outside the squad's area, then it steps just inside;
+   *  - herd: it stays where it is while within a comfort circle round the centre, else steps back to its edge;
+   *    while the squad walks it drifts along with it a little slower, so the herd trails behind. */
+  private memberSpot(m: Member): [number, number] {
+    const sq = m.squad, c = this.dev.cohesion, s = sq.slots[m.slot] ?? { ox: 0, oy: 0 };
+    if (c === 'formation') return [sq.x + s.ox * sq.fy + s.oy * sq.fx, sq.y - s.ox * sq.fx + s.oy * sq.fy];
+    const walking = len(sq.vx, sq.vy) > 1e-4;
+    const ex = m.x - sq.x, ey = m.y - sq.y, d = len(ex, ey);
+    if (c === 'area') {
+      const r = Math.max(0, sq.body - this.dev.memberSpacing / 2);
+      if (walking) return [sq.x + m.ox, sq.y + m.oy];
+      // stopped: its offset is where it stands now (kept inside the area) for the next walk
+      const k = d > r && d > 1e-6 ? r / d : 1;
+      m.ox = ex * k; m.oy = ey * k;
+      return [sq.x + m.ox, sq.y + m.oy];
+    }
+    const comfort = sq.body * E.herdComfortShare;
+    let tx = m.x, ty = m.y;
+    if (walking) { tx += sq.vx * E.herdAlign; ty += sq.vy * E.herdAlign; }
+    const fx = tx - sq.x, fy = ty - sq.y, fd = len(fx, fy);
+    if (fd > comfort) { tx = sq.x + (fx / fd) * comfort; ty = sq.y + (fy / fd) * comfort; }
+    return [tx, ty];
+  }
+
   /** A* cost of a step into a tree tile (they are slow; owner, 2026-12-12). */
   private treeCost() { return 1 / this.dev.treeSpeed; }
 
@@ -1024,9 +1085,8 @@ export class World {
         } else { tx = sx; ty = sy; }
       } else { tx = m.x; ty = m.y; }
     } else {
-      const s = sq.slots[m.slot] ?? { ox: 0, oy: 0 };
-      tx = sq.x + s.ox;
-      ty = sq.y + s.oy;
+      [tx, ty] = this.memberSpot(m);
+      const s = { ox: tx - sq.x, oy: ty - sq.y };
       // offset spot inside a wall or on another level (cut cliff corners count as low ground): the furthest point
       // toward it that is fine (so a spot just past an edge doesn't send the member back to the centre)
       const [si, sj] = map.tileAt(sq.x, sq.y);

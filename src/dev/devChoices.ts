@@ -27,6 +27,8 @@ const CHOICES: DevChoice[] = [
   { id: 'treeSpeed', options: ['0.5', '0.65', '0.8'], value: '0.65', sim: { key: 'treeSpeed', num: true } },
   { id: 'forestSight', options: ['1.5', '2', '3'], value: '2', sim: { key: 'forestSight', num: true } },
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
+  // how a squad stays together (owner, 2026-12-12): turning formation, an area, or a loose herd
+  { id: 'cohesion', options: ['formation', 'area', 'herd'], value: 'formation', sim: { key: 'cohesion' } },
 ];
 
 export const devChoices = () => CHOICES;
