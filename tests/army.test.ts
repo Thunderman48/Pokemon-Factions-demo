@@ -198,3 +198,52 @@ describe('melee duels and surround (owner, 2026-12-11; Dawn of War IV)', () => {
     }
   });
 });
+
+describe('squad positioning (owner, 2026-12-12: bad spots, shoving, too spread out)', () => {
+  /** 40 squads of mixed kinds in an 8 × 5 block sent 14 tiles away; returns them and the click. */
+  const bigMove = (groupMove: 'sc2' | 'coh') => {
+    const m = new Match(field(96), 1);
+    cmd(m, 0, { t: 'sbSetDev', key: 'groupMove', value: groupMove });
+    m.step();
+    const kinds = ['eevee', 'zigzagoon', 'rattata', 'kangaskhan', 'porygon'];
+    const sq = Array.from({ length: 40 }, (_, k) => spawn(m.world, kinds[k % 5], 0, 18 + (k % 8) * 1.2, 20 + Math.floor(k / 8) * 1.2));
+    run(m, 1);
+    const start = [...sq].sort((a, b) => a.x + a.y - (b.x + b.y) || a.id - b.id).map((q) => q.id);
+    cmd(m, 0, { t: 'move', squads: sq.map((q) => q.id), x: 44, y: 46 });
+    let t = 0;
+    while (!still(sq) || t === 0) { m.step(); t++; if (t > 40 * TICK_RATE) break; }
+    return { m, sq, start, t };
+  };
+
+  for (const g of ['sc2', 'coh'] as const) {
+    test(`${g}: once all have arrived, nothing shoves or rocks back and forth`, () => {
+      const { m, sq } = bigMove(g);
+      expect(still(sq)).toBe(true);
+      let moved = 0, flips = 0;
+      const last = new Map<number, [number, number]>();
+      run(m, 3, () => {
+        for (const q of m.world.members) {
+          const p = last.get(q.id);
+          const d: [number, number] = [q.x - q.px, q.y - q.py];
+          moved += Math.hypot(...d);
+          if (p && Math.hypot(...p) > 0.004 && Math.hypot(...d) > 0.004 && p[0] * d[0] + p[1] * d[1] < 0) flips++;
+          last.set(q.id, d);
+        }
+      });
+      expect(flips).toBe(0);
+      expect(moved).toBeLessThan(8); // about 160 members over 3 s: a settle or two, not shoving
+    });
+
+    test(`${g}: squads keep their order (no crossing) and stand spread, not far apart`, () => {
+      const { sq, start } = bigMove(g);
+      const end = [...sq].sort((a, b) => a.x + a.y - (b.x + b.y) || a.id - b.id).map((q) => q.id);
+      let inv = 0;
+      for (let a = 0; a < start.length; a++) for (let b = a + 1; b < start.length; b++) if (end.indexOf(start[a]) > end.indexOf(start[b])) inv++;
+      expect(inv / 780).toBeLessThan(0.1);
+      const step = 2 * Math.max(...sq.map((q) => q.body)) + 0.5;
+      const far = Math.max(...sq.map((q) => Math.hypot(q.x - 44, q.y - 46)));
+      // StarCraft II rings: 4 rings hold 40 squads; Company of Heroes: 9 × 5 rows behind the click
+      expect(far).toBeLessThan((g === 'sc2' ? 4 : Math.hypot(4.5, 5)) * step * 1.3);
+    });
+  }
+});

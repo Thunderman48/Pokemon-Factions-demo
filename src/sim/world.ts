@@ -107,6 +107,9 @@ export interface Squad {
   stuckHits: number;
   wx: number;
   wy: number;
+  /** Ticks left in which it may still settle apart from a team-mate it overlaps, after it stops or is bumped
+   *  (owner, 2026-12-12: squads settle once, then stand still; no shoving forever where they don't fit). */
+  settle: number;
   /** Members recalled for being too far away (owner, 2026-12-12), in their balls until tick `at`, when they are sent
    *  out at their place. They are still members for the HP pool. */
   away: { slot: number; at: number; cooldown: number }[];
@@ -220,7 +223,7 @@ export class World {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0,
-      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y, away: [],
+      body: 0, group: 0, arrive: E.arriveBaseTiles, stuck: 0, stuckHits: 0, wx: x, wy: y, settle: E.settleTicks, away: [],
     };
     this.setSlots(sq, count);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
@@ -324,7 +327,7 @@ export class World {
   private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void, fresh = true) {
     const n = squads.length;
     if (!n) return;
-    const places = n === 1 ? new Map([[squads[0].id, { x, y }]]) : this.groupPlaces(squads, x, y);
+    const places = n === 1 ? new Map([[squads[0].id, { x, y }]]) : this.legalPlaces(squads, x, y, this.groupPlaces(squads, x, y));
     const group = n > 1 ? this.nextGroup++ : 0;
     const arrive = E.arriveBaseTiles + (n > 1 ? E.arrivePerSqrtSquad * Math.sqrt(n) : 0);
     const used = new Set<number>();
@@ -339,7 +342,7 @@ export class World {
       // its place, if it can get there; else the nearest tile it can reach that no other squad took
       const [wi, wj] = this.map.tileAt(want.x, want.y), wk = wj * this.map.n + wi;
       let dest: { x: number; y: number }, di: number, dj: number;
-      if (this.map.inside(wi, wj) && mask[wk] && !used.has(wk)) { dest = want; di = wi; dj = wj; }
+      if (this.map.inside(wi, wj) && mask[wk] && (n > 1 || !used.has(wk))) { dest = want; di = wi; dj = wj; }
       else {
         const t = nearestReachable(this.map, mask, want.x, want.y, used);
         if (!t) continue;
@@ -382,7 +385,7 @@ export class World {
           out.set(sq.id, { x: x + vx * o - ux * r * step, y: y + vy * o - uy * r * step });
         });
       }
-      return out;
+      return this.relaxPlaces(squads, out);
     }
     // StarCraft II: the magic box
     const spread = Math.max(x1 - x0, y1 - y0);
@@ -390,7 +393,8 @@ export class World {
     if (spread > E.magicBoxMinTiles && outside) {
       const k = Math.min(1, E.magicBoxMaxTiles / spread);
       for (const sq of squads) out.set(sq.id, { x: x + (sq.x - cx) * k, y: y + (sq.y - cy) * k });
-      return out;
+      // squads standing closer than their bodies and the gap are spread to it first, so they don't shove there
+      return this.relaxPlaces(squads, out);
     }
     // rings round the click, a squad gap apart: 1 in the middle, then 6, 12, …; nearest squads choose first
     const spots: { x: number; y: number }[] = [{ x, y }];
@@ -399,14 +403,94 @@ export class World {
       for (let k = 0; k < m; k++) { const a = (k / m) * TAU; spots.push({ x: x + cos(a) * step * ring, y: y + sin(a) * step * ring }); }
     }
     spots.length = n;
-    const free = spots.map(() => true);
-    const order = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y) || a.id - b.id);
-    for (const sq of order) {
-      let best = -1, bd = Infinity;
-      for (let k = 0; k < n; k++) if (free[k]) { const d = dist2(sq.x, sq.y, spots[k].x, spots[k].y); if (d < bd) { bd = d; best = k; } }
-      free[best] = false;
-      out.set(sq.id, spots[best]);
+    // each squad takes the ring place in the same part of the group as it stands now (owner, 2026-12-12: no
+    // crossing): squads and places are matched by their offsets from their own centre, scaled to the same size,
+    // closest pairs first (Company of Heroes keeps squads' relative order the same way)
+    const rms = (pts: { x: number; y: number }[], ox: number, oy: number) => Math.sqrt(pts.reduce((a, p) => a + dist2(p.x, p.y, ox, oy), 0) / pts.length) || 1;
+    const ks = 1 / rms(squads, cx, cy), kp = 1 / rms(spots, x, y);
+    const pairs: [number, number, number][] = [];
+    squads.forEach((sq, a) => spots.forEach((p, b) => pairs.push([dist2((sq.x - cx) * ks, (sq.y - cy) * ks, (p.x - x) * kp, (p.y - y) * kp), a, b])));
+    pairs.sort((p, q) => p[0] - q[0] || squads[p[1]].id - squads[q[1]].id || p[2] - q[2]);
+    const done = new Set<number>(), taken = new Set<number>();
+    for (const [, a, b] of pairs) {
+      if (done.has(a) || taken.has(b)) continue;
+      done.add(a); taken.add(b);
+      out.set(squads[a].id, spots[b]);
     }
+    return out;
+  }
+
+  /** Group-move places made legal (owner, 2026-12-12: squads piled up where their places were in a wall): nearest
+   *  the click first, each keeps its place if the squad can reach it, its body fits there, and it is its body and
+   *  the squad gap from the places already kept; else it takes the nearest point (half-tile steps, ring by ring)
+   *  that is. So every squad has its own free spot on open ground near the group's shape. */
+  private legalPlaces(squads: Squad[], x: number, y: number, places: Map<number, { x: number; y: number }>) {
+    const map = this.map, gap = this.dev.squadGap;
+    const first = [...squads].sort((a, b) => a.id - b.id)[0];
+    const [fi, fj] = map.tileAt(first.x, first.y);
+    const mask = reachableCached(map, fi, fj);
+    const order = [...squads].sort((a, b) => {
+      const pa = places.get(a.id)!, pb = places.get(b.id)!;
+      return dist2(pa.x, pa.y, x, y) - dist2(pb.x, pb.y, x, y) || a.id - b.id;
+    });
+    const kept: { x: number; y: number; body: number }[] = [];
+    const fits = (sq: Squad, px: number, py: number) => {
+      const [i, j] = map.tileAt(px, py);
+      if (!map.inside(i, j) || !mask[j * map.n + i]) return false;
+      for (const k of kept) { const need = k.body + sq.body + gap; if (dist2(px, py, k.x, k.y) < need * need * 0.98) return false; }
+      // room for the body: points round it on the same ground
+      const c = map.conn(i, j), r = Math.min(sq.body, 0.6);
+      for (let a = 0; a < 8; a++) {
+        const [ti, tj] = map.tileAt(px + cos((a / 8) * TAU) * r, py + sin((a / 8) * TAU) * r);
+        if (!map.walkable(ti, tj) || (map.conn(ti, tj) & c) === 0) return false;
+      }
+      return true;
+    };
+    const out = new Map<number, { x: number; y: number }>();
+    for (const sq of order) {
+      const want = places.get(sq.id)!;
+      let got: { x: number; y: number } | null = fits(sq, want.x, want.y) ? want : null;
+      for (let ring = 1; !got && ring <= 24; ring++) {
+        let bd = Infinity;
+        for (let b = -ring; b <= ring; b++)
+          for (let a = -ring; a <= ring; a++) {
+            if (Math.max(Math.abs(a), Math.abs(b)) !== ring) continue;
+            const px = want.x + a * 0.5, py = want.y + b * 0.5;
+            if (!fits(sq, px, py)) continue;
+            const d = dist2(px, py, want.x, want.y);
+            if (d < bd) { bd = d; got = { x: px, y: py }; }
+          }
+      }
+      const p = got ?? want;
+      kept.push({ x: p.x, y: p.y, body: sq.body });
+      out.set(sq.id, p);
+    }
+    return out;
+  }
+
+  /** Places of a group move pushed apart until every two are their bodies and the squad gap apart (a few rounds,
+   *  pairs in id order), so the squads arrive spread and don't shove each other into place. */
+  private relaxPlaces(squads: Squad[], places: Map<number, { x: number; y: number }>) {
+    const list = [...squads].sort((a, b) => a.id - b.id);
+    const pts = list.map((sq) => ({ ...places.get(sq.id)! }));
+    for (let round = 0; round < 12; round++) {
+      let moved = false;
+      for (let a = 0; a < list.length; a++)
+        for (let b = a + 1; b < list.length; b++) {
+          const need = list[a].body + list[b].body + this.dev.squadGap;
+          let dx = pts[b].x - pts[a].x, dy = pts[b].y - pts[a].y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= need * need * 0.98) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-6) { dx = 1; dy = 0; d = 1; } else { dx /= d; dy /= d; }
+          const h = (need - d) / 2;
+          pts[a].x -= dx * h; pts[a].y -= dy * h; pts[b].x += dx * h; pts[b].y += dy * h;
+          moved = true;
+        }
+      if (!moved) break;
+    }
+    const out = new Map<number, { x: number; y: number }>();
+    list.forEach((sq, k) => out.set(sq.id, pts[k]));
     return out;
   }
 
@@ -1027,6 +1111,8 @@ export class World {
         }
       }
     mx = nx - m.x; my = ny - m.y;
+    // …and after the collision too: a settled member doesn't rock back and forth against a neighbour
+    if (!fighting && !m.nav.length && dist < 0.3 && len(mx, my) < E.settleTiles) { mx = 0; my = 0; }
     const moved = this.tryMove(m, mx, my, !fighting && !m.nav.length && dist < 0.6);
     if (!swinging && !fighting && dist > 0.03 && len(moved.x, moved.y) > 0.0005) { m.fx = dx; m.fy = dy; }
     m.z = map.heightAt(m.x, m.y);
@@ -1131,6 +1217,7 @@ export class World {
     const gap = this.dev.squadGap;
     const active = new Set<number>();
     for (const sq of this.squads) if (sq.path.length) active.add(sq.id);
+    const walked = new Set(active);
     const blocked = new Set<number>();
     let maxBody = 0.5;
     for (const sq of this.squads) maxBody = Math.max(maxBody, sq.body);
@@ -1154,16 +1241,24 @@ export class World {
       }
     }
     for (const sq of this.squads) {
-      if (!sq.path.length) { sq.stuck = 0; sq.stuckHits = 0; sq.wx = sq.x; sq.wy = sq.y; continue; }
+      if (!sq.path.length) {
+        // it has just stopped (or was bumped): a short time to settle; else the time runs out
+        const bumped = active.has(sq.id) && !walked.has(sq.id);
+        sq.settle = walked.has(sq.id) || bumped ? E.settleTicks : Math.max(0, sq.settle - 1);
+        // bumped squads stand where they were pushed (StarCraft II; they don't walk back)
+        sq.stuck = 0; sq.stuckHits = 0; sq.wx = sq.x; sq.wy = sq.y;
+        continue;
+      }
       // blocked near its place: there (arrival radius scaling: a bigger group stops further out)
-      if (blocked.has(sq.id) && this.remaining(sq) <= 2 * sq.arrive) { sq.path = []; continue; }
+      if (blocked.has(sq.id) && this.remaining(sq) <= sq.arrive) { sq.path = []; sq.settle = E.settleTicks; continue; }
       if (++sq.stuck < E.stuckTicks) continue;
       // a window of walking with too little progress (also catches being shoved back and forth)
       const little = len(sq.x - sq.wx, sq.y - sq.wy) < sq.speed * DT * E.stuckTicks * E.stuckMoveShare;
       sq.stuck = 0; sq.wx = sq.x; sq.wy = sq.y;
       if (!little) { sq.stuckHits = 0; continue; }
       sq.stuckHits++;
-      if (sq.stuckHits >= 3 || this.remaining(sq) <= 2 * sq.arrive) { sq.path = []; continue; }
+      // near its place it gives up at once; further away it keeps trying (re-planning) for a while longer
+      if (sq.stuckHits >= E.stuckGiveUp || this.remaining(sq) <= sq.arrive) { sq.path = []; sq.settle = E.settleTicks; continue; }
       // re-plan from where it was pushed to
       const end = sq.path[sq.path.length - 1];
       const [si, sj] = this.map.tileAt(sq.x, sq.y);
@@ -1196,8 +1291,8 @@ export class World {
     if (d >= minD) return;
     const o = minD - d;
     // who gives way: a squad of the same group move that has arrived isn't bumped by a group-mate that is near its
-    // own place (StarCraft II's arrival chain: that one stops instead); further out it is bumped like any idle squad
-    const arrivedMate = (w: Squad, s: Squad) => same && w.group > 0 && w.group === s.group && !s.path.length && this.remaining(w) <= 2 * w.arrive;
+    // own place (StarCraft II's arrival chain: that one stops instead); further out it is bumped like any idle squad,
+    const arrivedMate = (w: Squad, s: Squad) => same && w.group > 0 && w.group === s.group && !s.path.length && this.remaining(w) <= w.arrive;
     const canPush = (w: Squad, s: Squad) => same && !arrivedMate(w, s) && (active.has(s.id) || this.pushable(s));
     if (aAct && !bAct) {
       if (canPush(a, b)) { this.moveCentre(b, ux * o, uy * o); active.add(b.id); }
@@ -1209,13 +1304,16 @@ export class World {
       else { this.slide(b, ux, uy, o); blocked.add(b.id); }
       return;
     }
-    // neither walking: team-mates that may be pushed settle apart, a little each tick (at most squadSoftSep of a
-    // walking step), so squads placed on top of each other spread out smoothly
-    if (!same) return;
-    const pa = this.pushable(a), pb = this.pushable(b);
-    const k = Math.min(o, Math.min(a.speed, b.speed) * DT * E.squadSoftSep);
-    if (pa && pb) { this.moveCentre(a, -ux * k / 2, -uy * k / 2); this.moveCentre(b, ux * k / 2, uy * k / 2); }
-    else if (pa) this.moveCentre(a, -ux * k, -uy * k);
+    // neither walking: idle squads don't shove each other (StarCraft II; owner, 2026-12-12: no jitter after
+    // arriving). Only team-mates overlapping by more than half the gap (e.g. sent out on top of each other) settle
+    // apart, a little each tick, until they overlap by no more than that
+    if (!same || o <= gap / 2) return;
+    const pa = this.pushable(a) && a.settle > 0, pb = this.pushable(b) && b.settle > 0;
+    const k = Math.min(o - gap / 2, Math.min(a.speed, b.speed) * DT * E.squadSoftSep);
+    // only one of the two gives way: the one that stopped last (the other was there first), so two squads never
+    // take turns pushing each other
+    const moveA = pa && (!pb || a.settle > b.settle || (a.settle === b.settle && a.id > b.id));
+    if (moveA) this.moveCentre(a, -ux * k, -uy * k);
     else if (pb) this.moveCentre(b, ux * k, uy * k);
   }
 
