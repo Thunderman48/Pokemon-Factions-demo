@@ -56,17 +56,14 @@
     "sameWayCos": 0.5,
     "arriveTiles": 0.05,
     "returnTiles": 0.35,
-    "lagPauseTiles": 1.5,
-    "separation": {
-      "low": 0.5,
-      "medium": 1,
-      "high": 2
-    },
     "flocking": {
       "low": 0.1,
       "medium": 0.25,
       "high": 0.5
-    }
+    },
+    "blockedPenalty": 2,
+    "shovePerTick": 0.15,
+    "stillRelax": 0.5
   },
-  "_sc2": "StarCraft II model (owner, 2026-12-13; Dev Mode → LAB → Bodies → StarCraft II). Bodies match the sprites: radius = half the sprite's measured body width (src/data/bodies.json, sprite px), in tiles on the ground plane, where one tile of distance across the screen is √2 × tilePx px. Squad members stand touching (SC2: separation radius = radius). alliedPushOne: Pokémon with SC2's allied push priority 1 (they shove even busy allies aside while walking; Blizzard patches 5.0.14 / 5.0.15): Snorlax and Kangaskhan for now (owner); Ursaluna is planned as 'massive' with priority 1 later. turnRadiusPerBody: the turn radius in body radii, from SC2's Marine (speed 2.25² / lateral acceleration 46.0625 = 0.11, over its radius 0.375). The rest are my working values, listed in REPORT.md for the owner to check: sameWayCos (an ally counts as moving 'the same general way' — ignored by avoidance — when the angle between headings is under 60°), arriveTiles (arrived within this), returnTiles (SC2 idle allies 'walk back' once pushed this far), lagPauseTiles (a squad's path point waits when its members lag this far behind on average). separation / flocking: the LAB row values (force per tile of overlap, and the share of the cohesion pull)."
+  "_sc2": "StarCraft II model (owner, 2026-12-13; Dev Mode → LAB → Bodies → StarCraft II). Bodies match the sprites: radius = half the sprite's measured body width (src/data/bodies.json, sprite px), in tiles on the ground plane, where one tile of distance across the screen is √2 × tilePx px. Squad members stand touching (SC2: separation radius = radius). alliedPushOne: Pokémon with SC2's allied push priority 1 (they shove even busy allies aside while walking; Blizzard patches 5.0.14 / 5.0.15): Snorlax and Kangaskhan for now (owner); Ursaluna is planned as 'massive' with priority 1 later. turnRadiusPerBody: the turn radius in body radii, from SC2's Marine (speed 2.25² / lateral acceleration 46.0625 = 0.11, over its radius 0.375). The rest are my working values, listed in REPORT.md for the owner to check: sameWayCos (an ally counts as moving 'the same general way' — ignored by avoidance — when the angle between headings is under 60°), arriveTiles (arrived within this), returnTiles (SC2 idle allies 'walk back' once pushed this far), flocking: the LAB row values (the share of the squad's heading blended in). blockedPenalty: tiles added to an enemy's distance when the chooser's own fighting line stands in between (so it picks a free enemy round the line). shovePerTick: the most a collision may move a Pokémon in a tick (a walking step), so nobody is shoved through a line. stillRelax: the share of an overlap between two Pokémon that aren't moving cleared per collision round, so a crowd squeezed from both sides settles instead of being shoved back and forth."
 }

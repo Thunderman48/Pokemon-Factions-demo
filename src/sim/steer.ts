@@ -10,9 +10,6 @@
 // Rule 1 (what to ignore) is decided by the caller, which knows the units' states.
 import { asin, atan2, cos, PI, sin } from './fmath';
 
-/** How much nearer (radians) the other gap must be before a unit already going round switches sides. */
-const SIDE_MARGIN = 0.35;
-
 export interface Obstacle {
   x: number; y: number; r: number;
   /** Its velocity last tick (tiles a second). */
@@ -80,18 +77,19 @@ export function avoid(px: number, py: number, dx: number, dy: number, r: number,
   }
   const heading = (a: number): [number, number] => { const c = cos(a), s = sin(a); return [dx * c - dy * s, dx * s + dy * c]; };
   // the nearer gap first, unless that is the way an oncoming unit turned; a unit already going round keeps its side
-  // while it is still blocked unless the other gap is clearly nearer (jdxdev: side-locked avoidance, or it flips
-  // between two gaps every tick)
+  // for as long as it is blocked (jdxdev: side-locked avoidance; switching to a gap that has become nearer makes a
+  // unit behind a fighting line pace back and forth along it)
   const order: [number, number][] = [[left, 1], [right, -1]];
   const prevSide = prevX * lx + prevY * ly > 0 ? 1 : prevX * lx + prevY * ly < 0 ? -1 : 0;
   const nearer = Math.abs(right) < Math.abs(left) ? -1 : 1;
-  const margin = Math.abs(Math.abs(right) - Math.abs(left));
-  const pick = prevSide && (prevSide === nearer || margin < SIDE_MARGIN) ? prevSide : nearer;
+  const pick = prevSide || nearer;
   if (pick === -1) order.reverse();
   // oncoming intent decides a fresh choice only: a unit already committed to a side keeps it (two units reading each
   // other's last turn would otherwise both flip every tick)
   if (!prevSide && ((order[0][1] === 1 && leftBad > rightBad) || (order[0][1] === -1 && rightBad > leftBad))) order.reverse();
   for (const [a, side] of order) {
+    // a unit already going round keeps that side: when the gap on it is out of reach it waits rather than turn back
+    if (prevSide && side !== prevSide) continue;
     // a gap must be ahead (the GDC talk's cone of vision in front of the unit); a unit already going round a line on
     // this side keeps going round it a little further (up to 120°), so it walks along the line to its end
     if (Math.abs(a) > (side === prevSide ? (2 * PI) / 3 : PI / 2)) continue;

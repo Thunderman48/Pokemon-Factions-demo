@@ -24,7 +24,7 @@ const runTo = (tick) => pf(async (t) => {
 
 await p.click('.sb-panel .tab:has-text("LAB")');
 const scenes = await p.$$eval('.lab-scenes .opt', (bs) => bs.map((x) => x.textContent));
-if (scenes.length !== 12) fails.push(`scenes: ${scenes.length}`);
+if (scenes.length !== 13) fails.push(`scenes: ${scenes.length}`);
 if (await p.isVisible('.lab-bar')) fails.push('bar shows before the lab is used');
 await p.click('.lab-overlay .opt >> nth=0');
 

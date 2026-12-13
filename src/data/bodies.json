@@ -1,35 +1,83 @@
 {
-  "_source": "Written by scripts/body-data.mjs from the PMD sprites: PMD shadow size (0–2) and the Idle animation's average opaque width in sprite px (all frames, all 8 directions).",
+  "_source": "Written by scripts/body-data.mjs from the PMD sprites: PMD shadow size (0–2), the Idle animation's average opaque width in sprite px (all frames, all 8 directions), and the sprite box round the feet in sprite px (as the game measures it).",
   "eevee": {
     "shadow": 1,
-    "widthPx": 18.38
+    "widthPx": 18.38,
+    "box": {
+      "left": -9,
+      "right": 10,
+      "top": -19,
+      "bottom": 4
+    }
   },
   "zigzagoon": {
     "shadow": 1,
-    "widthPx": 22.13
+    "widthPx": 22.13,
+    "box": {
+      "left": -9,
+      "right": 8,
+      "top": -17,
+      "bottom": 7
+    }
   },
   "snorlax": {
     "shadow": 2,
-    "widthPx": 23.88
+    "widthPx": 23.88,
+    "box": {
+      "left": -14,
+      "right": 14,
+      "top": -25,
+      "bottom": 4
+    }
   },
   "munchlax": {
     "shadow": 1,
-    "widthPx": 18
+    "widthPx": 18,
+    "box": {
+      "left": -9,
+      "right": 10,
+      "top": -22,
+      "bottom": 3
+    }
   },
   "porygon": {
     "shadow": 1,
-    "widthPx": 21.25
+    "widthPx": 21.25,
+    "box": {
+      "left": -9,
+      "right": 9,
+      "top": -19,
+      "bottom": 4
+    }
   },
   "rattata": {
     "shadow": 1,
-    "widthPx": 20.56
+    "widthPx": 20.56,
+    "box": {
+      "left": -8,
+      "right": 8,
+      "top": -19,
+      "bottom": 5
+    }
   },
   "bidoof": {
     "shadow": 1,
-    "widthPx": 20.25
+    "widthPx": 20.25,
+    "box": {
+      "left": -8,
+      "right": 9,
+      "top": -18,
+      "bottom": 7
+    }
   },
   "kangaskhan": {
     "shadow": 2,
-    "widthPx": 27.6
+    "widthPx": 27.6,
+    "box": {
+      "left": -15,
+      "right": 15,
+      "top": -24,
+      "bottom": 4
+    }
   }
 }

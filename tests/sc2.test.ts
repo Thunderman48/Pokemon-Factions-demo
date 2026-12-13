@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { DATA } from '../src/data';
 import { startLabScene } from '../src/dev/labRun';
 import { LAB_SCENES, type LabScene } from '../src/dev/labScenes';
-import { sharesFor, spriteRadius, type Motion } from '../src/sim/collide';
+import { bodyLen, radiusOf, sharesFor, spriteRadius, squashOf, type Motion } from '../src/sim/collide';
 import { hashWorld } from '../src/sim/hash';
 import { Match } from '../src/sim/match';
 import { buildLab } from '../src/sim/scene';
@@ -77,10 +77,11 @@ describe('StarCraft II movement', () => {
 
   test('magic box: a small squad ordered outside its box keeps its spacing; a big group converges', () => {
     const m = run(scene('walk'));
-    m.step();
     const sq = m.world.squads[0];
+    const at = sq.members.map((p) => [p.x, p.y]); // where they stand when the order comes (at the start of the tick)
+    m.step();
     // its members' destinations keep their offsets from each other (the walk is 14 tiles to the right)
-    const off = sq.members.map((p) => [p.gx - p.x, p.gy - p.y]);
+    const off = sq.members.map((p, k) => [p.gx - at[k][0], p.gy - at[k][1]]);
     for (const o of off) { expect(o[0]).toBeCloseTo(off[0][0], 1); expect(o[1]).toBeCloseTo(off[0][1], 1); }
     // the army is far bigger than the box: destinations pack round the click instead
     const a = run(scene('army')); a.step();
@@ -135,12 +136,73 @@ describe('StarCraft II movement', () => {
 
   test('every LAB row gives the same result twice (lockstep)', () => {
     const opts: Partial<Record<DevKey, string | number>>[] = [
-      {}, { sc2Rounds: 4, sc2Faster: 'all', sc2Clear: 2, sc2Look: 1.5 }, { sc2Sep: 'high', sc2Flock: 'low', sc2Box: 6, sc2Blocked: 0 },
-      { sc2Range: 'centre', sc2Melee: 1, sc2Idle: 'return' },
+      {}, { sc2Rounds: 4, sc2Faster: 'all', sc2Clear: 2, sc2Look: 1.5 }, { sc2Space: 1.3, sc2Yield: 0.5, sc2Flock: 'low', sc2Box: 6, sc2Blocked: 0 },
+      { sc2Range: 'centre', sc2Melee: 1, sc2Idle: 'return' }, { sc2Hitbox: 'upright' },
     ];
     for (const dev of opts) {
       const h = () => { const m = run(scene('v20'), dev); for (let t = 0; t < 200; t++) m.step(); return hashWorld(m.world); };
       expect(h(), JSON.stringify(dev)).toBe(h());
     }
+  }, 30000); // five option sets, twice each
+});
+
+/** Overlap of two members' hit boxes (share of the two radii, in the hit box's own shape), 0 when apart. */
+const overlap = (w: World, p: Member, q: Member) => {
+  const r = radiusOf(p.squad.species, w.dev) + radiusOf(q.squad.species, w.dev);
+  return Math.max(0, 1 - bodyLen(p.x - q.x, p.y - q.y, squashOf(w.dev)) / r);
+};
+
+// The owner's goal for the StarCraft II model (2026-12-13): hit boxes that don't collapse into each other, an army
+// that moves with its own personal space, and melee clashes that form a battle line that late units go round. Each
+// is checked with both hit boxes (LAB → SC2 hit box: the ground circle, or the sprite's upright box on screen).
+describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit box', (hitbox) => {
+  test('destinations never overlap: every Pokémon ordered gets room for its own hit box', () => {
+    const m = run(scene('army'), { sc2Hitbox: hitbox });
+    m.step();
+    const w = m.world, s = squashOf(w.dev), ms = w.members;
+    for (let i = 0; i < ms.length; i++)
+      for (let j = i + 1; j < ms.length; j++) {
+        const r = radiusOf(ms[i].squad.species, w.dev) + radiusOf(ms[j].squad.species, w.dev);
+        expect(bodyLen(ms[i].gx - ms[j].gx, ms[i].gy - ms[j].gy, s)).toBeGreaterThan(r - 1e-6);
+      }
+  });
+
+  test('an army of 40 squads marches and stands without its hit boxes collapsing into each other', () => {
+    const m = run(scene('army'), { sc2Hitbox: hitbox });
+    let ticks = 0, deep = 0, worst = 0;
+    for (let t = 0; t < 500; t++) {
+      m.step();
+      const w = m.world, ms = w.members;
+      for (const p of ms) {
+        let o = 0;
+        for (const q of ms) if (q !== p && Math.abs(q.x - p.x) < 3 && Math.abs(q.y - p.y) < 3) o = Math.max(o, overlap(w, p, q));
+        ticks++;
+        if (o > 0.1) deep++;
+        if (t > 400) worst = Math.max(worst, o); // once arrived
+      }
+    }
+    expect(deep / ticks).toBeLessThan(0.01); // deeper than 10 % in under 1 % of Pokémon-ticks
+    expect(worst).toBeLessThan(0.1); // and standing, never deeper than 10 %
+  });
+
+  test('20 v 20 melee forms a battle line: attackers stand their ground, nobody is shoved through', () => {
+    const m = run(scene('v20'), { sc2Hitbox: hitbox });
+    let atk = 0, still = 0;
+    for (let t = 0; t < 400; t++) {
+      m.step();
+      if (t < 150) continue; // contact
+      for (const p of m.world.members) if (p.atk) { atk++; if (Math.hypot(p.x - p.px, p.y - p.py) < 0.002) still++; }
+    }
+    expect(atk / 250).toBeGreaterThan(20); // a front line of attackers on average
+    expect(still / atk).toBeGreaterThan(0.95); // that don't move while they fight
+  });
+
+  test('late arrivals go round the line to an enemy and fight', () => {
+    const m = run(scene('late'), { sc2Hitbox: hitbox });
+    const late = m.world.squads[6]; // the Zigzagoon that arrives behind the Eevee already fighting
+    expect(late.species).toBe('zigzagoon');
+    let fought = false;
+    for (let t = 0; t < 400 && !fought; t++) { m.step(); fought = late.members.some((p) => p.atk); }
+    expect(fought).toBe(true);
   });
 });

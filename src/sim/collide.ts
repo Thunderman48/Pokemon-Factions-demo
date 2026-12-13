@@ -13,7 +13,7 @@ import type { Member, World } from './world';
 
 const E = DATA.engine;
 const B = E.bodies;
-type BodyInfo = { shadow: number; widthPx: number };
+type BodyInfo = { shadow: number; widthPx: number; box: { left: number; right: number; top: number; bottom: number } };
 const BODY = bodies as unknown as Record<string, BodyInfo | string>;
 const info = (species: string): BodyInfo | null => { const b = BODY[species]; return typeof b === 'object' ? b : null; };
 const REF = info(B.referenceSpecies)!;
@@ -23,6 +23,7 @@ export type GiveWay = 'old' | 'return' | 'stay' | 'round';
 export type EnemyPush = 'old' | 'block' | 'equal' | 'bigger';
 export type BodySize = 'same' | 'shadow' | 'measured';
 export type Sc2Idle = 'stay' | 'return';
+export type Sc2Hitbox = 'ground' | 'upright';
 
 /** Body radius of a species (tiles), by the BODY SIZE option. 'same' is round 4's (half the old spacing). */
 export function bodyRadius(species: string, size: BodySize): number {
@@ -42,9 +43,56 @@ export function spriteRadius(species: string): number {
   return b.widthPx / 2 / (SQRT2 * DATA.engine.sc2.tilePx);
 }
 
-/** A member's body radius under the current options: the sprite's in the StarCraft II model, else BODY SIZE's. */
-export const radiusOf = (species: string, d: { bodies: BodyModel; bodySize: BodySize }) =>
-  d.bodies === 'sc2' ? spriteRadius(species) : bodyRadius(species, d.bodySize);
+// ---- StarCraft II model, the hit box (owner, 2026-12-13: both in Dev Mode) ----
+// "ground": the body is a circle on the ground (the iso view draws it as a flat ellipse, half as tall as wide).
+// "upright": what never overlaps is the sprite's upright box on screen. On screen, a world step (dx, dy) moves
+// ((dx − dy) × tilePx, (dx + dy) × tilePx / 2) px; boxes are about as wide as the body but much taller than its flat
+// ellipse, so the body is a circle in a "body space": the screen axes, with the up-down one squashed by the boxes'
+// height-to-width ratio (one shared ratio, the mean over the Pokémon in bodies.json, so the map stays linear and every
+// circle test stays a circle test). A body there is a circle whose ellipse on screen spans its box's width and height.
+type Sc2Dev = { bodies: BodyModel; bodySize: BodySize; sc2Hitbox?: Sc2Hitbox };
+const BOXES = Object.values(BODY).filter((b): b is BodyInfo => typeof b === 'object' && !!b.box);
+const MEAN_W = BOXES.reduce((s, b) => s + b.box.right - b.box.left, 0) / BOXES.length;
+const MEAN_H = BOXES.reduce((s, b) => s + b.box.bottom - b.box.top, 0) / BOXES.length;
+/** Body space's up-down squash for the upright box: a circle of radius ρ there spans ρ√2 × tilePx px across the
+ *  screen and ρ × tilePx / (√2 s) px up-down, so s = width / (2 × height) makes it the box's shape. */
+export const BOX_SQUASH = MEAN_W / (2 * MEAN_H);
+const upright = (d: Sc2Dev) => d.bodies === 'sc2' && d.sc2Hitbox === 'upright';
+/** The squash for the current options: 1 (no change, plain world space) unless the upright box is on. */
+export const squashOf = (d: Sc2Dev) => (upright(d) ? BOX_SQUASH : 1);
+/** A world vector in body space (s = 1: unchanged). */
+export function toBody(dx: number, dy: number, s: number): [number, number] {
+  if (s === 1) return [dx, dy];
+  return [(dx - dy) / SQRT2, ((dx + dy) / SQRT2) * s];
+}
+/** A body-space vector back in the world. */
+export function fromBody(bx: number, by: number, s: number): [number, number] {
+  if (s === 1) return [bx, by];
+  const u = bx * SQRT2, v = (by * SQRT2) / s;
+  return [(u + v) / 2, (v - u) / 2];
+}
+/** Length of a world vector in body space. */
+export function bodyLen(dx: number, dy: number, s: number): number {
+  if (s === 1) return Math.sqrt(dx * dx + dy * dy);
+  const u = (dx - dy) / SQRT2, v = ((dx + dy) / SQRT2) * s;
+  return Math.sqrt(u * u + v * v);
+}
+/** Upright box: the body-space circle whose ellipse on screen spans the sprite box's full width and full height
+ *  (half the width, or half the height over the shared ratio, whichever is bigger), so Pokémon side by side or one in
+ *  front of the other never have overlapping boxes, whatever their own box's shape. */
+function boxRadius(species: string): number {
+  const b = info(species) ?? REF;
+  const halfW = (b.box.right - b.box.left) / 2, halfH = (b.box.bottom - b.box.top) / 2;
+  return Math.max(halfW, halfH * (MEAN_W / MEAN_H)) / (SQRT2 * DATA.engine.sc2.tilePx);
+}
+/** The furthest a body reaches in the world, from its middle (tiles): its radius, or more along the screen's
+ *  up-down when the upright box stretches it. For grids and for the navmesh's clearance. */
+export const worldReach = (r: number, s: number) => r / Math.min(1, s);
+
+/** A member's body radius under the current options (in body space for the StarCraft II model): the sprite's in the
+ *  StarCraft II model, else BODY SIZE's. */
+export const radiusOf = (species: string, d: Sc2Dev) =>
+  d.bodies === 'sc2' ? (upright(d) ? boxRadius(species) : spriteRadius(species)) : bodyRadius(species, d.bodySize);
 
 /** StarCraft II's "allied push priority 1" (Thor, Ultralisk, Siege Tank: they shove even busy allies aside while
  *  walking): the species listed in engine.sc2.alliedPushOne (owner, 2026-12-13: Snorlax and Kangaskhan for now). */
@@ -82,6 +130,11 @@ let SA = 0, SB = 0;
 const STILL: Motion = { walking: false, busy: false, hold: false, mx: 0, my: 0 };
 let cap = 0, R = new Float64Array(0), K = new Uint8Array(0), AX = new Float64Array(0), AY = new Float64Array(0), PR = new Float64Array(0);
 let NEXT = new Int32Array(0), HEAD = new Int32Array(0), STAMP = new Int32Array(0), gen = 0;
+/** StarCraft II: how much more each member may still be pushed this tick. */
+let SHOVE = new Float64Array(0);
+/** StarCraft II: per member this round, the pushes added up without direction, and the biggest push and its way. */
+let PABS = new Float64Array(0), PBIG = new Float64Array(0), PBX = new Float64Array(0), PBY = new Float64Array(0);
+let PFX = new Float64Array(0), PFY = new Float64Array(0), PN = new Int32Array(0);
 const MO: Motion[] = [];
 
 /** Enemy "block" (and StarCraft II enemies): whoever moved into the other this tick takes the overlap (into SA, SB).
@@ -113,8 +166,10 @@ function shares(a: Member, b: Member, ma: Motion, mb: Motion, ka: boolean, kb: b
     // a walker with allied push priority 1 shoves allies without it
     if (ma.walking && ka !== kb) { SA = ka ? 0 : 1; SB = 1 - SA; return; }
     // "faster units get pushed out of the way more than slower units": by speed, or the faster takes it all (LAB row)
+    // (between two that are moving: one standing still, waiting for a gap, shares half, or a walker squeezed between
+    // it and another can never clear the overlap)
     const va = len(ma.mx, ma.my), vb = len(mb.mx, mb.my);
-    if (va + vb > 1e-9) {
+    if (va > 1e-9 && vb > 1e-9) {
       if (d.sc2Faster === 'all') { SA = va > vb ? 1 : va < vb ? 0 : 0.5; SB = 1 - SA; }
       else { SA = va / (va + vb); SB = vb / (va + vb); }
     }
@@ -187,13 +242,19 @@ export function collide(host: CollideHost) {
     }
   };
   /** Calls fn for every pair i < j closer than (R[i] + R[j]) × scale, with the unit vector n from j to i. */
+  // StarCraft II's upright box: distances in body space, and n is the world move that adds one body-space tile of
+  // distance along the contact (not a unit vector in the world then)
+  const sq = squashOf(d);
+  let rmax = 0;
+  for (let i = 0; i < N; i++) rmax = Math.max(rmax, R[i]);
   const pairs = (scale: number, fn: (i: number, j: number, dd: number, nx: number, ny: number, r: number) => void) => {
+    const cells = sq === 1 ? 1 : Math.ceil(worldReach(2 * rmax * scale, sq));
     for (let i = 0; i < N; i++) {
       const a = ms[i];
       const ci = Math.floor(a.x), cj = Math.floor(a.y);
-      for (let cy = cj - 1; cy <= cj + 1; cy++) {
+      for (let cy = cj - cells; cy <= cj + cells; cy++) {
         if (cy < 0 || cy >= n) continue;
-        for (let cx = ci - 1; cx <= ci + 1; cx++) {
+        for (let cx = ci - cells; cx <= ci + cells; cx++) {
           if (cx < 0 || cx >= n) continue;
           const c = cy * n + cx;
           if (STAMP[c] !== gen) continue;
@@ -201,13 +262,13 @@ export function collide(host: CollideHost) {
             if (j <= i) continue;
             const b = ms[j];
             const r = (R[i] + R[j]) * scale;
-            const ex = a.x - b.x, ey = a.y - b.y, d2 = ex * ex + ey * ey;
+            const [ex, ey] = toBody(a.x - b.x, a.y - b.y, sq), d2 = ex * ex + ey * ey;
             if (d2 >= r * r) continue;
             const dd = Math.sqrt(d2);
             // exactly on top of each other: a fixed direction by id (0 A.D.)
-            if (dd > 1e-6) fn(i, j, dd, ex / dd, ey / dd, r);
-            else if (a.id % 2) fn(i, j, dd, 1, 0, r);
-            else fn(i, j, dd, 0, 1, r);
+            const [ux, uy] = dd > 1e-6 ? [ex / dd, ey / dd] : a.id % 2 ? [1, 0] : [0, 1];
+            const [nx, ny] = fromBody(ux, uy, sq);
+            fn(i, j, dd, nx, ny, r);
           }
         }
       }
@@ -248,26 +309,63 @@ export function collide(host: CollideHost) {
   }
 
   // ---- solid bodies (Core + space: the core; Solid and StarCraft II: the whole body) ----
+  if (SHOVE.length < N) { SHOVE = new Float64Array(cap); PABS = new Float64Array(cap); PBIG = new Float64Array(cap); PBX = new Float64Array(cap); PBY = new Float64Array(cap); PFX = new Float64Array(cap); PFY = new Float64Array(cap); PN = new Int32Array(cap); }
+  const sc2 = d.bodies === 'sc2';
+  SHOVE.fill(DATA.engine.sc2.shovePerTick, 0, N);
   // StarCraft II: "the simulation is limited in the number of rounds" (GDC); how many is a LAB row
   const rounds = d.bodies === 'sc2' ? d.sc2Rounds : B.solidPasses;
   if (coreShare > 0)
     for (let pass = 0; pass < rounds; pass++) {
       fill();
       clear();
+      if (sc2) { PABS.fill(0, 0, N); PBIG.fill(0, 0, N); PFX.fill(0, 0, N); PFY.fill(0, 0, N); PN.fill(0, 0, N); }
       let any = false;
       pairs(coreShare, (i, j, dd, nx, ny, r) => {
         const a = ms[i], b = ms[j], ma = MO[i], mb = MO[j];
-        const over = r - dd;
+        // StarCraft II: between two that aren't moving this tick, half the overlap a round, so a crowd squeezed from
+        // both sides settles instead of being shoved back and forth by the whole overlap every tick
+        const still = sc2 && len(ma.mx, ma.my) < 1e-9 && len(mb.mx, mb.my) < 1e-9;
+        const over = (r - dd) * (still ? DATA.engine.sc2.stillRelax : 1);
         shares(a, b, ma, mb, K[i] === 1, K[j] === 1, R[i], R[j], nx, ny, d);
         const sum = SA + SB;
         if (sum <= 0) { SA = 0.5; SB = 0.5; } else { SA /= sum; SB /= sum; }
         slide(i, j, a, b, ma, mb, nx, ny, over * B.slide, AX, AY);
         AX[i] += nx * over * SA; AY[i] += ny * over * SA;
         AX[j] -= nx * over * SB; AY[j] -= ny * over * SB;
+        // StarCraft II: the pushes each gets in full from bodies it can't move (it takes the whole overlap): added up
+        // with and without their direction, and the biggest one's direction
+        if (sc2) {
+          if (SA >= 1) { PABS[i] += over; PFX[i] += nx * over; PFY[i] += ny * over; PN[i]++; if (over > PBIG[i]) { PBIG[i] = over; PBX[i] = nx; PBY[i] = ny; } }
+          if (SB >= 1) { PABS[j] += over; PFX[j] -= nx * over; PFY[j] -= ny * over; PN[j]++; if (over > PBIG[j]) { PBIG[j] = over; PBX[j] = -nx; PBY[j] = -ny; } }
+        }
         any = true;
       });
+      // StarCraft II: wedged between bodies it can't move (on Hold, attacking) that push it from opposite sides (the
+      // pushes cancel), a Pokémon slides out sideways along the contact instead, toward the side the rest of its
+      // pushes lean, or by id
+      if (sc2)
+        for (let i = 0; i < N; i++) {
+          if (PN[i] < 2 || PABS[i] < 0.01 || len(PFX[i], PFY[i]) > 0.25 * PABS[i]) continue;
+          const tx = -PBY[i], ty = PBX[i];
+          const lean = AX[i] * tx + AY[i] * ty;
+          const side = lean > 1e-9 ? 1 : lean < -1e-9 ? -1 : ms[i].id % 2 ? 1 : -1;
+          AX[i] = tx * side * PABS[i] * 0.5; AY[i] = ty * side * PABS[i] * 0.5;
+        }
       if (!any) break;
-      for (let i = 0; i < N; i++) if (AX[i] !== 0 || AY[i] !== 0) apply(host, ms[i], MO[i], AX[i], AY[i]);
+      for (let i = 0; i < N; i++) {
+        if (AX[i] === 0 && AY[i] === 0) continue;
+        let px = AX[i], py = AY[i];
+        // StarCraft II: a push never moves a Pokémon further in a tick than it could walk (a walker caught between
+        // units that can't be pushed would otherwise be shoved straight through them); what is left stays for later
+        if (d.bodies === 'sc2') {
+          // (measured in body space, like the overlap it clears)
+          const l = bodyLen(px, py, sq), left = SHOVE[i];
+          if (l > left) { const k = left / l; px *= k; py *= k; }
+          SHOVE[i] = Math.max(0, left - bodyLen(px, py, sq));
+          if (px === 0 && py === 0) continue;
+        }
+        apply(host, ms[i], MO[i], px, py);
+      }
     }
 
   if (d.bodies === 'sc2') return; // StarCraft II has its own arrival rules (World.blockedArrival)

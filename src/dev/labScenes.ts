@@ -3,7 +3,7 @@
 // A scene places its squads and gives its orders through normal commands, on a fresh match with a fixed seed, so
 // it plays the same way every time it runs or restarts.
 
-export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge';
+export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
@@ -81,6 +81,19 @@ export const LAB_SCENES: LabScene[] = [
     squads: ['eevee', 'zigzagoon', 'rattata', 'munchlax', 'porygon', 'bidoof', 'snorlax', 'kangaskhan'].map((sp, k) => ({ sp, team: 0, x: 6 + k * 3, y: 12 })),
     orders: [],
     cam: { x: 16.5, y: 12, zoom: 1.8 },
+  },
+  // the Game Development Stack Exchange picture (owner, 2026-12-13): two melee lines already fighting, and a squad
+  // arriving behind its own line, which should go round the line to reach the enemy rather than shove into it
+  {
+    id: 'late',
+    squads: [
+      ...[10, 13, 16].map((x) => ({ sp: 'eevee', team: 0, x, y: 50 })),
+      ...[10, 13, 16].map((x) => ({ sp: 'rattata', team: 1, x, y: 53 })),
+      { sp: 'zigzagoon', team: 0, x: 13, y: 44 },
+    ],
+    tough: true,
+    orders: [{ team: 0, who: [6], t: 'attackMove', x: 13, y: 58 }],
+    cam: { x: 13, y: 51, zoom: 1.8 },
   },
   // a squad told to Move only walks into a held enemy line with no gaps to slip through (enemy pushing)
   {

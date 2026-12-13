@@ -29,13 +29,16 @@ const CHOICES: DevChoice[] = [
   { id: 'giveWay', options: ['old', 'return', 'stay', 'round'], value: 'old', sim: { key: 'giveWay' }, lab: true },
   { id: 'enemies', options: ['old', 'block', 'equal', 'bigger'], value: 'old', sim: { key: 'enemies' }, lab: true },
   { id: 'bodySize', options: ['same', 'shadow', 'measured'], value: 'same', sim: { key: 'bodySize' }, lab: true },
+  // what never overlaps (owner, 2026-12-13): the ground circle, or the sprite's upright box on screen
+  { id: 'sc2Hitbox', options: ['ground', 'upright'], value: 'ground', sim: { key: 'sc2Hitbox' }, lab: true },
   { id: 'sc2Idle', options: ['stay', 'return'], value: 'stay', sim: { key: 'sc2Idle' }, lab: true },
   // StarCraft II numbers Blizzard never published (owner, 2026-12-13): the owner picks
-  { id: 'sc2Rounds', options: ['2', '1', '4'], value: '2', sim: { key: 'sc2Rounds', num: true }, lab: true },
+  { id: 'sc2Rounds', options: ['4', '2', '1'], value: '4', sim: { key: 'sc2Rounds', num: true }, lab: true },
   { id: 'sc2Faster', options: ['speed', 'all'], value: 'speed', sim: { key: 'sc2Faster' }, lab: true },
   { id: 'sc2Clear', options: ['1', '1.5', '2'], value: '1', sim: { key: 'sc2Clear', num: true }, lab: true },
   { id: 'sc2Look', options: ['1', '0.5', '1.5'], value: '1', sim: { key: 'sc2Look', num: true }, lab: true },
-  { id: 'sc2Sep', options: ['medium', 'low', 'high'], value: 'medium', sim: { key: 'sc2Sep' }, lab: true },
+  { id: 'sc2Space', options: ['1.15', '1', '1.3'], value: '1.15', sim: { key: 'sc2Space', num: true }, lab: true },
+  { id: 'sc2Yield', options: ['1', '0.75', '0.5'], value: '1', sim: { key: 'sc2Yield', num: true }, lab: true },
   { id: 'sc2Flock', options: ['medium', 'low', 'high'], value: 'medium', sim: { key: 'sc2Flock' }, lab: true },
   { id: 'sc2Box', options: ['5', '6'], value: '5', sim: { key: 'sc2Box', num: true }, lab: true },
   { id: 'sc2Blocked', options: ['1', '0', '2'], value: '1', sim: { key: 'sc2Blocked', num: true }, lab: true },

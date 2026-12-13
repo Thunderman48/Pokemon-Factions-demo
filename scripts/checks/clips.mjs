@@ -14,7 +14,7 @@ const overlay = args.includes('--overlay');
 const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...rest] = args.filter((a) => a !== '--overlay');
 const choices = rest.filter((a) => a.includes('=')).map((a) => a.split('='));
 const only = rest.filter((a) => !a.includes('='));
-const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge']; // src/dev/labScenes.ts
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late']; // src/dev/labScenes.ts
 const scenes = only.length ? only : ALL;
 const EVERY = 2;
 /** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */

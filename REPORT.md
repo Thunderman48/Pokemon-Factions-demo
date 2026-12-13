@@ -1,5 +1,78 @@
 # View style comparison
 
+## StarCraft II rebuild, fix round (2026-12-13): hit boxes, personal space, battle lines
+
+The owner's verdict on checkpoint B: hit boxes collapse, units push each other wildly, fighters spin round each other,
+and no battle line forms. Re-checking my code against the sources found six causes; each is fixed in the StarCraft II
+model only (Old and the other options are unchanged).
+
+| # | Cause | What the sources say | Fix |
+| --- | --- | --- | --- |
+| 1 | Squads were sent to points 1 tile apart, but sprite-sized squads are about 2 tiles wide: 476 overlapping destination pairs in Army | GDC: each unit gets its own destination, never two to the same place | Every Pokémon ordered gets the nearest free place round the click that fits its own hit box × personal space (real packing of different sizes); each squad takes points side by side, in its place in the group |
+| 2 | Personal space only reacted after bodies overlapped (a weak separation force), so collision did the shoving | jdxdev: the seek force is reduced as the unit points into a close neighbour | The part of each step that would enter a neighbour's space is taken away (rechecked against every neighbour), leaving the sideways part |
+| 3 | Avoidance steered round enemies that were moving: chasers circled (spinning) | jdxdev: avoid only units holding ground that aren't your target | Only attacking or holding units, never the own target, are steered round; the chosen side is kept while blocked (it waits rather than pace back and forth) |
+| 4 | Chasers kept targets they couldn't reach: 92–95 % aimed at enemies behind their own line | Liquipedia: a target is kept while in weapon range; a higher priority that comes into range takes over | Kept only while attacking it in range; otherwise the closest enemy, those within reach first, those behind its own line counted farther |
+| 5 | Squad members were matched to points one at a time: the last ones got leftovers 8+ tiles away, walked the wrong way, were recalled and sent out on top of others (Army's 97 % worst overlap) | (my bug) | Points per squad as a cluster (cause 1's packing) |
+| 6 | **The drawn hit box isn't the collision body.** Our 2:1 isometric view draws a ground circle as a flat ellipse half as tall as it is wide; the red box drawn in Dev Mode is the sprite's upright box, 2.5 × taller than the body's footprint. With the ground circle, sprite boxes overlap in 93–99 % of Pokémon-ticks even when no bodies touch | — | Asked the owner: **both in Dev Mode**. New LAB row **SC2 hit box**: *Ground circle* (as before) or *Upright sprite box* |
+
+Smaller fixes found on the way: the squad's path point no longer waits for lagging members (my working value
+`lagPauseTiles`, not from the sources; it jammed big groups); a Pokémon that appears (spawned, revived, sent out) takes
+the nearest place where its hit box is free (as SC2 places made or unloaded units); between two moving units the
+faster is pushed more, but a unit standing still waiting shares half; one wedged between two bodies it can't move
+(Hold, attacking) slides out sideways; between two that aren't moving, half the overlap is cleared per round
+(`stillRelax`, so a squeezed crowd settles).
+
+**The upright sprite box.** Collision, personal space, avoidance, destinations, slots, targeting range and the navmesh
+clearance all work in a "body space": the screen's axes, with the up-down one squashed by the sprite boxes'
+height-to-width ratio (one shared ratio, the mean over the Pokémon, from `src/data/bodies.json`, which now also records
+each sprite box exactly as the game measures it). A body there is a circle whose ellipse spans its own box's width and
+height. So Pokémon side by side or one in front of another never have overlapping boxes; diagonal neighbours' box
+corners can touch slightly. They stand about 2.5 × farther apart up and down the screen. Dev Mode's red hit box draws
+the shape in use (the sprite box, or the ground ellipse); the white ring is the body as collision sees it.
+
+**Measurements** (`npx vite-node scripts/lab/metrics.ts sc2Hitbox=…`, 600 ticks = 30 s; *ovl*: Pokémon-ticks whose
+body overlaps another's at all; *deep*: by over 10 %; *box*: whose sprite box overlaps another's by over 10 % of its
+area; *rev/s*: direction reversals a second across all the Pokémon, about 160 in the big scenes):
+
+| Scene | Hit box | ovl | deep | box | worst | rev/s | settle | attackers still |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Army (40 squads) | ground | 0.8 % | 0.4 % | 95 % | 48 % | 1.2 | 8.9 s | — |
+| | upright | 0.9 % | 0.1 % | 1.3 % | 38 % | 8.1 | 12.0 s | — |
+| Push | ground | 2.5 % | 0 % | 100 % | 9 % | 0.1 | 5.5 s | — |
+| | upright | 2.1 % | 0 % | 1.1 % | 5 % | 0.1 | 5.5 s | — |
+| 4 v 4 | ground | 0 % | 0 % | 88 % | 0 % | 0 | 1.3 s | 100 % |
+| | upright | 0 % | 0 % | 0 % | 0 % | 0.1 | 1.6 s | 100 % |
+| 20 v 20 | ground | 1.3 % | 0.2 % | 98 % | 49 % | 5.2 | 9.4 s | 99 % |
+| | upright | 3.2 % | 0.3 % | 1.6 % | 37 % | 25.0 | never | 99 % |
+| Charge | ground | 0.3 % | 0.2 % | 100 % | 30 % | 0.3 | 5.8 s | 100 % |
+| | upright | 0.1 % | 0 % | 0 % | 1 % | 0 | 7.1 s | 100 % |
+| Late arrival | ground | 0 % | 0 % | 96 % | 0 % | 0.2 | 6.0 s | 100 % |
+| | upright | 0 % | 0 % | 0 % | 0 % | 0.2 | 8.1 s | 100 % |
+
+Before this round (checkpoint B): Army overlap 1.0 %, worst 64 %, 140 reversals a second, never settled; 20 v 20
+overlap 2.8 %, 297 reversals a second.
+
+Top-down plots of 20 v 20 show the battle line with both hit boxes: each side's attackers in a row, still, with
+chasers behind; units arriving late take an enemy within reach or go round the line's end.
+
+**Still open**
+- With the upright box, 20 v 20 keeps a small shuffle among the chasers packed behind the line (about 0.16 reversals
+  per Pokémon a second, mostly under a pixel); it doesn't settle within 30 s.
+- With the upright box the bodies are about 2.5 × longer up and down the screen, so the navmesh keeps that much more
+  room from walls: narrow gaps that fit the ground circle may not fit.
+- The worst single overlap in a scene is still 30–49 % for a moment (crowds crossing, or a Pokémon wedged in a closing
+  line); deep overlaps are 0–0.4 % of Pokémon-ticks.
+
+**My working values (please check):** personal space default ×1.15 (LAB row); `stillRelax` 0.5; spare packing room
+(points are packed in a disc of the bodies' area ÷ 0.9, squads' middles spread to that less a squad's radius); the
+upright box uses one shared height-to-width ratio (from the sprites, 0.41 squash).
+
+**Tests** (`tests/sc2.test.ts`, both hit boxes): destinations never overlap; an army of 40 squads marches with deep
+overlaps under 1 % of Pokémon-ticks and stands with none over 10 %; 20 v 20 forms a line of over 20 attackers that stay
+still over 95 % of the time; the late squad reaches an enemy and fights; lockstep with every row, the new one included.
+Clips sent to the owner for both hit boxes (Army, 4 v 4, 20 v 20, Charge, Late arrival), red hit boxes and target
+lines on (`node scripts/checks/clips.mjs <url> <out> <prefix> --overlay bodies=sc2 sc2Hitbox=upright layers=hitboxes,targets`).
+
 ## StarCraft II rebuild, checkpoint B (2026-12-13): steering, collision, own destinations, melee hold
 
 LAB → Bodies → **StarCraft II** now runs the full rebuilt model; the step-2 approximation is gone. Each rule and its source:
