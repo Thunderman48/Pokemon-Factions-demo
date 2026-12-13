@@ -14,6 +14,7 @@ import { CHUNK, type BakeResult } from '../render/bake';
 import { DATA } from '../data';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
 import { CombatFx } from '../vfx/combatFx';
+import { drawDebug } from './debugOverlay';
 import { solidTex } from '../vfx/solid';
 import { TUNE } from '../vfx/tuning';
 import { BakeClient } from '../render/client';
@@ -98,6 +99,7 @@ export class IsoView implements View {
   private corpses: Corpse[] = [];
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
   private footSel = new Graphics();
+  private debugG = new Graphics();
   /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
   private pickList: { obj: Sprite | Mesh; key: number; id: number; data?: Uint8Array | Uint8ClampedArray; tw?: number; th?: number }[] = [];
   private portraits = new Map<number, string>();
@@ -134,7 +136,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer, this.debugG);
     this.root.addChild(this.worldLayer);
     this.top.addChild(this.root);
     for (const f of this.tilt) f.resolution = 'inherit';
@@ -241,6 +243,16 @@ export class IsoView implements View {
   streamStats() { return this.stream ? this.stream.stats() : null; }
 
   // ---------------- static art ----------------
+
+  /** Removes every unit, corpse and combat effect drawn (the movement lab's restart: a new match on the same map). */
+  clearUnits() {
+    for (const u of this.units.values()) { u.body.destroy(); u.ring.destroy(); u.shadow.destroy(); u.flash.destroy(); }
+    for (const c of this.corpses) { c.body.destroy(); c.red.destroy(); }
+    this.corpses = [];
+    this.units.clear();
+    this.unitAnims.clear();
+    this.combat.clear();
+  }
 
   private clearStatic() {
     this.xray.clear();
@@ -453,6 +465,7 @@ export class IsoView implements View {
     this.syncMarkers();
     this.syncFog();
     this.syncFootSel();
+    drawDebug(this.debugG, this.ctx, this.proj, z);
     this.syncBars(ox, oy);
   }
 

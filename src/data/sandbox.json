@@ -16,5 +16,9 @@
   "blast": {
     "hp": 100,
     "radiusTiles": 2
-  }
+  },
+  "labToughHp": 1000000,
+  "_labToughHp": "Movement lab (Dev Mode): the HP pool of squads in a test fight, so it lasts (owner, 2026-12-13).",
+  "labSeed": 1,
+  "_labSeed": "Movement lab (Dev Mode): the fixed match seed every lab scene starts with, so a restart plays the same way."
 }

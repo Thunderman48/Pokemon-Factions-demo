@@ -1,5 +1,5 @@
 // Sandbox and Dev Mode check: title Dev button, docked panel, place / heal / damage / blast tools, side switch,
-// resources and tier, Reset, the DEV tab, and the panel in Korean. Screenshots go to the output folder.
+// resources and tier, Reset, the DEV and LAB tabs, and the panel in Korean. Screenshots go to the output folder.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -86,6 +86,14 @@ await toolBtn(5, 1); // tree walk speed 50%
 await p.waitForTimeout(400);
 r.devSim = await pf(() => ({ ...window['pokemon-factions'].world.dev, biggest: Math.max(...window['pokemon-factions'].world.squads.map((s) => s.slots.length)) }));
 await p.screenshot({ path: `${out}/sb-dev.png` });
+// LAB tab (the movement lab): a scene on the Lab map takes the Dev Mode choices (all 20) and shows the lab bar
+await p.click('.sb-panel .tab:nth-child(5)');
+await p.click('.lab-scenes .opt >> nth=0');
+await p.waitForTimeout(2500);
+r.lab = await pf(() => { const g = window['pokemon-factions']; return { scene: g.ctx.scene, lab: g.lab.scene, size: g.world.squads[0]?.slots.length, bar: !!document.querySelector('.lab-bar')?.offsetParent }; });
+await p.screenshot({ path: `${out}/sb-lab.png` });
+await pf(() => window['pokemon-factions'].switchScene('map'));
+await p.waitForTimeout(1500);
 // Reset
 await p.click('.sb-panel .tab:nth-child(3)');
 await toolBtn(6, 1);

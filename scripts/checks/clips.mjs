@@ -1,63 +1,51 @@
-// Short animated clips (GIF) of movement scenes, for the owner to judge movement steps (2026-12-12 movement
-// programme). The match is stepped directly (ticks, not real time), one frame every `every` ticks, so a clip
-// shows the same motion whatever the speed of the headless browser.
-// Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix]
+// Short animated clips (GIF) of the movement lab's scenes (Dev Mode → LAB; movement programme, owner 2026-12-13),
+// for the owner to judge each movement step, before and after. Each scene starts through the lab itself (same
+// squads, orders and fixed seed as the LAB buttons); the clock is paused and the match stepped directly, one frame
+// every 2 ticks, so a clip shows the same motion whatever the speed of the headless browser. Plays at real speed.
+// Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix] [--overlay] [scene ...]   (no scenes: all ten)
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const url = process.argv[2] ?? 'http://localhost:5173/';
-const out = process.argv[3] ?? '.';
-const prefix = process.argv[4] ?? 'clip';
+const args = process.argv.slice(2);
+const overlay = args.includes('--overlay');
+const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...only] = args.filter((a) => a !== '--overlay');
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest']; // src/dev/labScenes.ts
+const scenes = only.length ? only : ALL;
+const EVERY = 2;
+/** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */
+const FRAMES = { army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90 };
+
 const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 const errs = [];
-// a flat open area of the test map (play-area tiles)
-const AREA = { x: 24, y: 58 };
+p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(url + '?play&mode=dev&lang=en');
+await p.waitForFunction(() => window.__gameReady && window['pokemon-factions']?.lab, null, { timeout: 120000 });
+mkdirSync(out, { recursive: true });
 
-const SCENES = {
-  // one squad of four walking 12 tiles across open ground
-  walk: { place: [['zigzagoon', 0, AREA.x - 8, AREA.y - 1]], orders: { 0: { t: 'move', x: AREA.x + 6, y: AREA.y - 1 } }, cx: AREA.x - 1, cy: AREA.y - 1, zoom: 2.2, frames: 60, every: 2 },
-  // a 4 v 4 melee clash
-  clash4: { place: [['eevee', 0, AREA.x - 2, AREA.y - 4], ['rattata', 1, AREA.x - 2, AREA.y + 3]], tough: true, orders: {}, cx: AREA.x - 2, cy: AREA.y - 0.5, zoom: 2.6, frames: 60, every: 2 },
-};
-
-for (const [name, spec] of Object.entries(SCENES)) {
-  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-  p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(url + '?play&mode=dev&lang=en&layout=sc1');
-  await p.waitForFunction(() => window.__gameReady && window['pokemon-factions']?.view, null, { timeout: 120000 });
-  await p.waitForTimeout(400);
-  await p.evaluate((spec) => {
-    const pf = window['pokemon-factions'], w = pf.world, P = w.map.play;
-    pf.ctx.fog.enabled = false; pf.ctx.dmgNumbers = 'off';
-    for (const s of [...w.squads]) w.damage(s, 1e9, 0, s.x, s.y);
-    const before = new Set(w.squads.map((s) => s.id));
-    let seq = 800000;
-    for (const [sp, team, x, y] of spec.place) pf.match.schedule({ tick: pf.match.tick, player: team, seq: seq++, c: { t: 'sbSpawn', species: sp, team, x: P.x0 + x, y: P.y0 + y } });
-    pf.match.step();
-    const made = w.squads.filter((s) => !before.has(s.id));
-    if (spec.tough) for (const s of made) s.hp = s.maxHp = 1e6;
-    for (let k = 0; k < 10; k++) pf.match.step();
-    for (const team of [0, 1]) {
-      const ids = made.filter((s) => s.team === team).map((s) => s.id), o = spec.orders[team];
-      if (ids.length && o) pf.match.schedule({ tick: pf.match.tick, player: team, seq: seq++, c: { ...o, squads: ids, x: P.x0 + o.x, y: P.y0 + o.y } });
-    }
-    pf.view.setZoom(spec.zoom); pf.view.setCenter(P.x0 + spec.cx, P.y0 + spec.cy);
-  }, spec);
-  const dir = `${out}/${prefix}-${name}-frames`;
+for (const id of scenes) {
+  await p.evaluate(({ id, overlay }) => {
+    const g = window['pokemon-factions'];
+    g.ctx.dmgNumbers = 'off';
+    g.ctx.debug.on = overlay;
+    g.lab.run(id);
+    g.lab.paused = true;
+  }, { id, overlay });
+  await p.waitForTimeout(id === scenes[0] ? 3000 : 600); // the first switch to the Lab map paints its art
+  const dir = `${out}/${prefix}-${id}-frames`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  for (let f = 0; f < spec.frames; f++) {
-    await p.evaluate(async (n) => { const pf = window['pokemon-factions']; for (let k = 0; k < n; k++) pf.match.step(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, spec.every);
+  const frames = FRAMES[id] ?? 60;
+  for (let f = 0; f < frames; f++) {
+    await p.evaluate(async (n) => { const g = window['pokemon-factions']; for (let k = 0; k < n; k++) { g.match.step(); g.fog.onTick(); } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, EVERY);
     await p.screenshot({ path: `${dir}/f${String(f).padStart(3, '0')}.png`, clip: { x: 160, y: 100, width: 700, height: 440 } });
   }
-  const gif = `${out}/${prefix}-${name}.gif`;
-  // 10 frames a second at 2 ticks a frame = real speed (20 ticks a second)
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(20 / spec.every), '-i', `${dir}/f%03d.png`,
+  const gif = `${out}/${prefix}-${id}.gif`;
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(20 / EVERY), '-i', `${dir}/f%03d.png`,
     '-vf', 'scale=560:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none', gif]);
   rmSync(dir, { recursive: true, force: true });
   console.log(gif);
-  await p.close();
 }
 console.log('errors', JSON.stringify(errs));
 await b.close();

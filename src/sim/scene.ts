@@ -1,4 +1,5 @@
-// The hand-made 64×64 test map, and the flat gallery scene for reviewing building and prop designs.
+// The hand-made 64×64 test map, the flat gallery scene for reviewing building and prop designs, and the Movement lab
+// map (Dev Mode, owner 2026-12-13).
 import { CONFIG } from '../config';
 import { DATA } from '../data';
 import { Decor, GameMap, Ground, Prop, TreeKind, type Building, type BuildingKind } from './map';
@@ -17,8 +18,9 @@ export interface SquadSpawn {
   y: number;
 }
 
-/** Which scene: the hand-made test map, the building gallery, or a generated test map (gen96 … gen256). */
-export type SceneId = 'map' | 'gallery' | `gen${number}`;
+/** Which scene: the hand-made test map, the building gallery, the Movement lab (Dev Mode), or a generated test map
+ *  (gen96 … gen256). */
+export type SceneId = 'map' | 'gallery' | 'lab' | `gen${number}`;
 
 export interface SceneDef {
   name: SceneId;
@@ -308,4 +310,24 @@ export function buildGallery(): SceneDef {
     ],
     start: { x: 18, y: 12 },
   };
+}
+
+/** The Movement lab map (Dev Mode, owner 2026-12-13): known ground for the LAB scenes (src/dev/labScenes.ts).
+ *  Open grass in the west and middle; a rock wall with a one-tile gap (x 40, y 4–20, gap at y 12); a forest patch
+ *  (x 44–51, y 26–33); and a raised plateau (x 46–57, y 42–55) with a ramp on its west side (x 44–45, y 48–49), whose
+ *  corners are cut diagonally like every convex cliff corner. */
+export function buildLab(): SceneDef {
+  const n = CONFIG.map.size;
+  const m = new GameMap(n);
+  const rnd = mulberry32(13);
+  for (let k = 0; k < n * n; k++) m.variant[k] = Math.floor(rnd() * 256);
+  // the wall with its gap
+  for (let j = 4; j <= 20; j++) if (j !== 12) { const k = m.idx(40, j); m.prop[k] = Prop.Rock; m.sub[k] = 1; m.variant[k] = j; }
+  // the forest
+  const kinds = [TreeKind.Round, TreeKind.Pine, TreeKind.Autumn];
+  fill(m, [44, 26, 51, 33], (k, i, j) => { m.prop[k] = Prop.Tree; m.sub[k] = kinds[(i * 7 + j * 3) % 3]; });
+  // the plateau and its ramp
+  setLevel(m, [[46, 42, 57, 55]], 1);
+  m.addRamp({ x0: 44, x1: 45, y0: 48, y1: 49, dir: 'W', high: 1, low: 0, stairs: false });
+  return { name: 'lab', map: m, squads: [], start: { x: 24, y: 32 } };
 }

@@ -178,6 +178,11 @@ export class World {
   private pendingHits: { squadId: number; memberId: number; damage: number; crit: boolean; x: number; y: number; src: HitSource | null }[] = [];
   /** Dev Mode trials (match settings, changed by a sandbox command; a Reset keeps them). */
   readonly dev: DevSettings = defaultDevSettings();
+  /** Movement lab overlay (Dev Mode; owner 2026-12-13): while `debugOn`, each tick records every member's spot (where
+   *  it was heading before its short path) and the separation push it got. For the view only: never hashed, never read
+   *  by the simulation, so it can't change a result. */
+  debugOn = false;
+  readonly debug = new Map<number, { sx: number; sy: number; px: number; py: number }>();
 
   constructor(private scene: SceneDef, seed: number) {
     this.map = scene.map;
@@ -679,6 +684,7 @@ export class World {
       if (!cell) this.grid.set(k, (cell = []));
       cell.push(m);
     }
+    if (this.debug.size) this.debug.clear();
     for (const sq of this.squads) this.stepSquad(sq);
     this.navBudget = DATA.engine.navPathsPerTick;
     for (const m of this.members) this.stepMember(m);
@@ -858,6 +864,7 @@ export class World {
     }
     // a spot inside a tree trunk is moved to the trunk's edge (else the member is pushed out and walks back in)
     { const [ox, oy] = this.offTrunks(tx, ty, 0, 0); tx += ox; ty += oy; }
+    const spotX = tx, spotY = ty; // (for the lab overlay)
     // members stand still while their attack animation plays
     const swinging = m.atkStart >= 0 && this.tick < m.atkStart + this.swingTicks(m);
     if (swinging) { tx = m.x; ty = m.y; }
@@ -899,6 +906,10 @@ export class World {
       const ps = Math.min(pushLen, 1) * 1.6 * DT;
       mx += (px / pushLen) * ps;
       my += (py / pushLen) * ps;
+    }
+    if (this.debugOn) {
+      const ps = pushLen > 0 && !swinging ? Math.min(pushLen, 1) * 1.6 * DT / pushLen : 0;
+      this.debug.set(m.id, { sx: spotX, sy: spotY, px: px * ps, py: py * ps });
     }
 
     const moved = this.tryMove(m, mx, my);

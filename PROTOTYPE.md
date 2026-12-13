@@ -46,6 +46,7 @@ Sandbox (main menu → SANDBOX) docks a 260 px panel on the right, like the Age 
 | **Players** | Per side: Berries, Stones, Mega Stones (number boxes) and TIER 1–6. The HUD shows your side's resources and tier. |
 | **Tools** | HEAL 25% / 100% and DAMAGE 25% / 100% (click a squad), AREA BLAST 100 HP · 2 tiles (click a spot), FOG, DAMAGE NUMBERS, RESET. |
 | **Dev** | Dev Mode only (title screen → DEV): choices waiting for the owner, lasting for the session: PORYGON BEAM (Shed / Sparks / Dissolve / Shatter), PORYGON HIT (Texture grid / Square burst / Square ring / Glitch), REVIVE WAIT (1 / 2 / 3 s), SQUAD SIZES (4-3-2-2 / 5-3-1-1 / All 15 / All 20), TREE WALK SPEED (50 / 65 / 80 %), FOREST SIGHT (1.5 / 2 / 3 tiles a tree), TREE TRUNK (0.15 / 0.25 / 0.35 tiles). The ones that change the match are sent as a command and stay in step. **TEST FIGHT** places one squad of every Pokémon facing an enemy row. |
+| **Lab** | Dev Mode only: the movement lab. Ten test scenes on the Lab map (Walk, Gap, Army (40), Push, 4 v 4, 4 v 2, 20 v 20, Ranged, Corner, Forest), each played the same way every time; an OLD / NEW row for each movement step's switch; the movement overlay (bodies, spots, targets, short paths, speed, pushes, squads) with its colour legend. A bar on the map has pause, one tick, speed ×0.25 / ×0.5 / ×1, restart and the scene's name. |
 
 Every sandbox action is a command, like orders, so it stays in sync in multiplayer later.
 

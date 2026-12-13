@@ -1,5 +1,58 @@
 # View style comparison
 
+## Movement lab (2026-12-13): step 1 of the movement programme
+
+This step adds tools only, so the owner can see and judge each movement step. **Movement behaviour is unchanged**: all 80 tests pass with the same hashes.
+
+- **LAB tab** (Dev Mode, after DEV) has ten scene buttons. Each one plays a test scene on the new Lab map (64 × 64, built in code). The map has:
+  - open grass;
+  - a rock wall with a one-tile gap;
+  - a forest patch;
+  - a plateau with a ramp.
+- **The scenes:**
+
+  | Scene | What happens |
+  | --- | --- |
+  | Walk | One squad walks 14 tiles |
+  | Gap | One squad walks through the one-tile gap |
+  | Army (40) | 40 squads move together |
+  | Push | One squad walks through a line of 5 idle allied squads |
+  | 4 v 4 | Two melee squads of 4 clash |
+  | 4 v 2 | Melee 4 against Kangaskhan's 2 |
+  | 20 v 20 | 20 melee squads a side clash |
+  | Ranged | Porygon against melee |
+  | Corner | A squad goes round the plateau and up its ramp |
+  | Forest | A squad walks through the forest |
+
+- **How a scene runs:**
+  - Every scene starts a fresh match with a fixed seed.
+  - Squads are placed and orders given through normal commands, so a scene plays the same way every time.
+  - The `lab` check proves that a restart matches the first run exactly.
+  - Fight scenes give every squad a very large HP pool (`sandbox.labToughHp`), sent as a command so they stay in step.
+  - The Dev Mode choices (squad sizes, trees and so on) apply to the scenes.
+- **The bar on the map** (top centre, under the resource bar) shows while the Lab map is in use. It has:
+  - ⏸ / ▶ (pause and play);
+  - ⏭ (one tick, while paused);
+  - speeds ×0.25, ×0.5 and ×1;
+  - ↺ (restart the scene);
+  - the scene's name.
+- **OLD / NEW row:** empty for now. Each movement step will add its switch here.
+- **Overlay:** an on/off switch plus one switch per layer, with a colour legend. The colours are the owner's picks:
+
+  | Layer | Colour |
+  | --- | --- |
+  | Bodies (push distance) | White |
+  | Spot and the line to it | Yellow |
+  | Target | Red |
+  | Short path | Cyan |
+  | Speed this tick | Green |
+  | Push this tick | Orange |
+  | Squad centre and path | Blue |
+
+  The overlay is drawn by the view. The simulation records each member's spot and push only while the overlay is on. That record is never hashed or read by the game, so it can't change a result.
+- **Clips:** `scripts/checks/clips.mjs <url> <out> [prefix] [--overlay] [scene …]` records any lab scene as a real-speed GIF, for before and after pairs at each step.
+- **Checks:** a new `scripts/checks/lab.mjs` covers every scene, pause, step, speed, restart replay and every overlay layer. `sandbox.mjs` now also opens the LAB tab.
+
 ## Movement reverted to round 4 (2026-12-12)
 
 **Why:** you found the round 7 remake worse than before in both control and looks, though it fixed the twitching.

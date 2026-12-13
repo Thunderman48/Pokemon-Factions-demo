@@ -7,7 +7,10 @@ import { canAttack, DATA } from '../data';
 import { devChoices, setDevChoice } from '../dev/devChoices';
 import type { Controls } from '../input/controls';
 import { quant } from '../sim/commands';
+import { LAB_SCENES } from '../dev/labScenes';
+import { DEBUG_COLORS, DEBUG_LAYERS } from '../views/debugOverlay';
 import { TEAM_COLORS } from '../views/rings';
+import type { LabControl } from './labBar';
 import type { View, ViewCtx } from '../views/View';
 import { el, img, shield } from './dom';
 import { icon } from './icons';
@@ -19,9 +22,11 @@ export interface SandboxActions {
   setSide(team: number): void;
   toggleFog(): void;
   setDmgNumbers(v: 'off' | 'merged' | 'perHit'): void;
+  /** The movement lab (Dev Mode). */
+  lab?: LabControl;
 }
 
-export type SandboxTab = 'units' | 'players' | 'tools' | 'dev';
+export type SandboxTab = 'units' | 'players' | 'tools' | 'dev' | 'lab';
 type Tab = SandboxTab;
 /** The tool a click on the map uses, so its button stays marked while it is on. */
 type ToolId = `place:${string}` | `heal:${number}` | `damage:${number}` | 'blast' | null;
@@ -51,7 +56,7 @@ export class SandboxPanel {
     this.el = el('div', 'box sb-panel');
     this.el.appendChild(el('div', 'win-title', dev ? TEXT.sb.devTitle : TEXT.sb.title));
     const bar = el('div', 'tabs');
-    const tabs: Tab[] = dev ? ['units', 'players', 'tools', 'dev'] : ['units', 'players', 'tools'];
+    const tabs: Tab[] = dev ? ['units', 'players', 'tools', 'dev', 'lab'] : ['units', 'players', 'tools'];
     for (const t of tabs) {
       const b = el('button', 'tab', TEXT.sb.tabs[t]);
       b.addEventListener('click', () => this.show(t));
@@ -71,7 +76,7 @@ export class SandboxPanel {
     this.buildUnits();
     this.buildPlayers();
     this.buildTools();
-    if (dev) this.buildDev();
+    if (dev) { this.buildDev(); this.buildLab(); }
     controls.onToolEnd = () => { this.toolId = null; this.refresh(); };
     // a tap on the panel counts as touch use too, so the hints name taps, not right clicks
     this.el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.controls.touchUsed = true; }, { capture: true });
@@ -265,6 +270,43 @@ export class SandboxPanel {
     const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong);
     this.opt(rt, TEXT.sb.testFightBtn, () => this.testFight(), undefined, TEXT.sb.testFightLong);
     this.syncDev();
+  }
+
+  // ---------------- LAB: the movement lab (owner, 2026-12-13) ----------------
+
+  private buildLab() {
+    const p = this.pages.get('lab')!;
+    const lab = this.actions.lab;
+    p.appendChild(el('div', 'sb-note', TEXT.lab.note));
+    const rs = this.row(p, TEXT.lab.scenesLabel);
+    rs.classList.add('lab-scenes');
+    for (const sc of LAB_SCENES)
+      this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id), () => lab?.scene === sc.id, TEXT.lab.scenesLong[sc.id]);
+    const ra = this.row(p, TEXT.lab.ab);
+    ra.appendChild(el('div', 'sb-note', TEXT.lab.abNone));
+    const d = this.ctx.debug;
+    if (!d) return;
+    const ro = this.row(p, TEXT.lab.overlay);
+    ro.classList.add('lab-overlay');
+    this.opt(ro, TEXT.on, () => { d.on = true; }, () => d.on);
+    this.opt(ro, TEXT.off, () => { d.on = false; }, () => !d.on);
+    const rl = this.row(p, TEXT.lab.layersLabel);
+    rl.classList.add('lab-layers');
+    for (const l of DEBUG_LAYERS) {
+      const b = this.opt(rl, TEXT.lab.layers[l] ?? l, () => { d.layers[l] = !d.layers[l]; }, () => d.layers[l], TEXT.lab.legend[l]);
+      const sw = el('span', 'swatch');
+      sw.style.background = hex(DEBUG_COLORS[l]);
+      b.prepend(sw);
+    }
+    const legend = el('div', 'lab-legend');
+    for (const l of DEBUG_LAYERS) {
+      const line = el('div', 'lab-legend-line');
+      const sw = el('span', 'swatch');
+      sw.style.background = hex(DEBUG_COLORS[l]);
+      line.append(sw, document.createTextNode(TEXT.lab.legend[l] ?? l));
+      legend.appendChild(line);
+    }
+    p.appendChild(legend);
   }
 
   /** Dev Mode trials that are match settings go to the simulation as commands (they stay in step in every

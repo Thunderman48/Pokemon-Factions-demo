@@ -1,6 +1,7 @@
 // What a view provides. The input, HUD and minimap only talk to the view through this,
 // so a different renderer (e.g. a future 3D one) could be swapped in.
 import type { PackId } from '../packs/types';
+import type { DebugView } from './debugOverlay';
 import type { Fog } from '../sim/fog';
 import type { Squad, World } from '../sim/world';
 import type { Cmd } from '../sim/commands';
@@ -53,6 +54,8 @@ export interface ViewCtx {
   dmgNumbers: 'off' | 'merged' | 'perHit';
   /** 'dev' in Dev Mode (the sandbox plus the DEV tab), 'sandbox', 'solo' or 'multi'. */
   mode: 'solo' | 'multi' | 'sandbox' | 'dev';
+  /** Movement lab overlay (Dev Mode): on/off and its layers. View only. */
+  debug?: DebugView;
 }
 
 export interface View {

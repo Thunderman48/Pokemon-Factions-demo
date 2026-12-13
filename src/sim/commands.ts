@@ -25,6 +25,8 @@ export type Cmd =
   | { t: 'sbSetTier'; team: number; tier: number }
   /** Dev Mode trials (owner, 2026-12-11): squad sizes, revive wait, chase limit, and the army movement trials. */
   | { t: 'sbSetDev'; key: DevKey; value: number | string }
+  /** Movement lab (Dev Mode, owner 2026-12-13): a squad that lasts in a test fight (a very large HP pool). */
+  | { t: 'sbTough'; squad: number }
   | { t: 'sbReset' };
 
 export interface Command {
@@ -71,6 +73,7 @@ export function applyCommand(world: World, cmd: Command) {
     case 'sbSetRes': if (world.teams[c.team]) world.teams[c.team].res = [c.res[0], c.res[1], c.res[2]]; break;
     case 'sbSetTier': if (world.teams[c.team] && c.tier >= 1 && c.tier <= 6) world.teams[c.team].tier = c.tier; break;
     case 'sbSetDev': world.setDev(c.key, c.value); break;
+    case 'sbTough': { const s = sq(c.squad); if (s) { s.maxHp = s.hp = DATA.sandbox.labToughHp; } break; }
     case 'sbReset': world.reset(); break;
   }
 }

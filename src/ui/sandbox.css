@@ -44,3 +44,23 @@ body.tooling #game { cursor: crosshair; }
 /* Dev Mode button: small, bottom right of the title screen (owner, 2026-12-07) */
 .dev-btn { position: absolute; right: calc(10px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); font-size: 10px; padding: 3px 7px; opacity: 0.75; z-index: 2; }
 .dev-btn:hover { opacity: 1; }
+
+/* Movement lab (Dev Mode, owner 2026-12-13): the bar floats at the top centre of the map, under the resource bar */
+.lab-wrap {
+  position: fixed; top: calc(var(--safe-t) + 52px); left: var(--safe-l); right: calc(var(--dock-now, 0px) + var(--safe-r));
+  display: flex; justify-content: center; pointer-events: none; z-index: 15;
+}
+.lab-bar { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 13px; pointer-events: auto; }
+.lab-btn { background: var(--box-inner); border: 2px solid var(--box-frame); border-radius: 4px; min-width: 30px; padding: 2px 6px; font-size: 14px; line-height: 1.2; }
+.lab-btn:hover:not(:disabled) { background: var(--opt-hover); }
+.lab-btn:disabled { opacity: 0.4; cursor: default; }
+.lab-speeds { display: inline-flex; margin: 0 2px; }
+.lab-name { font-weight: 600; margin-left: 4px; padding-left: 8px; border-left: 2px solid var(--box-inner); white-space: nowrap; }
+.lab-legend { font-size: 11px; margin-top: 6px; padding-top: 4px; border-top: 2px solid var(--box-inner); }
+.lab-legend-line { margin: 2px 0; }
+@media (max-width: 700px), (max-height: 500px) {
+  .lab-wrap { top: calc(var(--safe-t) + 44px); }
+  .lab-bar { font-size: 11px; padding: 2px 5px; gap: 2px; }
+  .lab-btn { min-width: 26px; padding: 1px 4px; font-size: 12px; }
+  .lab-name { display: none; }
+}

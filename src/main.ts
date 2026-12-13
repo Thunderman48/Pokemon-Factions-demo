@@ -6,7 +6,7 @@ import { CONFIG } from './config';
 import { DATA, validateData } from './data';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
-import { buildGallery, buildScene, PLAYER, type SceneDef, type SceneId } from './sim/scene';
+import { buildGallery, buildLab, buildScene, PLAYER, type SceneDef, type SceneId } from './sim/scene';
 import { buildTestMap } from './sim/testMapGen';
 import { Match } from './sim/match';
 import type { Cmd } from './sim/commands';
@@ -26,6 +26,11 @@ import { IsoView } from './views/isoView';
 import type { ViewCtx } from './views/View';
 import type { PackId } from './packs/types';
 import { hasPack } from './packs';
+import { labScene } from './dev/labScenes';
+import { devChoices } from './dev/devChoices';
+import { LabBar, type LabControl } from './ui/labBar';
+import { newDebugView } from './views/debugOverlay';
+import { quant } from './sim/commands';
 
 const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __gameReady?: boolean; __showLoadError?: (m: string) => void };
 win.__gameStarted = true;
@@ -89,8 +94,8 @@ async function main() {
   // the 64×64 map and the building gallery each keep their own match
   const newSeed = () => (Math.random() * 0x100000000) >>> 0; // a new seed per match (outside the simulation)
   const scenes = new Map<SceneId, { def: SceneDef; match: Match; fog: Fog; center?: { x: number; y: number } }>();
-  const newMatch = (def: SceneDef, noFog: boolean) => {
-    const match = new Match(def, newSeed());
+  const newMatch = (def: SceneDef, noFog: boolean, seed = newSeed()) => {
+    const match = new Match(def, seed);
     const fog = new Fog(match.world, PLAYER);
     if (noFog) fog.enabled = false;
     return { match, fog };
@@ -98,8 +103,8 @@ async function main() {
   const sceneState = (name: SceneId) => {
     let st = scenes.get(name);
     if (!st) {
-      const def = name === 'map' ? buildScene() : name === 'gallery' ? buildGallery() : buildTestMap(Number(name.slice(3)));
-      // the gallery and the generated measuring maps have no player units to see with, so fog starts off
+      const def = name === 'map' ? buildScene() : name === 'gallery' ? buildGallery() : name === 'lab' ? buildLab() : buildTestMap(Number(name.slice(3)));
+      // the gallery, the Lab map and the generated measuring maps have no player units to see with, so fog starts off
       st = { def, ...newMatch(def, name !== 'map') };
       scenes.set(name, st);
     }
@@ -111,7 +116,7 @@ async function main() {
   const issue = (c: Cmd) => match.schedule({ tick: match.tick, player: ctx.localTeam, seq: seq++, c });
   const ctx: ViewCtx = {
     world: first.match.world, fog: first.fog, sel: new Selection(), localTeam: PLAYER, issue, alpha: 1, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
-    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false, dmgNumbers: loadDmgNumbers(), mode: 'solo',
+    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false, dmgNumbers: loadDmgNumbers(), mode: 'solo', debug: newDebugView(),
   };
   gameCtx = ctx;
   if (artParam && hasPack(artParam)) ctx.packId = artParam;
@@ -257,6 +262,7 @@ async function main() {
         setSide,
         toggleFog: () => settingsActions.toggleFog(),
         setDmgNumbers: (v) => { ctx.dmgNumbers = v; saveDmgNumbers(v); },
+        lab,
       }, tab);
       document.body.appendChild(panel.el);
     }
@@ -264,6 +270,54 @@ async function main() {
     app.resize();
     hud.refresh();
   };
+  // ---------- Movement lab (Dev Mode → LAB; owner 2026-12-13) ----------
+  // A scene runs on a fresh match of the Lab map with a fixed seed, its squads placed and its orders given by normal
+  // commands, so it plays the same way every time it is started or restarted.
+  let labScene_: string | null = null, labStep = false;
+  const lab: LabControl = {
+    get scene() { return labScene_; },
+    paused: false,
+    speed: 1,
+    stepOnce: () => { labStep = true; },
+    run: (id: string) => {
+      const sc = labScene(id);
+      if (!sc) return;
+      labScene_ = id;
+      if (ctx.scene !== 'lab') { sceneState('lab').center = sc.cam; switchScene('lab'); }
+      const st = scenes.get('lab')!;
+      Object.assign(st, newMatch(st.def, true, DATA.sandbox.labSeed));
+      if (st.fog.team !== ctx.localTeam) { const f = new Fog(st.match.world, ctx.localTeam); f.enabled = false; st.fog = f; }
+      match = st.match;
+      ctx.world = match.world;
+      ctx.fog = st.fog;
+      ctx.sel.clear();
+      ctx.markers.length = 0;
+      controls.setTargeting(null);
+      loop.reset();
+      view.clearUnits();
+      // tick 0: the Dev Mode match settings chosen now, then the squads
+      let n = 0;
+      const at = (tick: number, player: number, c: Cmd) => match.schedule({ tick, player, seq: n++, c });
+      for (const c of devChoices()) if (c.sim) at(0, 0, { t: 'sbSetDev', key: c.sim.key, value: c.sim.num ? Number(c.value) : c.value });
+      for (const q of sc.squads) at(0, q.team, { t: 'sbSpawn', species: q.sp, team: q.team, x: quant(q.x), y: quant(q.y) });
+      match.step();
+      ctx.fog.onTick();
+      // tick 1: tough squads for the fights, then the orders (the squads exist now, in the order placed)
+      const ids = match.world.squads.map((q) => q.id);
+      if (sc.tough) for (const id of ids) at(1, 0, { t: 'sbTough', squad: id });
+      for (const o of sc.orders) {
+        const squads = (o.who ?? sc.squads.map((_, k) => k)).filter((k) => sc.squads[k].team === o.team && ids[k] !== undefined).map((k) => ids[k]);
+        at(1, o.team, { t: o.t, squads, x: quant(o.x), y: quant(o.y) });
+      }
+      view.setZoom(sc.cam.zoom);
+      view.setCenter(sc.cam.x, sc.cam.y);
+      labBar.refresh();
+      panel?.refresh();
+    },
+  };
+  let labBar = new LabBar(lab);
+  const labOn = () => ctx.mode === 'dev' && ctx.scene === 'lab' && screens.current === 'game';
+
   const benchmark = async () => {
     const r = await runBenchmark(ctx, view, issue, (f) => hud.setStatus(TEXT.benchRunning(Math.round(f * 100))));
     hud.setStatus(null);
@@ -285,6 +339,8 @@ async function main() {
     screens.restore(st);
     if (open) settings.open(open.tab, open);
     if (panel) setPanel(true);
+    labBar.dispose();
+    labBar = new LabBar(lab);
     hud.refresh();
     screens.artChanged();
   };
@@ -331,7 +387,11 @@ async function main() {
     const inGame = screens.current === 'game';
     // the match only runs during play; behind the title and menus it stands still
     if (inGame) {
-      loop.frame(dt, () => { match.step(); ctx.fog.onTick(); return true; });
+      // the movement lab: pause, one tick at a time, and slow motion (the view stays live)
+      const inLab = labOn();
+      if (inLab && labStep) { match.step(); ctx.fog.onTick(); loop.reset(); }
+      labStep = false;
+      loop.frame(inLab ? (lab.paused ? 0 : dt * lab.speed) : dt, () => { match.step(); ctx.fog.onTick(); return true; });
       ctx.alpha = loop.alpha;
       ctx.sel.prune(ctx.world);
     } else ctx.alpha = 1;
@@ -349,6 +409,7 @@ async function main() {
     if (tier !== ctx.tier) setTier(tier);
     slow += dt;
     if (slow > 0.25) { slow = 0; panel?.refresh(); }
+    labBar.setVisible(labOn());
     view.render(dt);
     app.renderer.render(app.stage);
     hud.update(dt);
@@ -357,7 +418,7 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get match() { return match; }, get fog() { return ctx.fog; }, ctx, view, switchScene };
+  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get match() { return match; }, get fog() { return ctx.fog; }, ctx, view, switchScene, lab };
 }
 
 main().catch((e) => {
