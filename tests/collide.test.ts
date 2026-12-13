@@ -123,18 +123,20 @@ describe('collision trials', () => {
     expect(fightShift({ bodies: 'sc2', bodySize: 'shadow' }, 'snorlax')).toBeGreaterThan(0.05);
   });
 
-  /** The Charge scene: an Eevee told to Move only walks into a held line of Rattata: how far the Rattata are pushed
-   *  (the pushes the collision pass gives them, from the lab overlay's record; their own steps don't count). */
+  /** An Eevee told to Move only walks straight into a held Rattata squad (one squad, so the Rattata touch nobody else).
+   *  How far the Rattata end up from where they are when the Eevee walks away instead (same start, so any difference
+   *  is the Eevee pushing them). */
   const enemyShift = (dev: Partial<Record<DevKey, string>>) => {
-    const m = run(scene('charge'), dev);
-    m.world.debugOn = true;
-    const line = new Set(m.world.squads.slice(1).flatMap((s) => s.members.map((a) => a.id)));
-    let total = 0;
+    const sc: LabScene = { ...scene('charge'), squads: [{ sp: 'eevee', team: 0, x: 16, y: 58 }, { sp: 'rattata', team: 1, x: 24, y: 58 }] };
+    const away = run({ ...sc, orders: [sc.orders[0], { team: 0, t: 'moveOnly', x: 8, y: 58 }] }, dev);
+    const into = run(sc, dev);
+    let most = 0;
     for (let t = 0; t < 300; t++) {
-      m.step();
-      for (const [id, d] of m.world.debug) if (line.has(id)) total += Math.hypot(d.px, d.py);
+      away.step(); into.step();
+      const a = away.world.squads.slice(1).flatMap((s) => s.members), b = into.world.squads.slice(1).flatMap((s) => s.members);
+      for (let k = 0; k < Math.min(a.length, b.length); k++) most = Math.max(most, Math.hypot(a[k].x - b[k].x, a[k].y - b[k].y));
     }
-    return total;
+    return most;
   };
 
   test('Enemies: Block and StarCraft II never shove an enemy; Equal does', () => {

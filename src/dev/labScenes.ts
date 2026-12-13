@@ -38,7 +38,7 @@ export const LAB_SCENES: LabScene[] = [
     id: 'army',
     squads: Array.from({ length: 40 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 6 + (k % 8) * 1.6, y: 28 + Math.floor(k / 8) * 1.6 })),
     orders: [{ team: 0, t: 'move', x: 28, y: 46 }],
-    cam: { x: 20, y: 38, zoom: 1.2 },
+    cam: { x: 24, y: 42, zoom: 1 },
   },
   // a squad walking through a line of five idle allied squads
   {
@@ -81,10 +81,10 @@ export const LAB_SCENES: LabScene[] = [
     orders: [],
     cam: { x: 16.5, y: 12, zoom: 1.8 },
   },
-  // a squad told to Move only walks into a held enemy line (enemy pushing)
+  // a squad told to Move only walks into a held enemy line with no gaps to slip through (enemy pushing)
   {
     id: 'charge',
-    squads: [{ sp: 'eevee', team: 0, x: 16, y: 58 }, ...[54, 56, 58, 60, 62].map((y) => ({ sp: 'rattata', team: 1, x: 24, y }))],
+    squads: [{ sp: 'eevee', team: 0, x: 16, y: 58 }, ...[0, 1, 2, 3, 4, 5].map((k) => ({ sp: 'rattata', team: 1, x: 24, y: 54.9 + k * 1.25 }))],
     tough: true,
     orders: [{ team: 1, t: 'hold', x: 0, y: 0 }, { team: 0, t: 'moveOnly', x: 32, y: 58 }],
     cam: { x: 24, y: 58, zoom: 1.8 },

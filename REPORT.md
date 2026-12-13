@@ -23,7 +23,7 @@ Every new behaviour sits behind a switch in **Dev Mode → LAB → OLD / NEW**. 
   - By shadow size, only Snorlax and Kangaskhan are large.
 - **New scenes:**
   - **Sizes:** one standing squad of every Pokémon, to compare bodies with the overlay on.
-  - **Charge:** a squad told to Move only walks into a held enemy line.
+  - **Charge:** a squad told to Move only walks into a held enemy line with no gaps to slip through.
 - **Overlay:**
   - Body circles now show each Pokémon's real size.
   - Core + space also draws the core.
