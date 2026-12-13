@@ -36,7 +36,8 @@ export const LAB_SCENES: LabScene[] = [
   // 40 squads moved together
   {
     id: 'army',
-    squads: Array.from({ length: 40 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 6 + (k % 8) * 1.6, y: 28 + Math.floor(k / 8) * 1.6 })),
+    // 2.4 tiles apart: room for squads with sprite-sized bodies (StarCraft II model), which never start overlapping
+    squads: Array.from({ length: 40 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 4 + (k % 8) * 2.4, y: 26 + Math.floor(k / 8) * 2.4 })),
     orders: [{ team: 0, t: 'move', x: 28, y: 46 }],
     cam: { x: 25, y: 43.5, zoom: 0.85 },
   },

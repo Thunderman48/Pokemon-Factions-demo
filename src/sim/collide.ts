@@ -100,19 +100,24 @@ function shares(a: Member, b: Member, ma: Motion, mb: Motion, ka: boolean, kb: b
   const enemy = a.squad.team !== b.squad.team;
   SA = 0.5; SB = 0.5;
   if (d.bodies === 'sc2') {
-    // StarCraft II: enemies never push each other (only "Unstoppable" units do), so whoever moved in is stopped
-    if (enemy) { approach(a, b, ma, mb, nx, ny); return; }
-    // Hold Position is never pushed
+    // StarCraft II (Blizzard's GDC 2011 talk). "Units being told to hold a position don't get pushed" and "attacking
+    // units don't get pushed", by anyone — except that an ally walking with allied push priority 1 shoves even busy
+    // allies aside (SC2 data; patches 5.0.14/15)
     if (ma.hold !== mb.hold) { SA = ma.hold ? 0 : 1; SB = 1 - SA; return; }
-    // busy allies resist pushes, except from a bulky one walking (allied push priority 1)
-    const aBusy = ma.busy && !(mb.walking && kb), bBusy = mb.busy && !(ma.walking && ka);
+    const aBusy = ma.busy && !(!enemy && mb.walking && kb), bBusy = mb.busy && !(!enemy && ma.walking && ka);
     if (aBusy !== bBusy) { SA = aBusy ? 0 : 1; SB = 1 - SA; return; }
-    // a walking unit moves idle allies out of the way; a bulky walker shoves any non-bulky ally
+    // "typically opposing units push each other out of the way equally"
+    if (enemy) return;
+    // "idle friendly units get pushed out of the way"
     if (ma.walking !== mb.walking) { SA = ma.walking ? 0 : 1; SB = 1 - SA; return; }
+    // a walker with allied push priority 1 shoves allies without it
     if (ma.walking && ka !== kb) { SA = ka ? 0 : 1; SB = 1 - SA; return; }
-    // both walking: the faster pushes the slower harder (owner's description); both standing: shared
+    // "faster units get pushed out of the way more than slower units": by speed, or the faster takes it all (LAB row)
     const va = len(ma.mx, ma.my), vb = len(mb.mx, mb.my);
-    if (va + vb > 1e-9) { SA = vb / (va + vb); SB = va / (va + vb); }
+    if (va + vb > 1e-9) {
+      if (d.sc2Faster === 'all') { SA = va > vb ? 1 : va < vb ? 0 : 0.5; SB = 1 - SA; }
+      else { SA = va / (va + vb); SB = vb / (va + vb); }
+    }
     return;
   }
   if (enemy) {
@@ -127,6 +132,13 @@ function shares(a: Member, b: Member, ma: Motion, mb: Motion, ka: boolean, kb: b
     const walkerTakes = d.giveWay === 'round';
     SA = ma.walking === walkerTakes ? 1 : 0; SB = 1 - SA;
   }
+}
+
+/** The shares two overlapping bodies take under the current options (for tests). */
+export function sharesFor(a: Member, b: Member, ma: Motion, mb: Motion, w: World): [number, number] {
+  const dx = a.x - b.x, dy = a.y - b.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+  shares(a, b, ma, mb, bulky(a.squad.species), bulky(b.squad.species), radiusOf(a.squad.species, w.dev), radiusOf(b.squad.species, w.dev), dx / d, dy / d, w.dev);
+  return [SA, SB];
 }
 
 /** A walker that takes the whole push from a body that isn't walking (Go round, busy allies, a standing enemy)
@@ -236,8 +248,10 @@ export function collide(host: CollideHost) {
   }
 
   // ---- solid bodies (Core + space: the core; Solid and StarCraft II: the whole body) ----
+  // StarCraft II: "the simulation is limited in the number of rounds" (GDC); how many is a LAB row
+  const rounds = d.bodies === 'sc2' ? d.sc2Rounds : B.solidPasses;
   if (coreShare > 0)
-    for (let pass = 0; pass < B.solidPasses; pass++) {
+    for (let pass = 0; pass < rounds; pass++) {
       fill();
       clear();
       let any = false;
@@ -256,6 +270,7 @@ export function collide(host: CollideHost) {
       for (let i = 0; i < N; i++) if (AX[i] !== 0 || AY[i] !== 0) apply(host, ms[i], MO[i], AX[i], AY[i]);
     }
 
+  if (d.bodies === 'sc2') return; // StarCraft II has its own arrival rules (World.blockedArrival)
   // ---- arrival when the spot is taken (Beyond All Reason: a unit whose goal lies inside a body it touches counts
   // as arrived), so two Pokémon whose spots overlap don't shove each other forever ----
   fill();

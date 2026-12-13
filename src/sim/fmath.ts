@@ -47,3 +47,24 @@ export function cos(x: number): number {
   const [q, r] = reduce(x);
   return q === 0 ? cosCore(r) : q === 1 ? -sinCore(r) : q === 2 ? -cosCore(r) : sinCore(r);
 }
+
+/** atan, deterministic: |x| > 1 folds to π/2 − atan(1/x); then three half-angle steps bring it under tan(π/32),
+ *  where the series to x^15 is exact to far below 1e-15. */
+export function atan(x: number): number {
+  if (x > 1) return PI / 2 - atan(1 / x);
+  if (x < -1) return -PI / 2 - atan(1 / x);
+  for (let k = 0; k < 3; k++) x = x / (1 + Math.sqrt(1 + x * x));
+  const x2 = x * x;
+  const s = x * (1 + x2 * (-1 / 3 + x2 * (1 / 5 + x2 * (-1 / 7 + x2 * (1 / 9 + x2 * (-1 / 11 + x2 * (1 / 13 + x2 * (-1 / 15))))))));
+  return 8 * s;
+}
+
+/** atan2, deterministic (see atan). */
+export function atan2(y: number, x: number): number {
+  if (x > 0) return atan(y / x);
+  if (x < 0) return y >= 0 ? atan(y / x) + PI : atan(y / x) - PI;
+  return y > 0 ? PI / 2 : y < 0 ? -PI / 2 : 0;
+}
+
+/** asin, deterministic, for |x| ≤ 1. */
+export const asin = (x: number) => atan2(x, Math.sqrt(Math.max(0, 1 - x * x)));

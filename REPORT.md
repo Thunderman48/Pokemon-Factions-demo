@@ -1,5 +1,77 @@
 # View style comparison
 
+## StarCraft II rebuild, checkpoint B (2026-12-13): steering, collision, own destinations, melee hold
+
+LAB → Bodies → **StarCraft II** now runs the full rebuilt model; the step-2 approximation is gone. Each rule and its source:
+
+| Stage | What it does | Source |
+| --- | --- | --- |
+| Planning | Navmesh A* + funnel (checkpoint A); a squad plans one path for the group; paths to a target stop at attack range | GDC 2011 |
+| Own destinations | Every Pokémon ordered gets its own point, never shared | GDC Q&A |
+| Magic box | A group no bigger than the box, sent outside it, keeps its spacing; otherwise it packs round the click | Community measurements |
+| Following / grouping | Members follow their place round the squad's path point, which waits while they lag behind | GDC |
+| Separation | Keeps its spacing (= its body) from allied walkers it touches | `UnitData.xml`, GDC |
+| Flocking | Heads with its squad-mates | GDC |
+| Avoidance | (1) ignore allies moving the same general way and idle allies; (2) plot bodies ahead as heading intervals; (3) keep straight if clear, else aim for the gap nearest straight ahead; (4) never into walls; (5) don't turn the way an oncoming unit already turned | GDC; the moderator's interval method |
+| Turning | No tighter than SC2's arc (Marine: speed² / lateral acceleration ≈ 0.3 of its radius) | `UnitData.xml` |
+| Arrival | Stops on its point; StarCraft II idle allies stay where pushed or walk back (LAB row) | GDC; your switch |
+| Collision | Circles; idle allies pushed aside; faster units pushed more; enemies push equally; Hold and attacking units never pushed; allied push priority 1 shoves even busy allies; a limited number of rounds | GDC; SC2 data and patches |
+| Range | Measured edge to edge (LAB row) | Thesis |
+| Targeting | A target is kept until it dies or leaves range | Liquipedia |
+
+**LAB rows** (StarCraft II only; you pick, and the picks become the game's values):
+- push rounds;
+- the faster unit's share;
+- avoid clearance;
+- look-ahead;
+- separation;
+- flocking;
+- magic box size;
+- blocked arrival;
+- range measured;
+- melee reach;
+- SC2 idle allies.
+
+### Values I chose myself (please check; each can become a LAB row if you want)
+1. **"The same general way"**: two allies' headings within 60°. Such allies are ignored by avoidance.
+2. **Arrived** within 0.05 tiles. With "walk back", a pushed idle Pokémon returns once pushed 0.35 tiles away (round 7's anti-twitch value).
+3. **A squad's path point waits** while its members lag 1.5 tiles behind on average.
+4. **A chaser aims** for just inside range: its body + the target's body + half the melee reach.
+5. **Boxed in:** when no gap is within 90° of straight ahead, a Pokémon waits for one to open instead of shoving.
+6. **Committing to a side:** a Pokémon already going round keeps its side (it may turn up to 120° to follow a line to its end) unless the other gap is clearly nearer (0.35 rad, about 20°). The oncoming-intent rule decides only a fresh choice. Without these, units flipped sides every tick.
+7. **Separation** applies to allied walkers it touches, not only squad-mates (SC2's separation is "from its group while moving").
+8. **The Army scene** is re-spaced to 2.4 tiles. At 1.6, squads with sprite-sized bodies started overlapping, which StarCraft II never does. This changes Army for every model.
+9. **Catch-up speed:** members following or chasing may walk at 1.35× squad speed (the existing catch-up factor).
+
+### Measured (20 s per scene; "rev/s" counts direction reversals a second, i.e. twitches)
+
+| Scene | Old | StarCraft II |
+| --- | --- | --- |
+| Walk, Gap, Corner, Forest | settle 4.7–6.7 s, no twitches | settle 4.7–6.8 s, no twitches |
+| Push | settles 5.3 s | settles 5.5 s |
+| Army (40 squads) | never settles, 881 rev/s, bodies 97 % overlapping at worst | settles 22 s, 54 rev/s |
+| 4 v 4 | 0.1 rev/s, heavy overlap | 1.9 rev/s, no overlap (closest 0.80 of touching) |
+| 20 v 20 | 4.3 rev/s, bodies 94 % overlapping at worst | **160 rev/s** in the crush |
+| Charge (into a held line) | never settles, 26 rev/s | waits at the line, 2.5 rev/s (units on Hold are never pushed) |
+
+**LAB rows tried on Army / 20 v 20:**
+- **Avoid clearance ×2:** 81 / 100 rev/s (the best for the crush).
+- **Look-ahead 0.5 s:** 53 / 281 rev/s.
+- **Push rounds 1:** 618 / 241 rev/s, much worse.
+- **The defaults:** 72 / 171 rev/s.
+
+**Still weak:**
+- In the 20 v 20 crush, Pokémon behind the fighting line keep shifting for gaps (100–200 rev/s). That's far more than the old model, though without its overlaps.
+- In Army, bodies still overlap a little while the crowd packs at the click.
+
+**Speed** (sim ms a tick):
+- 144 Pokémon: 1.2–1.5 ms.
+- 800 (the "all 20" trial): 14–16 ms, against Old's 3.
+
+**Tests:**
+- New `tests/sc2.test.ts` (13 tests): each collision rule; sprite bodies; own destinations; magic box; single squads arrive; Army settles; 4 v 4 in range without overlap; Hold never pushed; lockstep for the rows.
+- 109 tests pass. The `lab` and `sandbox` checks have no errors.
+
 ## StarCraft II rebuild, checkpoint A (2026-12-13): sprite-sized bodies, hit boxes, navmesh paths
 
 You asked for StarCraft II's collision and pathfinding redone from scratch, from real sources. The research and the approved plan are in the plan file; the sources are listed below.
