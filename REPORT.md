@@ -59,17 +59,18 @@ Also fixed: the lab placed squads by player first, so a scene listing an enemy b
 
 | Bodies | Army (40 squads) | 20 v 20 | Push | Charge |
 | --- | --- | --- | --- | --- |
-| Old | **never settles**, 616 rev/s, min 0.05 | settles 6.9 s, min 0.06 | 5.3 s, min 0.33 | min 0.39 |
-| Soft | settles 10.9 s, 5 rev/s, min 0.11 | 8.0 s, min 0.14 | min 0.38 | min 0.21 |
+| Old | **never settles**, 616 rev/s, min 0.05 | settles 6.9 s, min 0.06 | 5.3 s, min 0.33 | **never settles**, 26 rev/s, min 0.26 |
+| Soft | settles 10.9 s, 5 rev/s, min 0.11 | 8.0 s, min 0.14 | min 0.38 | min 0.16 |
 | Core + space | settles 11.2 s, 4 rev/s, min 0.49 | 7.5 s, min 0.47 | min 0.50 | min 0.50 |
-| Solid | settles 10.7 s, 41 rev/s, min 0.70 | 3.5 s, min 0.97 | min 1.00 | min 0.99 |
-| StarCraft II | settles 10.6 s, 13 rev/s, min 0.52 | 3.4 s, min 0.78 | min 1.00 | min 0.54 |
+| Solid | settles 10.7 s, 41 rev/s, min 0.70 | 3.5 s, min 0.97 | min 1.00 | min 0.98 |
+| StarCraft II | settles 10.6 s, 13 rev/s, min 0.52 | 3.4 s, min 0.78 | min 1.00 | min 0.32 |
 
 Measured headlessly with `npx vite-node scripts/lab/metrics.ts bodies=old,soft,core,solid,sc2`. Any switch combination can be measured the same way.
 
 **Still weak:**
 - In Army, all 40 squads aim at overlapping places, so solid bodies jostle while they arrive (Solid: 41 reversals a second until settled) and still overlap a little. Spreading the destinations is the group-movement step.
 - StarCraft II with **Walk back** twitches in Army (72 reversals a second): pushed Pokémon keep walking back into the crowd.
+- Where enemies don't move (StarCraft II, or **Block**), a squad pushing into a held line gets squeezed between the line and its own squad-mates (Charge: closest 0.32 / 0.27 of touching).
 
 **Speed** (sim ms a tick):
 

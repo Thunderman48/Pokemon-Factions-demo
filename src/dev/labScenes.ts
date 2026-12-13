@@ -38,7 +38,7 @@ export const LAB_SCENES: LabScene[] = [
     id: 'army',
     squads: Array.from({ length: 40 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 6 + (k % 8) * 1.6, y: 28 + Math.floor(k / 8) * 1.6 })),
     orders: [{ team: 0, t: 'move', x: 28, y: 46 }],
-    cam: { x: 24, y: 42, zoom: 1 },
+    cam: { x: 25, y: 43.5, zoom: 0.85 },
   },
   // a squad walking through a line of five idle allied squads
   {
