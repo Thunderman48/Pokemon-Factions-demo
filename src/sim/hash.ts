@@ -52,7 +52,7 @@ export function dumpWorld(w: World) {
       members: s.members.map((m) => ({
         id: m.id, slot: m.slot, x: m.x, y: m.y, z: m.z, fx: m.fx, fy: m.fy, targetId: m.targetId,
         cooldown: m.cooldown, atkStart: m.atkStart, atkScale: m.atkScale, hitTick: m.hitTick, hitMemberId: m.hitMemberId, hitSquadId: m.hitSquadId,
-        nav: m.nav.map((p) => [p.x, p.y]), farTicks: m.farTicks,
+        nav: m.nav.map((p) => [p.x, p.y]), farTicks: m.farTicks, stopped: m.stopped, pressure: m.pressure, ox: m.ox, oy: m.oy,
       })),
     })),
     projectiles: w.projectiles.map((p) => ({ id: p.id, team: p.team, x: p.x, y: p.y, z: p.z, targetId: p.targetId, squadId: p.squadId, damage: p.damage, crit: p.crit, srcId: p.srcId, species: p.species })),

@@ -4,6 +4,7 @@
 import { Graphics } from 'pixi.js';
 import { DATA } from '../data';
 import type { Projection } from '../geo/projection';
+import { bodyRadius } from '../sim/collide';
 import { DT, type World } from '../sim/world';
 import type { ViewCtx } from './View';
 
@@ -83,7 +84,13 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
       const e = w.memberById.get(m.targetId);
       if (e) line(x, y, z, e.px + (e.x - e.px) * a, e.py + (e.y - e.py) * a, e.pz + (e.z - e.pz) * a, C.targets, 1.5, 0.9);
     }
-    if (L.bodies) ring(x, y, z, DATA.engine.separationTiles / 2, C.bodies, 1.5, 0.8);
+    if (L.bodies) {
+      const r = bodyRadius(m.squad.species, w.dev.bodySize);
+      ring(x, y, z, r, C.bodies, 1.5, 0.8);
+      // Core + space: the solid core too; a Pokémon that has stopped on its spot gets a dot
+      if (w.dev.bodies === 'core') ring(x, y, z, r * DATA.engine.bodies.coreShare, C.bodies, 1, 0.5);
+      if (m.stopped) dot(x, y, z, 2, C.bodies);
+    }
     if (L.speed) arrow(x, y, z, (m.x - m.px) * ARROW_SEC / DT, (m.y - m.py) * ARROW_SEC / DT, C.speed);
     if (L.pushes && rec) arrow(x, y, z, rec.px * ARROW_SEC / DT, rec.py * ARROW_SEC / DT, C.pushes);
   }

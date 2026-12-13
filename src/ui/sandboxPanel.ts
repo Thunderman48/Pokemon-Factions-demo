@@ -261,6 +261,7 @@ export class SandboxPanel {
     const p = this.pages.get('dev')!;
     p.appendChild(el('div', 'sb-note', TEXT.sb.devNote));
     for (const c of devChoices()) {
+      if (c.lab) continue;
       const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
@@ -282,8 +283,15 @@ export class SandboxPanel {
     rs.classList.add('lab-scenes');
     for (const sc of LAB_SCENES)
       this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id), () => lab?.scene === sc.id, TEXT.lab.scenesLong[sc.id]);
-    const ra = this.row(p, TEXT.lab.ab);
-    ra.appendChild(el('div', 'sb-note', TEXT.lab.abNone));
+    p.appendChild(el('div', 'sb-sub label', TEXT.lab.ab));
+    p.appendChild(el('div', 'sb-note', TEXT.lab.abNote));
+    for (const c of devChoices()) {
+      if (!c.lab) continue;
+      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, TEXT.lab.switchLong[c.id]);
+      r.classList.add('sb-dev-row', `lab-ab-${c.id}`);
+      for (const o of c.options)
+        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o, TEXT.lab.optionLong[`${c.id}.${o}`]);
+    }
     const d = this.ctx.debug;
     if (!d) return;
     const ro = this.row(p, TEXT.lab.overlay);

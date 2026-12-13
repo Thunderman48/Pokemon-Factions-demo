@@ -1,5 +1,87 @@
 # View style comparison
 
+## Movement step 2 (2026-12-13): unit collision and spacing — trials in the LAB tab
+
+Every new behaviour sits behind a switch in **Dev Mode → LAB → OLD / NEW**. **Old** (round 4) stays the default until you pick, so the game is unchanged: all earlier tests pass with the same results.
+
+### The switches
+
+| Switch | Options |
+| --- | --- |
+| **Bodies** | **Old** · **Soft** (0 A.D.: overlap is pushed apart) · **Core + space** (a solid core of half the body, the rest soft) · **Solid** (the whole body) · **StarCraft II** (a separate full copy, below) |
+| **Give way** (a walker meets a standing ally) | **Old** · **Step aside, return** · **Step aside, stay** · **Go round** (the walker slides round, keeping one side) |
+| **Enemies** | **Old** · **Block** (an enemy body is a wall: whoever walks in is stopped) · **Equal** · **Bigger pushes smaller** (by body area) |
+| **Body size** | **Same** · **Shadow size** (PMD small / medium / large = ×0.75 / 1 / 1.5, the game's ring sizes) · **Measured width** (each sprite's body width, Eevee = today's size) |
+| **SC2 idle allies** | **Stay** / **Walk back** (StarCraft II version only) |
+
+- **For Soft, Core + space and Solid** (your answers):
+  - **Anti-jitter:** a minimum push of 0.1 tiles/s; crowd pressure, which cuts pushes to 37 % at most and fades by 0.6 every 0.2 s (0 A.D.'s numbers); and stop and stay stopped (stop within 0.06 tiles of the spot, walk again only past 0.35).
+  - Pushes are capped at the walk speed.
+  - **Never pushed by allies:** a Pokémon that is attacking or whose squad is fighting at all.
+- **Body sizes:** `scripts/body-data.mjs` writes `src/data/bodies.json` from the sprites.
+  - Measured widths relative to Eevee: Kangaskhan ×1.50, Snorlax ×1.30, Zigzagoon ×1.20, Porygon ×1.16, Rattata ×1.12, Bidoof ×1.10, Munchlax ×0.98.
+  - By shadow size, only Snorlax and Kangaskhan are large.
+- **New scenes:**
+  - **Sizes:** one standing squad of every Pokémon, to compare bodies with the overlay on.
+  - **Charge:** a squad told to Move only walks into a held enemy line.
+- **Overlay:**
+  - Body circles now show each Pokémon's real size.
+  - Core + space also draws the core.
+  - A dot marks a Pokémon that has stopped on its spot.
+
+### The StarCraft II version
+StarCraft II's engine isn't public, so this copies its real game data, Blizzard's patch notes and your description. Each rule's source:
+
+| Rule | Source |
+| --- | --- |
+| Solid bodies; the spacing kept while moving equals the body (no overlap) | SC2 `UnitData.xml` (SC2Mapster mirror): default overlap index 0; most units have separation radius = radius (Marine, Zergling, Zealot 0.375 / 0.375) |
+| Everyone has the same push priority; two standing units can't move each other | `UnitData.xml`: push priority 10 for every normal unit; the editor's field description |
+| Enemies never push each other | Only "Unstoppable" units push enemies (editor description); we have none |
+| Idle allies give way to a walker | Your description; the after-effect (stay / walk back) is the **SC2 idle allies** switch, because no readable source confirms it |
+| Busy allies (attacking or fighting) resist pushes | Your description; Blizzard 5.0.14: the Ultralisk "stuck behind other allied units" |
+| Large bodies shove allies out of the way while walking | Blizzard 5.0.14 / 5.0.15: allied push priority 1 for Ultralisk, Thor and Siege Tank. Here: every large body (by shadow size) for now, as you asked |
+| Hold Position is never pushed | A forum post (GameFAQs) |
+| The faster of two walkers pushes harder | Your description |
+
+Not reachable for research: Liquipedia, Team Liquid, Reddit and the StarCraft wiki block automated reading.
+
+### Choices I made beyond your answers (please check)
+1. **Arrival when the spot is taken** (Beyond All Reason's rule, from its code): a walking Pokémon touching another whose body covers its spot counts as arrived. Without it, two Pokémon whose spots overlap (after a "stay" push, say) shoved each other forever.
+2. **Sliding:** a walker that takes the whole push from a body that won't move (Go round, a fighting ally, a standing enemy) slides round it on the side it is already passing, so it doesn't stall head-on or flip sides.
+3. **"Fighting at all"** counts the whole engagement, including stepping toward a target.
+4. **Block, for enemies:** "who walked in" counts pushes from its own side that tick, so an ally shoving a Pokémon into an enemy doesn't move the enemy.
+5. **Large bodies for the StarCraft II push rule:** with Measured width, "large" still means a large PMD shadow (Snorlax, Kangaskhan); with Same, nobody is large.
+6. **Solid bodies are corrected 8 times a tick.**
+
+Also fixed: the lab placed squads by player first, so a scene listing an enemy before an ally gave the squads the wrong ids. Today's scenes weren't affected.
+
+### Measured (lab scenes, 20 s each; "min" is the closest two bodies came, as a share of touching; "rev/s" counts direction reversals a second, i.e. twitches)
+
+| Bodies | Army (40 squads) | 20 v 20 | Push | Charge |
+| --- | --- | --- | --- | --- |
+| Old | **never settles**, 616 rev/s, min 0.05 | settles 6.9 s, min 0.06 | 5.3 s, min 0.33 | min 0.39 |
+| Soft | settles 10.9 s, 5 rev/s, min 0.11 | 8.0 s, min 0.14 | min 0.38 | min 0.21 |
+| Core + space | settles 11.2 s, 4 rev/s, min 0.49 | 7.5 s, min 0.47 | min 0.50 | min 0.50 |
+| Solid | settles 10.7 s, 41 rev/s, min 0.70 | 3.5 s, min 0.97 | min 1.00 | min 0.99 |
+| StarCraft II | settles 10.6 s, 13 rev/s, min 0.52 | 3.4 s, min 0.78 | min 1.00 | min 0.54 |
+
+Measured headlessly with `npx vite-node scripts/lab/metrics.ts bodies=old,soft,core,solid,sc2`. Any switch combination can be measured the same way.
+
+**Still weak:**
+- In Army, all 40 squads aim at overlapping places, so solid bodies jostle while they arrive (Solid: 41 reversals a second until settled) and still overlap a little. Spreading the destinations is the group-movement step.
+- StarCraft II with **Walk back** twitches in Army (72 reversals a second): pushed Pokémon keep walking back into the crowd.
+
+**Speed** (sim ms a tick):
+
+| Pokémon | Old | Soft | Core / Solid / StarCraft II |
+| --- | --- | --- | --- |
+| 144 (normal squad sizes) | 0.4 | 0.4 | 0.5–0.8 |
+| 800 (the Dev Mode "all 20" trial) | 2.8–3.2 | 2.3–2.7 | 6.3–7.4 |
+
+**Tests:**
+- New `tests/collide.test.ts` (11 tests): Army settles in every new model; solid bodies don't overlap in the clash; each Give way option; StarCraft II's idle allies, Hold Position and bulky pushes; fighting Pokémon aren't pushed by allies; Block and StarCraft II never shove an enemy; every option is identical twice (lockstep).
+- 92 tests pass. The `lab`, `sandbox`, `orders` and `fit` browser checks pass with no errors.
+
 ## Movement lab (2026-12-13): step 1 of the movement programme
 
 This step adds tools only, so the owner can see and judge each movement step. **Movement behaviour is unchanged**: all 80 tests pass with the same hashes.

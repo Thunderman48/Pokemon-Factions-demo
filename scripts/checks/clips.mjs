@@ -2,19 +2,22 @@
 // for the owner to judge each movement step, before and after. Each scene starts through the lab itself (same
 // squads, orders and fixed seed as the LAB buttons); the clock is paused and the match stepped directly, one frame
 // every 2 ticks, so a clip shows the same motion whatever the speed of the headless browser. Plays at real speed.
-// Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix] [--overlay] [scene ...]   (no scenes: all ten)
+// Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix] [--overlay] [choice=value ...] [scene ...]
+//   (no scenes: all of them; choice=value sets a Dev Mode / LAB choice first, e.g. bodies=sc2 bodySize=shadow)
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
 const overlay = args.includes('--overlay');
-const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...only] = args.filter((a) => a !== '--overlay');
-const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest']; // src/dev/labScenes.ts
+const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...rest] = args.filter((a) => a !== '--overlay');
+const choices = rest.filter((a) => a.includes('=')).map((a) => a.split('='));
+const only = rest.filter((a) => !a.includes('='));
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge']; // src/dev/labScenes.ts
 const scenes = only.length ? only : ALL;
 const EVERY = 2;
 /** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */
-const FRAMES = { army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90 };
+const FRAMES = { army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90 };
 
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
@@ -25,13 +28,14 @@ await p.waitForFunction(() => window.__gameReady && window['pokemon-factions']?.
 mkdirSync(out, { recursive: true });
 
 for (const id of scenes) {
-  await p.evaluate(({ id, overlay }) => {
+  await p.evaluate(({ id, overlay, choices }) => {
     const g = window['pokemon-factions'];
     g.ctx.dmgNumbers = 'off';
     g.ctx.debug.on = overlay;
+    for (const [k, v] of choices) g.setDevChoice(k, v);
     g.lab.run(id);
     g.lab.paused = true;
-  }, { id, overlay });
+  }, { id, overlay, choices });
   await p.waitForTimeout(id === scenes[0] ? 3000 : 600); // the first switch to the Lab map paints its art
   const dir = `${out}/${prefix}-${id}-frames`;
   rmSync(dir, { recursive: true, force: true });

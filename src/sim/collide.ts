@@ -1,0 +1,270 @@
+// Unit collision and spacing (movement programme step 2, owner 2026-12-13). Every option is a Dev Mode trial in the
+// LAB tab; "old" keeps round 4's soft push inside World.stepMember, and the others run here, after every Pokémon has
+// made its own move this tick:
+//   1. every pair of bodies that overlap is found from a fresh grid (positions only are read), and the overlap is
+//      shared between the two by the rules of the chosen options;
+//   2. the pushes are then applied, so the order members are processed in doesn't matter (0 A.D.'s pushing);
+//   3. solid bodies (Core + space, Solid, StarCraft II) are then corrected so they don't overlap (engine.bodies.solidPasses).
+// Moves go through the world's tryMove, so walls and cliffs stop a push.
+import { DATA } from '../data';
+import bodies from '../data/bodies.json';
+import type { Member, World } from './world';
+
+const E = DATA.engine;
+const B = E.bodies;
+type BodyInfo = { shadow: number; widthPx: number };
+const BODY = bodies as unknown as Record<string, BodyInfo | string>;
+const info = (species: string): BodyInfo | null => { const b = BODY[species]; return typeof b === 'object' ? b : null; };
+const REF = info(B.referenceSpecies)!;
+
+export type BodyModel = 'old' | 'soft' | 'core' | 'solid' | 'sc2';
+export type GiveWay = 'old' | 'return' | 'stay' | 'round';
+export type EnemyPush = 'old' | 'block' | 'equal' | 'bigger';
+export type BodySize = 'same' | 'shadow' | 'measured';
+export type Sc2Idle = 'stay' | 'return';
+
+/** Body radius of a species (tiles), by the BODY SIZE option. 'same' is round 4's (half the old spacing). */
+export function bodyRadius(species: string, size: BodySize): number {
+  const base = E.separationTiles / 2;
+  if (size === 'same') return base;
+  const b = info(species);
+  if (!b) return base; // no sprite: medium
+  if (size === 'shadow') return base * B.shadowScale[Math.max(0, Math.min(2, b.shadow))];
+  return base * (b.widthPx / REF.widthPx);
+}
+
+/** StarCraft II's "allied push priority 1" (Thor, Ultralisk, Siege Tank): for now every large body (owner,
+ *  2026-12-13), i.e. a large PMD shadow, while sizes come from the sprites. */
+export const bulky = (species: string, size: BodySize) => size !== 'same' && (info(species)?.shadow ?? 1) >= 2;
+
+/** What a member did this tick, worked out in stepMember before the collision pass. */
+export interface Motion {
+  /** It walked on its own this tick (not standing, not swinging). */
+  walking: boolean;
+  /** Attacking, or its squad is fighting at all, even stepping toward its target (owner, 2026-12-13: never pushed
+   *  by allies). */
+  busy: boolean;
+  /** Its squad is on Hold Position. */
+  hold: boolean;
+  /** Its own move this tick (tiles). */
+  mx: number;
+  my: number;
+}
+
+export interface CollideHost {
+  readonly world: World;
+  motion: Map<number, Motion>;
+  /** Moves a member by (dx, dy) as far as walls allow. */
+  moveBy(m: Member, dx: number, dy: number): void;
+  /** Its spot moved to where it stands (Step aside, stay). */
+  keepHere(m: Member, dx: number, dy: number): void;
+  /** Where it is heading when not fighting (its slot round the squad centre, plus its own offset). */
+  spotOf(m: Member): [number, number];
+}
+
+const len = (x: number, y: number) => Math.sqrt(x * x + y * y);
+
+// Per-tick working arrays, by index into world.members (reused between ticks, so the pass makes little garbage).
+let SA = 0, SB = 0;
+const STILL: Motion = { walking: false, busy: false, hold: false, mx: 0, my: 0 };
+let cap = 0, R = new Float64Array(0), K = new Uint8Array(0), AX = new Float64Array(0), AY = new Float64Array(0), PR = new Float64Array(0);
+let NEXT = new Int32Array(0), HEAD = new Int32Array(0), STAMP = new Int32Array(0), gen = 0;
+const MO: Motion[] = [];
+
+/** Enemy "block" (and StarCraft II enemies): whoever moved into the other this tick takes the overlap (into SA, SB).
+ *  n points from b to a. It counts how far each came toward the other, including any push it got from its own side
+ *  earlier this tick (an ally shoving it into an enemy doesn't move the enemy); if both are back where they started,
+ *  whoever tried to walk into the other; else whoever walked at all; else half each. */
+function approach(a: Member, b: Member, ma: Motion, mb: Motion, nx: number, ny: number) {
+  let ta = Math.max(0, -((a.x - a.px) * nx + (a.y - a.py) * ny)), tb = Math.max(0, (b.x - b.px) * nx + (b.y - b.py) * ny);
+  if (ta + tb <= 1e-9) { ta = Math.max(0, -(ma.mx * nx + ma.my * ny)); tb = Math.max(0, mb.mx * nx + mb.my * ny); }
+  if (ta + tb <= 1e-9) { ta = ma.walking ? 1 : 0; tb = mb.walking ? 1 : 0; }
+  if (ta + tb > 1e-9) { SA = ta / (ta + tb); SB = tb / (ta + tb); } else { SA = 0.5; SB = 0.5; }
+}
+
+/** The shares of an overlap that a and b each take (into SA, SB) by the options; they may sum below 1. */
+function shares(a: Member, b: Member, ma: Motion, mb: Motion, ka: boolean, kb: boolean, ra: number, rb: number, nx: number, ny: number, d: World['dev']) {
+  const enemy = a.squad.team !== b.squad.team;
+  SA = 0.5; SB = 0.5;
+  if (d.bodies === 'sc2') {
+    // StarCraft II: enemies never push each other (only "Unstoppable" units do), so whoever moved in is stopped
+    if (enemy) { approach(a, b, ma, mb, nx, ny); return; }
+    // Hold Position is never pushed
+    if (ma.hold !== mb.hold) { SA = ma.hold ? 0 : 1; SB = 1 - SA; return; }
+    // busy allies resist pushes, except from a bulky one walking (allied push priority 1)
+    const aBusy = ma.busy && !(mb.walking && kb), bBusy = mb.busy && !(ma.walking && ka);
+    if (aBusy !== bBusy) { SA = aBusy ? 0 : 1; SB = 1 - SA; return; }
+    // a walking unit moves idle allies out of the way; a bulky walker shoves any non-bulky ally
+    if (ma.walking !== mb.walking) { SA = ma.walking ? 0 : 1; SB = 1 - SA; return; }
+    if (ma.walking && ka !== kb) { SA = ka ? 0 : 1; SB = 1 - SA; return; }
+    // both walking: the faster pushes the slower harder (owner's description); both standing: shared
+    const va = len(ma.mx, ma.my), vb = len(mb.mx, mb.my);
+    if (va + vb > 1e-9) { SA = vb / (va + vb); SB = va / (va + vb); }
+    return;
+  }
+  if (enemy) {
+    if (d.enemies === 'block') approach(a, b, ma, mb, nx, ny);
+    else if (d.enemies === 'bigger') { const wa = ra * ra, wb = rb * rb; SA = wb / (wa + wb); SB = wa / (wa + wb); }
+    return;
+  }
+  // allies: attacking or fighting Pokémon are never pushed by allies (both: shared, so nobody is stuck in another)
+  if (ma.busy !== mb.busy) { SA = ma.busy ? 0 : 1; SB = 1 - SA; return; }
+  if (ma.walking !== mb.walking && d.giveWay !== 'old') {
+    // Go round: the walker slides round the standing one; otherwise the standing one steps aside
+    const walkerTakes = d.giveWay === 'round';
+    SA = ma.walking === walkerTakes ? 1 : 0; SB = 1 - SA;
+  }
+}
+
+/** A walker that takes the whole push from a body that isn't walking (Go round, busy allies, a standing enemy)
+ *  also slides round it, on the side it is already passing, so it gets past instead of stalling head-on and
+ *  doesn't flip sides (jdxdev: side-locked avoidance). Head-on, the side comes from the member id. */
+function slide(i: number, j: number, a: Member, b: Member, ma: Motion, mb: Motion, nx: number, ny: number, k: number, ax: Float64Array, ay: Float64Array) {
+  let wi: number, wk: Member, mw: Motion;
+  if (ma.walking && !mb.walking && SA >= 1 && SB <= 0) { wi = i; wk = a; mw = ma; }
+  else if (mb.walking && !ma.walking && SB >= 1 && SA <= 0) { wi = j; wk = b; mw = mb; }
+  else return;
+  const tx = -ny, ty = nx; // tangent to the contact
+  const along = mw.mx * tx + mw.my * ty;
+  const side = along > 1e-9 ? 1 : along < -1e-9 ? -1 : wk.id % 2 ? 1 : -1;
+  ax[wi] += tx * side * k;
+  ay[wi] += ty * side * k;
+}
+
+/** One tick of collision for the new models (anything but 'old'). */
+export function collide(host: CollideHost) {
+  const w = host.world, d = w.dev, ms = w.members, n = w.map.n, N = ms.length;
+  const soft = d.bodies === 'soft' || d.bodies === 'core';
+  const coreShare = d.bodies === 'core' ? B.coreShare : d.bodies === 'solid' || d.bodies === 'sc2' ? 1 : 0;
+  if (N > cap) {
+    cap = Math.max(N, cap * 2, 64);
+    R = new Float64Array(cap); K = new Uint8Array(cap); AX = new Float64Array(cap); AY = new Float64Array(cap); PR = new Float64Array(cap);
+    NEXT = new Int32Array(cap);
+  }
+  if (HEAD.length < n * n) { HEAD = new Int32Array(n * n); STAMP = new Int32Array(n * n); gen = 0; }
+  MO.length = N;
+  for (let i = 0; i < N; i++) {
+    const m = ms[i];
+    R[i] = bodyRadius(m.squad.species, d.bodySize);
+    K[i] = bulky(m.squad.species, d.bodySize) ? 1 : 0;
+    MO[i] = host.motion.get(m.id) ?? STILL;
+  }
+  /** Spatial grid of member indices (1-tile cells) as linked lists, each in index order; a stamp marks live cells. */
+  const fill = () => {
+    gen++;
+    for (let i = N - 1; i >= 0; i--) {
+      const m = ms[i];
+      const c = Math.floor(m.y) * n + Math.floor(m.x);
+      if (c < 0 || c >= n * n) continue;
+      if (STAMP[c] !== gen) { STAMP[c] = gen; HEAD[c] = -1; }
+      NEXT[i] = HEAD[c];
+      HEAD[c] = i;
+    }
+  };
+  /** Calls fn for every pair i < j closer than (R[i] + R[j]) × scale, with the unit vector n from j to i. */
+  const pairs = (scale: number, fn: (i: number, j: number, dd: number, nx: number, ny: number, r: number) => void) => {
+    for (let i = 0; i < N; i++) {
+      const a = ms[i];
+      const ci = Math.floor(a.x), cj = Math.floor(a.y);
+      for (let cy = cj - 1; cy <= cj + 1; cy++) {
+        if (cy < 0 || cy >= n) continue;
+        for (let cx = ci - 1; cx <= ci + 1; cx++) {
+          if (cx < 0 || cx >= n) continue;
+          const c = cy * n + cx;
+          if (STAMP[c] !== gen) continue;
+          for (let j = HEAD[c]; j !== -1; j = NEXT[j]) {
+            if (j <= i) continue;
+            const b = ms[j];
+            const r = (R[i] + R[j]) * scale;
+            const ex = a.x - b.x, ey = a.y - b.y, d2 = ex * ex + ey * ey;
+            if (d2 >= r * r) continue;
+            const dd = Math.sqrt(d2);
+            // exactly on top of each other: a fixed direction by id (0 A.D.)
+            if (dd > 1e-6) fn(i, j, dd, ex / dd, ey / dd, r);
+            else if (a.id % 2) fn(i, j, dd, 1, 0, r);
+            else fn(i, j, dd, 0, 1, r);
+          }
+        }
+      }
+    }
+  };
+  const clear = () => { AX.fill(0, 0, N); AY.fill(0, 0, N); };
+
+  // ---- soft spacing (Soft, Core + space) ----
+  if (soft) {
+    fill();
+    clear();
+    PR.fill(0, 0, N);
+    pairs(1, (i, j, dd, nx, ny, r) => {
+      const a = ms[i], b = ms[j], ma = MO[i], mb = MO[j];
+      const over = r - dd;
+      shares(a, b, ma, mb, K[i] === 1, K[j] === 1, R[i], R[j], nx, ny, d);
+      slide(i, j, a, b, ma, mb, nx, ny, over * B.softRate * B.slide, AX, AY);
+      const k = over * B.softRate;
+      AX[i] += nx * k * SA; AY[i] += ny * k * SA;
+      AX[j] -= nx * k * SB; AY[j] -= ny * k * SB;
+      const p = (over / r) * B.pressureGain;
+      PR[i] += p; PR[j] += p;
+    });
+    for (let i = 0; i < N; i++) {
+      const m = ms[i];
+      // crowd pressure (0 A.D.): fades each tick, rises with overlaps, and makes a crowded Pokémon harder to push
+      m.pressure = Math.min(1, m.pressure * B.pressureDecayPerTick + PR[i]);
+      let px = AX[i], py = AY[i];
+      if (px === 0 && py === 0) continue;
+      const damp = 1 - (1 - B.pressureFloor) * m.pressure;
+      px *= damp; py *= damp;
+      const l = len(px, py);
+      if (l < B.minPushTilesPerSec * DTS) continue; // tiny pushes are dropped, so nobody creeps forever
+      const most = m.squad.speed * DTS; // at most its walk speed (Beyond All Reason)
+      if (l > most) { px *= most / l; py *= most / l; }
+      apply(host, m, MO[i], px, py);
+    }
+  }
+
+  // ---- solid bodies (Core + space: the core; Solid and StarCraft II: the whole body) ----
+  if (coreShare > 0)
+    for (let pass = 0; pass < B.solidPasses; pass++) {
+      fill();
+      clear();
+      let any = false;
+      pairs(coreShare, (i, j, dd, nx, ny, r) => {
+        const a = ms[i], b = ms[j], ma = MO[i], mb = MO[j];
+        const over = r - dd;
+        shares(a, b, ma, mb, K[i] === 1, K[j] === 1, R[i], R[j], nx, ny, d);
+        const sum = SA + SB;
+        if (sum <= 0) { SA = 0.5; SB = 0.5; } else { SA /= sum; SB /= sum; }
+        slide(i, j, a, b, ma, mb, nx, ny, over * B.slide, AX, AY);
+        AX[i] += nx * over * SA; AY[i] += ny * over * SA;
+        AX[j] -= nx * over * SB; AY[j] -= ny * over * SB;
+        any = true;
+      });
+      if (!any) break;
+      for (let i = 0; i < N; i++) if (AX[i] !== 0 || AY[i] !== 0) apply(host, ms[i], MO[i], AX[i], AY[i]);
+    }
+
+  // ---- arrival when the spot is taken (Beyond All Reason: a unit whose goal lies inside a body it touches counts
+  // as arrived), so two Pokémon whose spots overlap don't shove each other forever ----
+  fill();
+  const arrive = (m: Member, mo: Motion, o: Member, r: number) => {
+    if (!mo.walking || mo.busy || m.squad.path.length || m.stopped) return;
+    const [sx, sy] = host.spotOf(m);
+    if ((sx - o.x) * (sx - o.x) + (sy - o.y) * (sy - o.y) < r * r) m.stopped = true;
+  };
+  pairs(B.touch, (i, j, _d, _nx, _ny, r) => {
+    const rr = r / B.touch;
+    arrive(ms[i], MO[i], ms[j], rr);
+    arrive(ms[j], MO[j], ms[i], rr);
+  });
+}
+
+const DTS = 1 / DATA.engine.tickRate;
+
+/** Moves a member by a push; a standing one whose spot follows it (Step aside, stay) keeps the new place. */
+function apply(host: CollideHost, m: Member, mo: Motion, dx: number, dy: number) {
+  const x0 = m.x, y0 = m.y;
+  host.moveBy(m, dx, dy);
+  const d = host.world.dev;
+  const stays = d.bodies === 'sc2' ? d.sc2Idle === 'stay' : d.giveWay === 'stay';
+  if (stays && mo !== STILL && !mo.walking && !mo.busy) host.keepHere(m, m.x - x0, m.y - y0);
+}

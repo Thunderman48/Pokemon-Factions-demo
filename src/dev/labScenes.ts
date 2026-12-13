@@ -3,14 +3,15 @@
 // A scene places its squads and gives its orders through normal commands, on a fresh match with a fixed seed, so
 // it plays the same way every time it runs or restarts.
 
-export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest';
+export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
   team: number;
   /** Indices into the scene's squads; all of that team's when left out. */
   who?: number[];
-  t: 'move' | 'moveOnly' | 'attackMove';
+  t: 'move' | 'moveOnly' | 'attackMove' | 'hold';
+  /** Where to (not used by Hold). */
   x: number;
   y: number;
 }
@@ -73,6 +74,21 @@ export const LAB_SCENES: LabScene[] = [
   { id: 'corner', squads: [{ sp: 'zigzagoon', team: 0, x: 40, y: 58 }], orders: [{ team: 0, t: 'move', x: 52, y: 47 }], cam: { x: 46, y: 52, zoom: 2 } },
   // through the forest patch
   { id: 'forest', squads: [{ sp: 'eevee', team: 0, x: 40, y: 30 }], orders: [{ team: 0, t: 'move', x: 56, y: 30 }], cam: { x: 48, y: 30, zoom: 2 } },
+  // one standing squad of every Pokémon with a sprite, to compare body sizes (collision step, owner 2026-12-13)
+  {
+    id: 'sizes',
+    squads: ['eevee', 'zigzagoon', 'rattata', 'munchlax', 'porygon', 'bidoof', 'snorlax', 'kangaskhan'].map((sp, k) => ({ sp, team: 0, x: 6 + k * 3, y: 12 })),
+    orders: [],
+    cam: { x: 16.5, y: 12, zoom: 1.8 },
+  },
+  // a squad told to Move only walks into a held enemy line (enemy pushing)
+  {
+    id: 'charge',
+    squads: [{ sp: 'eevee', team: 0, x: 16, y: 58 }, ...[54, 56, 58, 60, 62].map((y) => ({ sp: 'rattata', team: 1, x: 24, y }))],
+    tough: true,
+    orders: [{ team: 1, t: 'hold', x: 0, y: 0 }, { team: 0, t: 'moveOnly', x: 32, y: 58 }],
+    cam: { x: 24, y: 58, zoom: 1.8 },
+  },
 ];
 
 export const labScene = (id: string) => LAB_SCENES.find((s) => s.id === id);

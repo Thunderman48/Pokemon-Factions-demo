@@ -9,7 +9,7 @@ const out = process.argv[3] ?? '.';
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-const errs = [], fails = [];
+const errs = [], fails = [], r = {};
 p.on('pageerror', (e) => errs.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await p.goto(url + '?play&mode=dev&lang=en');
@@ -24,7 +24,7 @@ const runTo = (tick) => pf(async (t) => {
 
 await p.click('.sb-panel .tab:has-text("LAB")');
 const scenes = await p.$$eval('.lab-scenes .opt', (bs) => bs.map((x) => x.textContent));
-if (scenes.length !== 10) fails.push(`scenes: ${scenes.length}`);
+if (scenes.length !== 12) fails.push(`scenes: ${scenes.length}`);
 if (await p.isVisible('.lab-bar')) fails.push('bar shows before the lab is used');
 await p.click('.lab-overlay .opt >> nth=0');
 
@@ -46,6 +46,25 @@ for (let k = 0; k < scenes.length; k++) {
   await p.waitForTimeout(700);
   await p.screenshot({ path: `${out}/lab-${id}.png` });
 }
+
+// OLD / NEW collision switches (movement step 2): each BODIES option on Army and Charge, sent to the simulation
+const bodyOpts = await p.$$eval('.lab-ab-bodies .opt', (bs) => bs.length);
+if (bodyOpts !== 5) fails.push(`bodies options: ${bodyOpts}`);
+for (let k = 0; k < bodyOpts; k++) {
+  await p.click(`.lab-ab-bodies .opt >> nth=${k}`);
+  for (const sc of ['army', 'charge']) {
+    await pf((id) => { const g = window['pokemon-factions']; g.lab.run(id); g.lab.paused = false; }, sc);
+    await p.waitForTimeout(1200);
+    const dev = await pf(() => window['pokemon-factions'].world.dev.bodies);
+    await p.screenshot({ path: `${out}/ab-${dev}-${sc}.png` });
+  }
+}
+r.abBodies = await pf(() => window['pokemon-factions'].world.dev.bodies);
+for (const id of ['giveWay', 'enemies', 'bodySize', 'sc2Idle']) await p.click(`.lab-ab-${id} .opt >> nth=1`);
+await p.waitForTimeout(400);
+r.abOthers = await pf(() => { const d = window['pokemon-factions'].world.dev; return [d.giveWay, d.enemies, d.bodySize, d.sc2Idle]; });
+await p.click('.lab-ab-bodies .opt >> nth=0');
+for (const id of ['giveWay', 'enemies', 'bodySize']) await p.click(`.lab-ab-${id} .opt >> nth=0`);
 
 // pause: the clock stops; step: one tick; speed ×0.25: about a quarter of the ticks
 await p.click('.lab-scenes .opt >> nth=0');
@@ -87,6 +106,6 @@ await p.waitForTimeout(300);
 if (await pf(() => window['pokemon-factions'].world.debug.size)) fails.push('overlay off still records');
 await p.screenshot({ path: `${out}/bar.png`, clip: { x: 340, y: 50, width: 340, height: 44 } });
 
-console.log(JSON.stringify({ scenes, slow, full, fails, errs }, null, 1));
+console.log(JSON.stringify({ scenes, slow, full, ...r, fails, errs }, null, 1));
 await b.close();
 process.exit(fails.length || errs.length ? 1 : 0);

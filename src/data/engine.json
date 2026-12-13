@@ -25,5 +25,25 @@
   "_recall": "Safety recall (owner, 2026-12-12): a member more than recallFarTiles' walk from its squad's centre stops fighting and walks back; if it is still that far after recallAfterSec, it is recalled into its Poké Ball and sent out at its place in the squad recallFarSec later (the length of the recall animation, vfx tuning ballSec).",
   "_movement": "Movement is round 4's (owner, 2026-12-12: the round 5–7 movement work was reverted; it is rebuilt part by part with the owner).",
   "pipsMaxMembers": 5,
-  "_pips": "Squads with more members than this (the Dev Mode trial of 15 or 20) show a count instead of pips."
+  "_pips": "Squads with more members than this (the Dev Mode trial of 15 or 20) show a count instead of pips.",
+  "bodies": {
+    "referenceSpecies": "eevee",
+    "shadowScale": [
+      0.75,
+      1,
+      1.5
+    ],
+    "coreShare": 0.5,
+    "softRate": 0.25,
+    "slide": 1,
+    "solidPasses": 8,
+    "minPushTilesPerSec": 0.1,
+    "pressureGain": 0.25,
+    "pressureDecayPerTick": 0.88,
+    "pressureFloor": 0.37,
+    "stopTiles": 0.06,
+    "restartTiles": 0.35,
+    "touch": 1.05
+  },
+  "_bodies": "Collision trials (owner, 2026-12-13; Dev Mode → LAB). Body radius = separationTiles / 2, times shadowScale by PMD shadow size (the ring sizes 6 / 8 / 12 px) or times the measured width over referenceSpecies' (src/data/bodies.json). Core + space: a solid core of coreShare × the radius. Soft spacing removes softRate of an overlap a tick; a walker that takes a whole push slides round by slide × the overlap; solid bodies are corrected solidPasses times a tick. Arrival when the spot is taken (Beyond All Reason): a walking Pokémon touching another (within touch × the two radii) whose body covers its spot counts as arrived. Anti-jitter: pushes under minPushTilesPerSec are dropped (0 A.D.); crowd pressure rises pressureGain × overlap share per contact, fades × pressureDecayPerTick (0 A.D.'s 0.6 per 0.2 s), and cuts pushes to pressureFloor at most (0 A.D.); a Pokémon stops within stopTiles of its spot and walks again only past restartTiles (round 7's anti-twitch numbers)."
 }

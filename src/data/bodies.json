@@ -1,0 +1,35 @@
+{
+  "_source": "Written by scripts/body-data.mjs from the PMD sprites: PMD shadow size (0–2) and the Idle animation's average opaque width in sprite px (all frames, all 8 directions).",
+  "eevee": {
+    "shadow": 1,
+    "widthPx": 18.38
+  },
+  "zigzagoon": {
+    "shadow": 1,
+    "widthPx": 22.13
+  },
+  "snorlax": {
+    "shadow": 2,
+    "widthPx": 23.88
+  },
+  "munchlax": {
+    "shadow": 1,
+    "widthPx": 18
+  },
+  "porygon": {
+    "shadow": 1,
+    "widthPx": 21.25
+  },
+  "rattata": {
+    "shadow": 1,
+    "widthPx": 20.56
+  },
+  "bidoof": {
+    "shadow": 1,
+    "widthPx": 20.25
+  },
+  "kangaskhan": {
+    "shadow": 2,
+    "widthPx": 27.6
+  }
+}

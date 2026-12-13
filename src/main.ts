@@ -27,10 +27,10 @@ import type { ViewCtx } from './views/View';
 import type { PackId } from './packs/types';
 import { hasPack } from './packs';
 import { labScene } from './dev/labScenes';
-import { devChoices } from './dev/devChoices';
+import { startLabScene } from './dev/labRun';
+import { devChoices, setDevChoice } from './dev/devChoices';
 import { LabBar, type LabControl } from './ui/labBar';
 import { newDebugView } from './views/debugOverlay';
-import { quant } from './sim/commands';
 
 const win = window as unknown as { __loadStep?: string; __gameStarted?: boolean; __gameReady?: boolean; __showLoadError?: (m: string) => void };
 win.__gameStarted = true;
@@ -295,20 +295,9 @@ async function main() {
       controls.setTargeting(null);
       loop.reset();
       view.clearUnits();
-      // tick 0: the Dev Mode match settings chosen now, then the squads
-      let n = 0;
-      const at = (tick: number, player: number, c: Cmd) => match.schedule({ tick, player, seq: n++, c });
-      for (const c of devChoices()) if (c.sim) at(0, 0, { t: 'sbSetDev', key: c.sim.key, value: c.sim.num ? Number(c.value) : c.value });
-      for (const q of sc.squads) at(0, q.team, { t: 'sbSpawn', species: q.sp, team: q.team, x: quant(q.x), y: quant(q.y) });
-      match.step();
-      ctx.fog.onTick();
-      // tick 1: tough squads for the fights, then the orders (the squads exist now, in the order placed)
-      const ids = match.world.squads.map((q) => q.id);
-      if (sc.tough) for (const id of ids) at(1, 0, { t: 'sbTough', squad: id });
-      for (const o of sc.orders) {
-        const squads = (o.who ?? sc.squads.map((_, k) => k)).filter((k) => sc.squads[k].team === o.team && ids[k] !== undefined).map((k) => ids[k]);
-        at(1, o.team, { t: o.t, squads, x: quant(o.x), y: quant(o.y) });
-      }
+      // the Dev Mode match settings chosen now, the squads, then their HP pools and orders (src/dev/labRun.ts)
+      const dev = devChoices().filter((c) => c.sim).map((c) => ({ key: c.sim!.key, value: c.sim!.num ? Number(c.value) : c.value }));
+      startLabScene(match, sc, dev, () => ctx.fog.onTick());
       view.setZoom(sc.cam.zoom);
       view.setCenter(sc.cam.x, sc.cam.y);
       labBar.refresh();
@@ -418,7 +407,7 @@ async function main() {
   requestAnimationFrame(frame);
 
   // for automated checks and debugging from the browser console
-  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get match() { return match; }, get fog() { return ctx.fog; }, ctx, view, switchScene, lab };
+  (window as unknown as Record<string, unknown>)['pokemon-factions'] = { get world() { return ctx.world; }, get match() { return match; }, get fog() { return ctx.fog; }, ctx, view, switchScene, lab, setDevChoice };
 }
 
 main().catch((e) => {

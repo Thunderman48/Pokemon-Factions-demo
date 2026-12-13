@@ -6,7 +6,9 @@ import type { DevKey } from '../sim/world';
 
 /** `sim`: the choice is a match setting (World.dev), sent to the simulation as a sandbox command so every
  *  browser stays in step; `num` when the setting is a number. */
-export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: DevKey; num?: boolean } }
+export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: DevKey; num?: boolean };
+  /** Shown in the LAB tab's OLD / NEW row (movement steps) instead of the DEV tab. */
+  lab?: boolean }
 
 const CHOICES: DevChoice[] = [
   // Porygon's white glowing beam with squares (owner, 2026-12-11): squares while it fires (shed, sparks) or as it
@@ -21,6 +23,13 @@ const CHOICES: DevChoice[] = [
   { id: 'treeSpeed', options: ['0.5', '0.65', '0.8'], value: '0.65', sim: { key: 'treeSpeed', num: true } },
   { id: 'forestSight', options: ['1.5', '2', '3'], value: '2', sim: { key: 'forestSight', num: true } },
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
+  // movement step 2, unit collision and spacing (owner, 2026-12-13): Old is round 4's; StarCraft II is a separate
+  // full version (its idle-ally rule couldn't be confirmed, so it is a switch too)
+  { id: 'bodies', options: ['old', 'soft', 'core', 'solid', 'sc2'], value: 'old', sim: { key: 'bodies' }, lab: true },
+  { id: 'giveWay', options: ['old', 'return', 'stay', 'round'], value: 'old', sim: { key: 'giveWay' }, lab: true },
+  { id: 'enemies', options: ['old', 'block', 'equal', 'bigger'], value: 'old', sim: { key: 'enemies' }, lab: true },
+  { id: 'bodySize', options: ['same', 'shadow', 'measured'], value: 'same', sim: { key: 'bodySize' }, lab: true },
+  { id: 'sc2Idle', options: ['stay', 'return'], value: 'stay', sim: { key: 'sc2Idle' }, lab: true },
 ];
 
 export const devChoices = () => CHOICES;
