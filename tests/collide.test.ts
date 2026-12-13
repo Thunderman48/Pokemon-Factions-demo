@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { DATA } from '../src/data';
 import { startLabScene } from '../src/dev/labRun';
 import { LAB_SCENES, type LabScene } from '../src/dev/labScenes';
-import { bodyRadius } from '../src/sim/collide';
+import { radiusOf } from '../src/sim/collide';
 import { hashWorld } from '../src/sim/hash';
 import { Match } from '../src/sim/match';
 import { buildLab } from '../src/sim/scene';
@@ -26,7 +26,7 @@ function minRatio(w: World) {
   for (let i = 0; i < ms.length; i++)
     for (let j = i + 1; j < ms.length; j++) {
       const a = ms[i], b = ms[j];
-      const r = bodyRadius(a.squad.species, w.dev.bodySize) + bodyRadius(b.squad.species, w.dev.bodySize);
+      const r = radiusOf(a.squad.species, w.dev) + radiusOf(b.squad.species, w.dev);
       min = Math.min(min, Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2) / r);
     }
   return min;
@@ -44,8 +44,9 @@ describe('collision trials', () => {
     expect(moved).toBe(0);
   });
 
-  test('Solid bodies and the StarCraft II version never overlap in a clash; Core + space keeps its core', () => {
-    for (const [bodies, floor] of [['solid', 0.85], ['sc2', 0.85], ['core', 0.4]] as const) {
+  test('Solid bodies never overlap in a clash; Core + space keeps its core', () => {
+    // (StarCraft II is rebuilt from scratch in its own tests/sc2.test.ts)
+    for (const [bodies, floor] of [['solid', 0.85], ['core', 0.4]] as const) {
       const m = run(scene('v20'), { bodies });
       let min = Infinity;
       for (let t = 0; t < 300; t++) { m.step(); if (t % 5 === 0) min = Math.min(min, minRatio(m.world)); }

@@ -7,13 +7,14 @@
 // Movement is round 4's (owner, 2026-12-12: the round 5–7 movement work was reverted; movement is being rebuilt
 // part by part with the owner). Kept from later rounds: cliff corners, trees, forest sight, the far-away recall.
 import { attackTiming, canAttack, DATA, squadSets, squadSize, type SquadSet } from '../data';
-import { cos, dist2, len, sin, TAU } from './fmath';
+import { cos, dist2, len, PI, sin, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, lineWalkable, nearestReachable, reachableCached } from './path';
 import { Rng } from './rng';
 import { SightField } from './sight';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
-import { bodyRadius, collide, type BodyModel, type BodySize, type EnemyPush, type GiveWay, type Motion, type Sc2Idle } from './collide';
+import { navMeshOf, navPath } from './navmesh';
+import { bodyRadius, collide, spriteRadius, type BodyModel, type BodySize, type EnemyPush, type GiveWay, type Motion, type Sc2Idle } from './collide';
 
 /** Ticks per second. */
 export const TICK_RATE = DATA.engine.tickRate;
@@ -229,7 +230,7 @@ export class World {
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [],
     };
-    sq.slots = this.makeSlots(count);
+    sq.slots = this.makeSlots(count, species);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
     this.squads.push(sq);
     this.squadById.set(sq.id, sq);
@@ -238,7 +239,24 @@ export class World {
 
   /** Formation offsets for a squad of `count`: a loose ring around the centre with a little jitter; bigger squads
    *  (the Dev Mode trial of 15 or 20) fill rings outward at the same spacing so they don't pile up. */
-  private makeSlots(count: number): { ox: number; oy: number }[] {
+  private makeSlots(count: number, species = ''): { ox: number; oy: number }[] {
+    // StarCraft II model (owner, 2026-12-13): bodies match the sprites and squad-mates stand touching (SC2's
+    // separation radius = radius), on a ring just wide enough, or hexagonal rings for big squads
+    if (this.dev.bodies === 'sc2') {
+      const br = spriteRadius(species), out: { ox: number; oy: number }[] = [];
+      if (count === 1) return [{ ox: 0, oy: 0 }];
+      if (count <= DATA.engine.ringMaxMembers) {
+        const rr = br / sin(PI / count); // neighbours on the ring are 2 radii apart
+        for (let k = 0; k < count; k++) { const a = (k / count) * TAU; out.push({ ox: cos(a) * rr, oy: sin(a) * rr }); }
+        return out;
+      }
+      out.push({ ox: 0, oy: 0 });
+      for (let ring = 1; out.length < count; ring++) {
+        const n = Math.min(6 * ring, count - out.length);
+        for (let k = 0; k < n; k++) { const a = (k / n) * TAU; out.push({ ox: cos(a) * 2 * br * ring, oy: sin(a) * 2 * br * ring }); }
+      }
+      return out;
+    }
     const r = DATA.engine.clusterRadiusTiles;
     const slots: { ox: number; oy: number }[] = [];
     if (count <= DATA.engine.ringMaxMembers) {
@@ -277,6 +295,8 @@ export class World {
     else if (key === 'trunkSize' && typeof value === 'number' && value >= 0 && value <= 0.45) this.dev.trunkSize = value;
     else if (typeof value === 'string' && DEV_OPTIONS[key as DevKey]?.includes(value)) {
       (this.dev as unknown as Record<string, string>)[key] = value;
+      // the StarCraft II model spaces squads by body size (and back): new places for everyone
+      if (key === 'bodies') for (const sq of this.squads) sq.slots = this.makeSlots(sq.slots.length, sq.species);
       // a change of model starts everyone afresh (nobody keeps a stop, a pushed-to place or crowd pressure)
       for (const m of this.members) { m.stopped = false; m.pressure = 0; m.ox = 0; m.oy = 0; }
     }
@@ -286,7 +306,7 @@ export class World {
     const frac = sq.hp / sq.maxHp;
     sq.maxHp = count * C.memberHp;
     sq.hp = sq.maxHp * frac;
-    sq.slots = this.makeSlots(count);
+    sq.slots = this.makeSlots(count, sq.species);
     sq.away = []; // recalled members come back with the others below
     const alive = Math.min(count, Math.ceil(sq.hp / C.memberHp));
     // the extra members go back to their balls; the kept ones take the first places
@@ -333,12 +353,15 @@ export class World {
       const dest = nearestReachable(this.map, mask, x, y, used);
       if (!dest) continue;
       used.add(dest.j * this.map.n + dest.i);
-      const path = findPath(this.map, si, sj, dest.i, dest.j, this.treeCost());
-      if (!path) continue;
       // finish at the exact click point when the squad is the one that got the clicked tile (the tile as the rules
       // see it: a click on a cliff's cut-off corner is low ground)
       const [ci, cj] = this.map.tileAt(x, y);
-      if (dest.i === ci && dest.j === cj && path.length) path[path.length - 1] = { x, y };
+      const exact = dest.i === ci && dest.j === cj;
+      const path = this.dev.bodies === 'sc2'
+        ? this.sc2Path(sq, sq.x, sq.y, exact ? x : dest.i + 0.5, exact ? y : dest.j + 0.5)
+        : findPath(this.map, si, sj, dest.i, dest.j, this.treeCost());
+      if (!path) continue;
+      if (exact && path.length) path[path.length - 1] = { x, y };
       sq.path = path;
       set(sq, { x: dest.i + 0.5, y: dest.j + 0.5 });
     }
@@ -433,7 +456,9 @@ export class World {
     const [si, sj] = this.map.tileAt(sq.x, sq.y);
     const mask = reachableCached(this.map, si, sj);
     const dest = nearestReachable(this.map, mask, target.x, target.y);
-    sq.path = dest ? findPath(this.map, si, sj, dest.i, dest.j, this.treeCost()) ?? [] : [];
+    sq.path = !dest ? [] : this.dev.bodies === 'sc2'
+      ? this.sc2Path(sq, sq.x, sq.y, dest.i + 0.5, dest.j + 0.5) ?? []
+      : findPath(this.map, si, sj, dest.i, dest.j, this.treeCost()) ?? [];
     sq.repathAt = this.tick + DATA.engine.repathTicks;
   }
 
@@ -860,13 +885,26 @@ export class World {
 
   private walk(sq: Squad) {
     let step = sq.speed * DT * this.ground(sq.x, sq.y);
+    let reached = false;
     while (step > 0 && sq.path.length) {
       const p = sq.path[0];
       const dx = p.x - sq.x, dy = p.y - sq.y;
       const d = len(dx, dy);
-      if (d <= step) { sq.x = p.x; sq.y = p.y; sq.path.shift(); step -= d; }
+      if (d <= step) { sq.x = p.x; sq.y = p.y; sq.path.shift(); step -= d; reached = true; }
       else { sq.x += (dx / d) * step; sq.y += (dy / d) * step; step = 0; }
     }
+    // StarCraft II keeps only the next two steps of a plan and plans again as it goes (GDC 2011): each time a step is
+    // reached, the rest of the way to the goal is planned afresh from here
+    if (reached && this.dev.bodies === 'sc2' && sq.path.length > 1) {
+      const goal = sq.path[sq.path.length - 1];
+      const p = this.sc2Path(sq, sq.x, sq.y, goal.x, goal.y);
+      if (p) sq.path = p;
+    }
+  }
+
+  /** StarCraft II model: a path on the navigation mesh for the squad's body (owner, 2026-12-13), or null. */
+  private sc2Path(sq: Squad, x0: number, y0: number, x1: number, y1: number): { x: number; y: number }[] | null {
+    return navPath(navMeshOf(this.map), x0, y0, x1, y1, spriteRadius(sq.species), this.treeCost());
   }
 
   private stepMember(m: Member) {
@@ -995,7 +1033,11 @@ export class World {
         let [gi, gj] = map.tileAt(tx, ty);
         // a spot it can't reach (another level): head for the squad centre instead
         if (!map.walkable(gi, gj) || (map.conn(gi, gj) & map.conn(si, sj)) === 0) [gi, gj] = map.tileAt(m.squad.x, m.squad.y);
-        const p = findPath(map, si, sj, gi, gj, this.treeCost());
+        // StarCraft II model: its own path on the navigation mesh, to the spot itself when the spot is reachable
+        const [spi, spj] = map.tileAt(tx, ty), onSpot = spi === gi && spj === gj;
+        const p = this.dev.bodies === 'sc2'
+          ? navPath(navMeshOf(map), m.x, m.y, onSpot ? tx : gi + 0.5, onSpot ? ty : gj + 0.5, spriteRadius(m.squad.species), this.treeCost())
+          : findPath(map, si, sj, gi, gj, this.treeCost());
         m.nav = p && p.length ? p : [];
         // start from where it stands: skip to the farthest waypoint it can walk to straight away
         for (let k = m.nav.length - 1; k > 0; k--) if (lineWalkable(map, m.x, m.y, m.nav[k].x, m.nav[k].y, 0)) { m.nav.splice(0, k); break; }

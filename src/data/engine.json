@@ -45,5 +45,13 @@
     "restartTiles": 0.35,
     "touch": 1.05
   },
-  "_bodies": "Collision trials (owner, 2026-12-13; Dev Mode → LAB). Body radius = separationTiles / 2, times shadowScale by PMD shadow size (the ring sizes 6 / 8 / 12 px) or times the measured width over referenceSpecies' (src/data/bodies.json). Core + space: a solid core of coreShare × the radius. Soft spacing removes softRate of an overlap a tick; a walker that takes a whole push slides round by slide × the overlap; solid bodies are corrected solidPasses times a tick. Arrival when the spot is taken (Beyond All Reason): a walking Pokémon touching another (within touch × the two radii) whose body covers its spot counts as arrived. Anti-jitter: pushes under minPushTilesPerSec are dropped (0 A.D.); crowd pressure rises pressureGain × overlap share per contact, fades × pressureDecayPerTick (0 A.D.'s 0.6 per 0.2 s), and cuts pushes to pressureFloor at most (0 A.D.); a Pokémon stops within stopTiles of its spot and walks again only past restartTiles (round 7's anti-twitch numbers)."
+  "_bodies": "Collision trials (owner, 2026-12-13; Dev Mode → LAB). Body radius = separationTiles / 2, times shadowScale by PMD shadow size (the ring sizes 6 / 8 / 12 px) or times the measured width over referenceSpecies' (src/data/bodies.json). Core + space: a solid core of coreShare × the radius. Soft spacing removes softRate of an overlap a tick; a walker that takes a whole push slides round by slide × the overlap; solid bodies are corrected solidPasses times a tick. Arrival when the spot is taken (Beyond All Reason): a walking Pokémon touching another (within touch × the two radii) whose body covers its spot counts as arrived. Anti-jitter: pushes under minPushTilesPerSec are dropped (0 A.D.); crowd pressure rises pressureGain × overlap share per contact, fades × pressureDecayPerTick (0 A.D.'s 0.6 per 0.2 s), and cuts pushes to pressureFloor at most (0 A.D.); a Pokémon stops within stopTiles of its spot and walks again only past restartTiles (round 7's anti-twitch numbers).",
+  "sc2": {
+    "tilePx": 16,
+    "alliedPushOne": [
+      "snorlax",
+      "kangaskhan"
+    ]
+  },
+  "_sc2": "StarCraft II model (owner, 2026-12-13; Dev Mode → LAB → Bodies → StarCraft II). Bodies match the sprites: radius = half the sprite's measured body width (src/data/bodies.json, sprite px), in tiles on the ground plane, where one tile of distance across the screen is √2 × tilePx px. Squad members stand touching (SC2: separation radius = radius). alliedPushOne: Pokémon with SC2's allied push priority 1 (they shove even busy allies aside while walking; Blizzard patches 5.0.14 / 5.0.15): Snorlax and Kangaskhan for now (owner); Ursaluna is planned as 'massive' with priority 1 later."
 }

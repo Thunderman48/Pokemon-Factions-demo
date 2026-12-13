@@ -1,5 +1,48 @@
 # View style comparison
 
+## StarCraft II rebuild, checkpoint A (2026-12-13): sprite-sized bodies, hit boxes, navmesh paths
+
+You asked for StarCraft II's collision and pathfinding redone from scratch, from real sources. The research and the approved plan are in the plan file; the sources are listed below.
+
+**Built (LAB → Bodies → StarCraft II):**
+- **Bodies match the sprites:**
+  - The radius is half the sprite's measured body width, in tiles on the ground: Eevee 0.41, Zigzagoon 0.49, Snorlax 0.53, Kangaskhan 0.61 (about twice the old 0.21).
+  - Squad-mates stand touching, on a ring just wide enough (StarCraft II's separation radius equals the body radius).
+- **Overlay:**
+  - A new **Hit boxes** layer draws each Pokémon's body box in red, like your StarCraft screenshot (the box a tap selects).
+  - **Bodies** draws the real ground circle.
+  - A new **Navmesh** layer (off by default) draws the navigation mesh in green, with walls thicker.
+- **Navigation mesh** (`src/sim/navmesh.ts`), as StarCraft II plans paths (Blizzard GDC 2011):
+  - **Walls:** wherever walking stops (rock, water, the map's edge, cliffs between levels that don't connect, including the cut cliff corners). Forest borders are edges too.
+  - **Triangulation:** an exact Delaunay triangulation of the wall corners, with walls restored by edge flips; only the walkable triangles are kept.
+  - **Paths:** A* over triangles (skipping gaps narrower than the body), then the funnel algorithm with wall corners kept a body's radius away (jdxdev's widened corners).
+  - **Re-planning:** a squad plans again each time it reaches a step, which is StarCraft II's "keep the next two steps".
+  - **Build time:** 12 ms for the Lab map, 29 ms for the main map, 95 ms for a 128 test map. Every browser builds the same mesh.
+- **Not changed yet:** steering, collision, destinations and melee hold. They come in checkpoint B; StarCraft II still uses the old step-2 push rules until then.
+
+**Tests:** new `tests/navmesh.test.ts` (5 tests):
+- the mesh covers the walkable ground exactly;
+- paths through the gap, round the plateau corner, up the ramp and through the forest stay on the ground and keep the radius from walls (within 0.06 tiles);
+- a body too wide for the 1-tile gap goes round the wall;
+- no path into rock or onto the plateau except by the ramp;
+- the same mesh every time.
+
+98 tests pass. The `lab` and `sandbox` checks pass with no errors.
+
+**Sources used for the rebuild:**
+
+| Source | What it gave |
+| --- | --- |
+| Blizzard's GDC 2011 talk "AI Navigation: It's Not a Solved Problem – Yet", via a Game Development Stack Exchange answer by someone who watched it | The three stages; navmesh A* + funnel; two-step plans; the steering list; the avoidance rules; own destinations; the push rules |
+| jdxdev's RTS posts | The radius-widened funnel corners from the same talk |
+| Team Liquid "The Mechanics of SC2 Part 1" | Steering sensors; overlap allowed in the worst case; the magic box |
+| Liquipedia "Automatic Targeting" | Targeting |
+| The SMAClite thesis | Edge-to-edge range; 16 steps a second |
+| SC2 `UnitData.xml` | Radius, separation radius, push priority, lateral acceleration |
+| Blizzard patches 5.0.14 / 5.0.15 | Allied push priority |
+
+The GDC video itself is members-only.
+
 ## Movement step 2 (2026-12-13): unit collision and spacing — trials in the LAB tab
 
 Every new behaviour sits behind a switch in **Dev Mode → LAB → OLD / NEW**. **Old** (round 4) stays the default until you pick, so the game is unchanged: all earlier tests pass with the same results.

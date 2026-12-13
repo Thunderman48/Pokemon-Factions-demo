@@ -80,11 +80,14 @@ export class GameMap {
   readonly building: Int16Array;
   readonly ramps: Ramp[] = [];
   readonly buildings: Building[] = [];
+  /** Bumped whenever walkable ground changes (a building, a ramp), so the navigation mesh is rebuilt. */
+  navVersion = 0;
   /** Cached cliff cuts (see freezeCuts); null while the map is still being edited. */
   private cuts: Int8Array | null = null;
 
   /** Renderers call this once the map is final: cliff cuts are then looked up instead of recomputed. */
   freezeCuts() {
+    this.navVersion++;
     this.cuts = null;
     const c = new Int8Array(this.n * this.n);
     for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) c[this.idx(i, j)] = this.cliffCut(i, j);
@@ -329,6 +332,7 @@ export class GameMap {
   }
 
   addBuilding(b: Omit<Building, 'id'>): Building {
+    this.navVersion++;
     const nb: Building = { ...b, id: this.buildings.length };
     for (let j = b.y; j < b.y + b.h; j++)
       for (let i = b.x; i < b.x + b.w; i++) {
@@ -342,6 +346,7 @@ export class GameMap {
   }
 
   addRamp(r: Ramp) {
+    this.navVersion++;
     const ri = this.ramps.length;
     this.ramps.push(r);
     for (let j = r.y0; j <= r.y1; j++) for (let i = r.x0; i <= r.x1; i++) {

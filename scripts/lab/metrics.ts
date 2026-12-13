@@ -4,7 +4,7 @@
 import { DATA } from '../../src/data';
 import { startLabScene } from '../../src/dev/labRun';
 import { LAB_SCENES } from '../../src/dev/labScenes';
-import { bodyRadius } from '../../src/sim/collide';
+import { radiusOf } from '../../src/sim/collide';
 import { Match } from '../../src/sim/match';
 import { buildLab } from '../../src/sim/scene';
 import type { DevKey } from '../../src/sim/world';
@@ -41,11 +41,11 @@ for (const dev of combos) {
         const l = last.get(a.id);
         if (l && sp > 0.002 && l[2] > 0.002 && (vx * l[0] + vy * l[1]) / (sp * l[2]) < -0.2) flips++;
         last.set(a.id, [vx, vy, sp]);
-        const ra = bodyRadius(a.squad.species, w.dev.bodySize);
+        const ra = radiusOf(a.squad.species, w.dev);
         for (let j = i + 1; j < ms.length; j++) {
           const b = ms[j], dx = a.x - b.x, dy = a.y - b.y;
           if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) continue;
-          const r = ra + bodyRadius(b.squad.species, w.dev.bodySize), d = Math.sqrt(dx * dx + dy * dy);
+          const r = ra + radiusOf(b.squad.species, w.dev), d = Math.sqrt(dx * dx + dy * dy);
           if (d < r) overlapT++;
           if (d < r * 0.5) deep++;
           if (d / r < minRatio) minRatio = d / r;

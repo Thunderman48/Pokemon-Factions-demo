@@ -3,7 +3,8 @@
 // squads, orders and fixed seed as the LAB buttons); the clock is paused and the match stepped directly, one frame
 // every 2 ticks, so a clip shows the same motion whatever the speed of the headless browser. Plays at real speed.
 // Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix] [--overlay] [choice=value ...] [scene ...]
-//   (no scenes: all of them; choice=value sets a Dev Mode / LAB choice first, e.g. bodies=sc2 bodySize=shadow)
+//   (no scenes: all of them; choice=value sets a Dev Mode / LAB choice first, e.g. bodies=sc2 bodySize=shadow;
+//    layers=navmesh,hitboxes shows only those overlay layers)
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -32,7 +33,11 @@ for (const id of scenes) {
     const g = window['pokemon-factions'];
     g.ctx.dmgNumbers = 'off';
     g.ctx.debug.on = overlay;
-    for (const [k, v] of choices) g.setDevChoice(k, v);
+    for (const [k, v] of choices) {
+      // layers=a,b: only these overlay layers; anything else is a Dev Mode / LAB choice
+      if (k === 'layers') for (const l of Object.keys(g.ctx.debug.layers)) g.ctx.debug.layers[l] = v.split(',').includes(l);
+      else g.setDevChoice(k, v);
+    }
     g.lab.run(id);
     g.lab.paused = true;
   }, { id, overlay, choices });

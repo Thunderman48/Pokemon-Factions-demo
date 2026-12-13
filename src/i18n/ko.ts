@@ -431,9 +431,11 @@ export const ko: Strings = {
     overlay: '오버레이',
     layersLabel: '레이어',
     layers: {
-      bodies: '몸', spots: '자리', targets: '목표', paths: '짧은 경로', speed: '속도', pushes: '밀림', squads: '부대',
+      navmesh: '내비메시', hitboxes: '히트박스', bodies: '몸', spots: '자리', targets: '목표', paths: '짧은 경로', speed: '속도', pushes: '밀림', squads: '부대',
     } as Record<string, string>,
     legend: {
+      navmesh: '스타크래프트 II 내비게이션 메시: 삼각형들 (벽은 굵게)',
+      hitboxes: '히트박스: 화면 속 몸의 상자 (탭으로 선택되는 범위)',
       bodies: '몸 원 (크기; 중심 + 간격: 안쪽의 단단한 중심; 점: 자리에 멈춤)',
       spots: '가려는 곳과 그곳까지의 선',
       targets: '노리는 적',

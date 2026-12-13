@@ -430,9 +430,11 @@ export const en = {
     overlay: 'OVERLAY',
     layersLabel: 'LAYERS',
     layers: {
-      bodies: 'Bodies', spots: 'Spots', targets: 'Targets', paths: 'Short paths', speed: 'Speed', pushes: 'Pushes', squads: 'Squads',
+      navmesh: 'Navmesh', hitboxes: 'Hit boxes', bodies: 'Bodies', spots: 'Spots', targets: 'Targets', paths: 'Short paths', speed: 'Speed', pushes: 'Pushes', squads: 'Squads',
     } as Record<string, string>,
     legend: {
+      navmesh: 'StarCraft II navigation mesh: its triangles (walls thicker)',
+      hitboxes: 'Hit box: the body\'s box on screen (what a tap selects)',
       bodies: 'Body circle (its size; Core + space: the solid core inside; a dot: stopped on its spot)',
       spots: 'Where it is heading, and the line to it',
       targets: 'The enemy it is going for',

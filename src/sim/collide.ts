@@ -8,6 +8,7 @@
 // Moves go through the world's tryMove, so walls and cliffs stop a push.
 import { DATA } from '../data';
 import bodies from '../data/bodies.json';
+import { SQRT2 } from './fmath';
 import type { Member, World } from './world';
 
 const E = DATA.engine;
@@ -33,9 +34,21 @@ export function bodyRadius(species: string, size: BodySize): number {
   return base * (b.widthPx / REF.widthPx);
 }
 
-/** StarCraft II's "allied push priority 1" (Thor, Ultralisk, Siege Tank): for now every large body (owner,
- *  2026-12-13), i.e. a large PMD shadow, while sizes come from the sprites. */
-export const bulky = (species: string, size: BodySize) => size !== 'same' && (info(species)?.shadow ?? 1) >= 2;
+/** StarCraft II model: the body matches the sprite (owner, 2026-12-13). The sprite's measured body width in px, on
+ *  the ground plane: a tile is drawn 2 × tilePx wide along its diagonal, so 1 tile of distance across the screen is
+ *  √2 × tilePx px; radius = half the width. */
+export function spriteRadius(species: string): number {
+  const b = info(species) ?? REF;
+  return b.widthPx / 2 / (SQRT2 * DATA.engine.sc2.tilePx);
+}
+
+/** A member's body radius under the current options: the sprite's in the StarCraft II model, else BODY SIZE's. */
+export const radiusOf = (species: string, d: { bodies: BodyModel; bodySize: BodySize }) =>
+  d.bodies === 'sc2' ? spriteRadius(species) : bodyRadius(species, d.bodySize);
+
+/** StarCraft II's "allied push priority 1" (Thor, Ultralisk, Siege Tank: they shove even busy allies aside while
+ *  walking): the species listed in engine.sc2.alliedPushOne (owner, 2026-12-13: Snorlax and Kangaskhan for now). */
+export const bulky = (species: string, _size?: BodySize) => (DATA.engine.sc2.alliedPushOne as string[]).includes(species);
 
 /** What a member did this tick, worked out in stepMember before the collision pass. */
 export interface Motion {
@@ -145,7 +158,7 @@ export function collide(host: CollideHost) {
   MO.length = N;
   for (let i = 0; i < N; i++) {
     const m = ms[i];
-    R[i] = bodyRadius(m.squad.species, d.bodySize);
+    R[i] = radiusOf(m.squad.species, d);
     K[i] = bulky(m.squad.species, d.bodySize) ? 1 : 0;
     MO[i] = host.motion.get(m.id) ?? STILL;
   }

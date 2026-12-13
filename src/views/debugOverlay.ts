@@ -4,18 +4,19 @@
 import { Graphics } from 'pixi.js';
 import { DATA } from '../data';
 import type { Projection } from '../geo/projection';
-import { bodyRadius } from '../sim/collide';
+import { radiusOf } from '../sim/collide';
+import { navMeshOf } from '../sim/navmesh';
 import { DT, type World } from '../sim/world';
 import type { ViewCtx } from './View';
 
-export const DEBUG_LAYERS = ['bodies', 'spots', 'targets', 'paths', 'speed', 'pushes', 'squads'] as const;
+export const DEBUG_LAYERS = ['navmesh', 'hitboxes', 'bodies', 'spots', 'targets', 'paths', 'speed', 'pushes', 'squads'] as const;
 export type DebugLayer = (typeof DEBUG_LAYERS)[number];
 export interface DebugView { on: boolean; layers: Record<DebugLayer, boolean> }
-export const newDebugView = (): DebugView => ({ on: false, layers: Object.fromEntries(DEBUG_LAYERS.map((l) => [l, true])) as Record<DebugLayer, boolean> });
+export const newDebugView = (): DebugView => ({ on: false, layers: Object.fromEntries(DEBUG_LAYERS.map((l) => [l, l !== 'navmesh'])) as Record<DebugLayer, boolean> });
 
-/** The owner's colours (2026-12-13). */
+/** The owner's colours (2026-12-13); hit boxes red like the owner's StarCraft screenshot. */
 export const DEBUG_COLORS: Record<DebugLayer, number> = {
-  bodies: 0xffffff, spots: 0xffe040, targets: 0xff3030, paths: 0x30e8ff, speed: 0x40e040, pushes: 0xff9020, squads: 0x4080ff,
+  navmesh: 0x30d050, hitboxes: 0xff2020, bodies: 0xffffff, spots: 0xffe040, targets: 0xff3030, paths: 0x30e8ff, speed: 0x40e040, pushes: 0xff9020, squads: 0x4080ff,
 };
 /** Arrows (speed, push) show where the member would be after this many seconds at that rate. */
 const ARROW_SEC = 0.5;
@@ -52,6 +53,23 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
     g.poly(pts).stroke({ color, width: width * px, alpha });
   };
 
+  if (L.navmesh) {
+    // the StarCraft II model's navigation mesh: its triangles in thin green, walls thicker, each drawn at the height of
+    // the triangle's ground
+    const nm = navMeshOf(map);
+    for (let t = 0; t < nm.tv.length / 3; t++) {
+      const v0 = nm.tv[3 * t], v1 = nm.tv[3 * t + 1], v2 = nm.tv[3 * t + 2];
+      const z = map.heightAt((nm.vx[v0] + nm.vx[v1] + nm.vx[v2]) / 3, (nm.vy[v0] + nm.vy[v1] + nm.vy[v2]) / 3);
+      for (let e = 0; e < 3; e++) {
+        const a0 = nm.tv[3 * t + e], b0 = nm.tv[3 * t + (e + 1) % 3];
+        const wall = nm.tw[3 * t + e] === 1;
+        if (!wall && a0 > b0) continue; // shared edges once
+        // a dark underline so the green reads on grass
+        line(nm.vx[a0], nm.vy[a0], z, nm.vx[b0], nm.vy[b0], z, 0x000000, wall ? 4 : 2.5, 0.35);
+        line(nm.vx[a0], nm.vy[a0], z, nm.vx[b0], nm.vy[b0], z, C.navmesh, wall ? 2 : 1.2, wall ? 1 : 0.8);
+      }
+    }
+  }
   if (L.squads)
     for (const sq of w.squads) {
       if (sq.path.length) {
@@ -84,8 +102,16 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
       const e = w.memberById.get(m.targetId);
       if (e) line(x, y, z, e.px + (e.x - e.px) * a, e.py + (e.y - e.py) * a, e.pz + (e.z - e.pz) * a, C.targets, 1.5, 0.9);
     }
+    if (L.hitboxes) {
+      // the sprite's body box round its feet (the box a tap selects it with), like StarCraft's unit boxes
+      const box = ctx.sprites[m.squad.species]?.box;
+      if (box) {
+        const [fx, fy] = at(x, y, z);
+        g.rect(fx + box.left, fy + box.top, box.right - box.left, box.bottom - box.top).stroke({ color: C.hitboxes, width: 1.5 * px, alpha: 0.9 });
+      }
+    }
     if (L.bodies) {
-      const r = bodyRadius(m.squad.species, w.dev.bodySize);
+      const r = radiusOf(m.squad.species, w.dev);
       ring(x, y, z, r, C.bodies, 1.5, 0.8);
       // Core + space: the solid core too; a Pokémon that has stopped on its spot gets a dot
       if (w.dev.bodies === 'core') ring(x, y, z, r * DATA.engine.bodies.coreShare, C.bodies, 1, 0.5);
