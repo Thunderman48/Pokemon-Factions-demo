@@ -102,11 +102,13 @@ export class SandboxPanel {
     this.refresh();
   }
 
-  private row(page: HTMLElement, label: string, title?: string) {
+  /** A labelled row; `short`: a very short line under the label, shown always (tooltips never show on a tablet). */
+  private row(page: HTMLElement, label: string, title?: string, short?: string) {
     const r = el('div', 'row');
     const l = el('span', 'label', label);
     if (title) l.title = title;
     r.appendChild(l);
+    if (short) r.appendChild(el('div', 'sb-short', short));
     page.appendChild(r);
     return r;
   }
@@ -262,13 +264,13 @@ export class SandboxPanel {
     p.appendChild(el('div', 'sb-note', TEXT.sb.devNote));
     for (const c of devChoices()) {
       if (c.lab) continue;
-      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id);
+      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, undefined, TEXT.sb.devShort[c.id]);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
         this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o);
     }
     // one squad of every Pokémon that can attack, facing an enemy row, to compare every move at once
-    const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong);
+    const rt = this.row(p, TEXT.sb.testFight, TEXT.sb.testFightLong, TEXT.sb.devShort.testFight);
     this.opt(rt, TEXT.sb.testFightBtn, () => this.testFight(), undefined, TEXT.sb.testFightLong);
     this.syncDev();
   }
@@ -283,11 +285,15 @@ export class SandboxPanel {
     rs.classList.add('lab-scenes');
     for (const sc of LAB_SCENES)
       this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id), () => lab?.scene === sc.id, TEXT.lab.scenesLong[sc.id]);
+    // the scene playing, in a very short line
+    const ss = el('div', 'sb-short lab-scene-short');
+    p.appendChild(ss);
+    this.actives.push(() => { ss.textContent = lab?.scene ? TEXT.lab.sceneShort[lab.scene] ?? '' : ''; });
     p.appendChild(el('div', 'sb-sub label', TEXT.lab.ab));
     p.appendChild(el('div', 'sb-note', TEXT.lab.abNote));
     for (const c of devChoices()) {
       if (!c.lab) continue;
-      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, TEXT.lab.switchLong[c.id]);
+      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, TEXT.lab.switchLong[c.id], TEXT.lab.rowShort[c.id]);
       r.classList.add('sb-dev-row', `lab-ab-${c.id}`);
       for (const o of c.options)
         this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o, TEXT.lab.optionLong[`${c.id}.${o}`]);

@@ -43,6 +43,11 @@ const CHOICES: DevChoice[] = [
   { id: 'sc2Blocked', options: ['1', '0', '2'], value: '1', sim: { key: 'sc2Blocked', num: true }, lab: true },
   { id: 'sc2Range', options: ['edge', 'centre'], value: 'edge', sim: { key: 'sc2Range' }, lab: true },
   { id: 'sc2Melee', options: ['0.1', '0.5', '1'], value: '0.1', sim: { key: 'sc2Melee', num: true }, lab: true },
+  // a melee unit standing blocked behind allies goes round (owner, 2026-12-14): how much longer its walk may be
+  { id: 'sc2GoRound', options: ['12', '0', '6', '20'], value: '12', sim: { key: 'sc2GoRound', num: true }, lab: true },
+  { id: 'sc2RoundPast', options: ['edge', 'push'], value: 'edge', sim: { key: 'sc2RoundPast' }, lab: true },
+  // how a group ordered together walks (owner, 2026-12-14: "too loose, doesn't group up")
+  { id: 'sc2GroupWalk', options: ['own', 'closer', 'ball'], value: 'own', sim: { key: 'sc2GroupWalk' }, lab: true },
 ];
 
 export const devChoices = () => CHOICES;

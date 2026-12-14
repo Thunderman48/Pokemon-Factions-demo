@@ -205,8 +205,11 @@ export function collide(host: CollideHost) {
     }
   };
   /** Calls fn for every pair i < j closer than (R[i] + R[j]) × scale, with the unit vector n from j to i. */
+  // (cells far enough round for the biggest pair: two bodies over a tile across together can sit two cells apart)
+  let rmax = 0;
+  for (let i = 0; i < N; i++) rmax = Math.max(rmax, R[i]);
   const pairs = (scale: number, fn: (i: number, j: number, dd: number, nx: number, ny: number, r: number) => void) => {
-    const cells = 1;
+    const cells = Math.max(1, Math.ceil(2 * rmax * scale));
     for (let i = 0; i < N; i++) {
       const a = ms[i];
       const ci = Math.floor(a.x), cj = Math.floor(a.y);

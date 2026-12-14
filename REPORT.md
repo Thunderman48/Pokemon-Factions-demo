@@ -1,5 +1,56 @@
 # View style comparison
 
+## StarCraft II model, round 4 (2026-12-14): going round, big clashes, group walk, short descriptions
+
+The owner: in fights units just stand behind their allies; group movement is still rusty and too loose; when very many
+units clash, some start moving the other way; and very small descriptions for the LAB and DEV features. Answers:
+standing is **in fights**; group walk as **Dev Mode rows**; descriptions as **small visible text** (tooltips never
+show on an iPad).
+
+| Cause found (measured) | Fix |
+| --- | --- |
+| **Walking the other way, normal fights**: personal space takes away the part of a step toward one neighbour after another; taken in turn, those cuts can leave a step pointing backward, away from the target (16 Pokémon in 40 v 40 walked visibly away for half a second) | A step never points back from where it is going: what is left slides sideways or waits. 0 walk away with going round off |
+| **Walking the other way, big clashes** (40 v 40 with "All 20": 1,600 Pokémon): the scenes were laid out for normal squads, so 20-member squads appeared inside each other (482 of 800 deep in Army on the first tick) and burst apart; members pushed over 8 tiles from their squad were recalled | Lab scenes spread their squads out to fit the squad set chosen in DEV (where they are sent stays the same). Army with "All 20": 0 deep at the start, all 800 arrive and settle in 16 s, nobody recalled |
+| **Crowds packing tighter and tighter** (big clash: own steps added 21 tiles of overlap a tick): a Pokémon wanting to walk but blocked counted as idle, so walkers stepped into it; and followers counted on the ally ahead moving away at its full speed | An ally standing blocked for more than a tick is stopped for, like one holding ground; followers count on half the ally's speed (`trustAhead`). Big clash: standing overlap 409 → 17 tiles, deep 1,104 → 115 |
+| Collision grid one tile round: two big bodies (Kangaskhan 0.61) could sit two cells apart and be missed | The grid looks as far round as the biggest pair needs |
+| **Standing behind allies in fights** (72 % of 40 v 40's fighting time): a blocked melee unit waited for a gap | New LAB row **SC2 go round**: after half a second blocked, it searches a short path round the fighters (a half-tile grid round it; walls: enemies, allies fighting, on Hold or blocked) to the nearest enemy with room left round it, if that walk is at most +N tiles longer than the way to its target, and walks it. Row **SC2 go round past**: waiting allies are walls (the crowd peels off from its edge, clean) or are pushed through (more reach an enemy, but the crowd shoves) |
+| **Too loose / doesn't group up**: each squad walks its own path from where it stands, so a group keeps its starting spread until the end | New LAB row **SC2 group walk**: *Own paths* (as before), *Squads closer* (squad-mates drawn in to half their spacing while walking, opening out over the last 2 tiles), *One ball* (the whole order walks as its packed ball, the shape it stands in at the end: one shared path, every squad's centre on it moved by its place in the ball, at the group's slowest pace; it sets off at once and gathers on the move, because waiting to gather kept retreating units in the fight) |
+| Descriptions only as tooltips | A very short line in small text under every DEV and LAB row, and under the scene grid for the scene playing (en and ko); tooltips stay |
+
+**Measurements** (`swarm.ts`, `metrics.ts`):
+
+| 40 v 40 | standing behind allies | walking away from their target | width (start 31) |
+| --- | --- | --- | --- |
+| Go round off | 72 % of fighting time | 0 | 36 |
+| +6 tiles, walls | 67 % | 3 | 42 |
+| **+12 tiles, walls (default)** | 60 % | 6 | 42 |
+| +20 tiles, walls | 57 % | 6 | 45 |
+| +20 tiles, push through | 32 % | 17 | 44 |
+
+With going round on, the units counted as walking away are mostly ones walking their path round the fight. With
+equal armies the front fills the whole width, so most of the rest can only reach the enemy by going round the ends of
+the line; the further they may go, the more fight and the wider the line gets (the "tide" the owner disliked earlier).
+
+| Group walk (Army) | slow (< half speed) | stop-starts / s | all arrived |
+| --- | --- | --- | --- |
+| Own paths | 3 % | 0.06 | 8.9 s |
+| Squads closer | 4 % | 0.12 | 10.0 s |
+| One ball | 5 % | 0.12 | 8.9 s |
+
+Before this round, Army arrived in 12.1 s and Crowd move in 19.4 s; now 8.9 s both. Collision (default settings):
+Army 0.8 % overlap, 1.2 reversals/s, settled 9.2 s; 20 v 20 0 % overlap, 0.8 reversals/s (settles at 24.6 s, because
+units keep going round); Charge, Late arrival, Push clean. Retreat 28/28 out, Shove 0 shoved, Crowd move starts
+together.
+
+**Open:** a melee squad shot at by a Porygon from 5 tiles fights back only if the Porygon is within its 6-tile chase
+walk; in Ambush the Porygons now stop 0.4 tiles further back (6.4 tiles' walk), so the Zigzagoons don't answer. Before
+this round it was exactly 6, so it only just answered. Whether a Pokémon hit from out of reach should go after its
+attacker is the owner's open question; the ambush test now checks melee only until then. The "Big clash" scene in the
+plan isn't a separate scene: 40 v 40 with DEV → Squad sizes → All 20 is it, now that scenes fit big squads.
+
+**Working values** (engine.json, for the owner to check): default go round +12 tiles with waiting allies as walls,
+blocked for 0.5 s before going round, followers trust half the ally's speed, squads closer draws to half spacing.
+
 ## StarCraft II model: upright hit box removed (2026-12-14)
 
 The owner asked to remove the upright sprite hit box. The ground circle is now the StarCraft II model's only hit box,

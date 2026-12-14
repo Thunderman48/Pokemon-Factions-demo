@@ -7,7 +7,7 @@
 // Movement is round 4's (owner, 2026-12-12: the round 5–7 movement work was reverted; movement is being rebuilt
 // part by part with the owner). Kept from later rounds: cliff corners, trees, forest sight, the far-away recall.
 import { attackTiming, canAttack, DATA, squadSets, squadSize, type SquadSet } from '../data';
-import { cos, dist2, len, PI, sin, TAU } from './fmath';
+import { cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
 import type { GameMap } from './map';
 import { findPath, lineWalkable, nearestReachable, reachableCached } from './path';
 import { Rng } from './rng';
@@ -64,6 +64,12 @@ export interface Member {
   /** Ticks it has been more than recallFarTiles' walk from its squad's centre (owner, 2026-12-12): it walks back,
    *  and after recallAfterSec it is recalled and sent out at its place. 0: near. */
   farTicks: number;
+  /** StarCraft II model (owner, 2026-12-14: units must not just stand behind allies in a fight): ticks it has been
+   *  going for a target but standing blocked; and the enemy it chose to go round to (0: none). */
+  waitT: number;
+  round: number;
+  /** Its short path round the fighters to that enemy (StarCraft II model, going round). */
+  rpath: { x: number; y: number }[];
   /** Collision trials (owner, 2026-12-13; not used by the Old option): it has reached its spot and stays put until
    *  the spot is restartTiles away; its crowd pressure (0–1); and its own offset from its slot (Step aside, stay:
    *  the place it was pushed to, cleared by its squad's next order). */
@@ -128,6 +134,19 @@ export interface Squad {
   /** StarCraft II model: where its path ends (its members' destinations are offsets from it). */
   gx: number;
   gy: number;
+  /** StarCraft II model, group walk "one ball" (owner, 2026-12-14: LAB row): the walking group it belongs to (0: none),
+   *  and the pace it walks at in it (the group's slowest; 0: its own speed). */
+  group: number;
+  pace: number;
+}
+
+/** A walking group (group walk "one ball"): the squads of one order, which set off together once gathered. */
+export interface WalkGroup {
+  id: number;
+  squads: number[];
+  /** The tick it was ordered, and whether it has set off. */
+  start: number;
+  go: boolean;
 }
 
 /** Match settings the Dev Mode trials change through a sandbox command (hashed, so they stay in sync). */
@@ -160,6 +179,15 @@ export interface DevSettings {
   sc2Blocked: number;
   sc2Range: 'edge' | 'centre';
   sc2Melee: number;
+  /** A melee unit standing blocked behind allies goes round to an enemy it can reach, at most this many tiles
+   *  farther than its target (owner, 2026-12-14: LAB row; 0: it waits). */
+  sc2GoRound: number;
+  /** Going round, the allies standing blocked too: walls it goes round (the crowd peels off from its edge), or pushed
+   *  through (owner, 2026-12-14: LAB row). */
+  sc2RoundPast: 'edge' | 'push';
+  /** How a group ordered together walks (owner, 2026-12-14: LAB row): each squad on its own path, squad-mates drawn
+   *  closer while walking, or the whole group gathered into its packed ball and walking as one. */
+  sc2GroupWalk: 'own' | 'closer' | 'ball';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -167,16 +195,16 @@ export const defaultDevSettings = (): DevSettings => ({
   treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles,
   bodies: 'old', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
-  sc2Range: 'edge', sc2Melee: 0.1,
+  sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
-  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'],
+  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
-  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1],
+  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20],
 };
 
 export interface Projectile {
@@ -221,6 +249,8 @@ export class World {
   readonly map: GameMap;
   /** In id order (new squads get higher ids and are appended). */
   readonly squads: Squad[] = [];
+  /** Walking groups (group walk "one ball"), in the order they were made. */
+  readonly groups: WalkGroup[] = [];
   /** In id order. */
   readonly members: Member[] = [];
   readonly projectiles: Projectile[] = [];
@@ -268,7 +298,7 @@ export class World {
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
-      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [], gx: x, gy: y,
+      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [], gx: x, gy: y, group: 0, pace: 0,
     };
     sq.slots = this.makeSlots(count, species);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
@@ -361,7 +391,7 @@ export class World {
   private addMember(sq: Squad, slot: number, x: number, y: number): Member {
     const m: Member = {
       id: this.nextId++, squad: sq, slot, x, y, z: 0, px: 0, py: 0, pz: 0, fx: 0, fy: 1, targetId: 0,
-      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], farTicks: 0,
+      cooldown: 0, atkStart: -1, atkScale: 1, hitTick: -1, hitMemberId: 0, hitSquadId: 0, nav: [], farTicks: 0, waitT: 0, round: 0, rpath: [],
       stopped: false, pressure: 0, ox: 0, oy: 0, vx: 0, vy: 0, gx: x, gy: y, goal: false, atk: false, avx: 0, avy: 0,
     };
     // a place in a wall, on another level or behind a cliff from the centre: it starts at the centre
@@ -421,7 +451,7 @@ export class World {
   /** Path every squad to its own free tile near a point. */
   private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void) {
     // a new order: members drop any place they were pushed to (Step aside, stay)
-    for (const sq of squads) for (const m of sq.members) { m.ox = 0; m.oy = 0; m.stopped = false; }
+    for (const sq of squads) { sq.group = 0; sq.pace = 0; for (const m of sq.members) { m.ox = 0; m.oy = 0; m.stopped = false; } }
     if (this.dev.bodies === 'sc2' && (this.keepFormation(squads, x, y, set) || this.packGoals(squads, x, y, set))) return;
     const used = new Set<number>();
     // nearest squad first; ties by id
@@ -596,16 +626,73 @@ export class World {
         used.add(b); goal.set(mm.id, [cand[mine[b]].wx, cand[mine[b]].wy]);
       }
     }
+    const ends = new Map<Squad, [number, number]>();
     for (const sq of squads) {
       if (!sq.members.length) continue;
       let ex = 0, ey = 0;
       for (const mm of sq.members) { const g = goal.get(mm.id)!; ex += g[0]; ey += g[1]; }
-      ex /= sq.members.length; ey /= sq.members.length;
-      sq.path = this.sc2Path(sq, sq.x, sq.y, ex, ey) ?? [];
+      ends.set(sq, [ex / sq.members.length, ey / sq.members.length]);
+    }
+    const ball = this.dev.sc2GroupWalk === 'ball' && ends.size > 1 && this.ballPaths(ends, cx, cy);
+    for (const [sq, [ex, ey]] of ends) {
+      if (!ball) sq.path = this.sc2Path(sq, sq.x, sq.y, ex, ey) ?? [];
       this.setGoals(sq, ex, ey, (mm) => goal.get(mm.id)!);
       set(sq, { x: ex, y: ey });
     }
     return true;
+  }
+
+  /**
+   * Group walk "one ball" (owner, 2026-12-14: LAB row): the squads of one order walk as their packed ball. One path is
+   * worked out for the group, from where its members are now (cx, cy) to the middle of their destinations; each squad's
+   * centre takes the same path moved by its own place in the ball, starting at that place round the group's middle
+   * (its members gather there), and walks it at the group's slowest pace once the whole group has gathered. False
+   * (each squad on its own path) when the moved paths would leave the walkable ground.
+   */
+  private ballPaths(ends: Map<Squad, [number, number]>, cx: number, cy: number): boolean {
+    let gx = 0, gy = 0, n = 0, rmax = 0, pace = Infinity;
+    for (const [sq, [ex, ey]] of ends) { gx += ex; gy += ey; n++; rmax = Math.max(rmax, this.br(sq.species)); pace = Math.min(pace, sq.speed); }
+    gx /= n; gy /= n;
+    const mesh = navMeshOf(this.map);
+    const gp = navPath(mesh, cx, cy, gx, gy, rmax, this.treeCost());
+    if (!gp) return false;
+    const plans = new Map<Squad, { x: number; y: number }[]>();
+    for (const [sq, [ex, ey]] of ends) {
+      const ox = ex - gx, oy = ey - gy;
+      const pts = [{ x: cx + ox, y: cy + oy }, ...gp.map((p) => ({ x: p.x + ox, y: p.y + oy }))];
+      for (let k = 0; k < pts.length; k++) {
+        if (locate(mesh, pts[k].x, pts[k].y) < 0) return false;
+        if (k && !lineWalkable(this.map, pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y, 0)) return false;
+      }
+      pts[pts.length - 1] = { x: ex, y: ey };
+      plans.set(sq, pts);
+    }
+    const id = this.nextId++;
+    this.groups.push({ id, squads: [...plans.keys()].map((q) => q.id), start: this.tick, go: false });
+    for (const [sq, pts] of plans) {
+      // the centre moves to its place in the gathered ball; the members walk there to gather
+      sq.x = pts[0].x; sq.y = pts[0].y;
+      sq.path = pts.slice(1);
+      sq.group = id; sq.pace = pace;
+    }
+    return true;
+  }
+
+  /** Walking groups: one sets off once its members have gathered round their places (or after gatherSec); a group
+   *  none of whose squads is still in it is dropped. */
+  private stepGroups() {
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      const sqs = g.squads.map((id) => this.squadById.get(id)).filter((q): q is Squad => !!q && q.group === g.id);
+      if (!sqs.length) { this.groups.splice(k, 1); continue; }
+      if (g.go) continue;
+      let near = 0, all = 0;
+      for (const sq of sqs) for (const m of sq.members) {
+        all++;
+        if (len(sq.x + (m.gx - sq.gx) - m.x, sq.y + (m.gy - sq.gy) - m.y) <= E.sc2.gatherTiles) near++;
+      }
+      if (near >= E.sc2.gatherShare * all || this.tick - g.start >= E.sc2.gatherSec * TICK_RATE) g.go = true;
+    }
   }
 
   /** StarCraft II model: the squad's path end and each member's own destination (moved to the squad's end when it
@@ -622,6 +709,7 @@ export class World {
 
   /** StarCraft II model: members stay where they stand (Hold, Stop, a fight that ends without an order to go on). */
   private goalsHere(sq: Squad) {
+    sq.group = 0; sq.pace = 0;
     for (const m of sq.members) { m.gx = m.x; m.gy = m.y; m.goal = true; m.stopped = false; }
     sq.gx = sq.x; sq.gy = sq.y;
   }
@@ -998,6 +1086,7 @@ export class World {
   };
   /** Member paths that may still be worked out this tick. */
   private navBudget = 0;
+  private roundBudget = 0;
 
   /** Advances the world by one tick (commands for this tick must already be applied). */
   step() {
@@ -1013,8 +1102,10 @@ export class World {
       cell.push(m);
     }
     if (this.debug.size) this.debug.clear();
+    this.stepGroups();
     for (const sq of this.squads) this.stepSquad(sq);
     this.navBudget = DATA.engine.navPathsPerTick;
+    this.roundBudget = E.sc2.goRoundPerTick;
     this.motion.clear();
     for (const m of this.members) this.stepMember(m);
     if (this.dev.bodies !== 'old') collide(this.collideHost);
@@ -1100,6 +1191,7 @@ export class World {
     const target = this.squadById.get(sq.engaged);
 
     if (target) {
+      if (sq.group) { sq.group = 0; sq.pace = 0; }
       if (sq.order?.type === 'hold') { sq.path = []; return; }
       // walk toward the target until close, then the members close in on their own
       // (close by walking too: across a cliff it keeps walking round by the stairs)
@@ -1128,6 +1220,7 @@ export class World {
       else { sq.path = []; if (this.dev.bodies === 'sc2') this.goalsHere(sq); }
     }
     this.walk(sq);
+    if (!sq.path.length && sq.group) { sq.group = 0; sq.pace = 0; }
     if (!sq.path.length && !target) {
       if (o?.type === 'move' || o?.type === 'moveOnly' || o?.type === 'attackMove') sq.order = null;
       else if (o?.type === 'patrol') {
@@ -1147,7 +1240,11 @@ export class World {
   }
 
   private walk(sq: Squad) {
-    let step = sq.speed * DT * this.ground(sq.x, sq.y);
+    // in a walking group ("one ball"): it waits for the group to gather, then walks at the group's pace
+    const g = sq.group ? this.groups.find((q) => q.id === sq.group) : undefined;
+    if (sq.group && !g) { sq.group = 0; sq.pace = 0; }
+    if (g && !g.go) return;
+    let step = (g ? sq.pace : sq.speed) * DT * this.ground(sq.x, sq.y);
     let reached = false;
     while (step > 0 && sq.path.length) {
       const p = sq.path[0];
@@ -1158,7 +1255,7 @@ export class World {
     }
     // StarCraft II keeps only the next two steps of a plan and plans again as it goes (GDC 2011): each time a step is
     // reached, the rest of the way to the goal is planned afresh from here
-    if (reached && this.dev.bodies === 'sc2' && sq.path.length > 1) {
+    if (reached && this.dev.bodies === 'sc2' && sq.path.length > 1 && !g) {
       const goal = sq.path[sq.path.length - 1];
       const p = this.sc2Path(sq, sq.x, sq.y, goal.x, goal.y);
       if (p) sq.path = p;
@@ -1329,11 +1426,22 @@ export class World {
           const want = edge ? rm + re + range * 0.5 : range * 0.8;
           tx = e.x - (dx / dd) * want; ty = e.y - (dy / dd) * want;
           chase = e;
+          // going round: its short path round the fighters first
+          while (m.rpath.length && dist2(m.x, m.y, m.rpath[0].x, m.rpath[0].y) < 0.09) m.rpath.shift();
+          if (m.rpath.length) { tx = m.rpath[0].x; ty = m.rpath[0].y; }
         }
       }
     } else if (sq.path.length) {
       transit = true;
-      tx = sq.x + (m.gx - sq.gx); ty = sq.y + (m.gy - sq.gy);
+      // group walk "squads closer" (LAB row): its place in the squad drawn in toward the centre while walking, opening
+      // out over the last stretch
+      let k = 1;
+      if (d.sc2GroupWalk === 'closer') {
+        let left = len(sq.path[0].x - sq.x, sq.path[0].y - sq.y);
+        for (let q = 1; q < sq.path.length && left < S.walkOpenTiles; q++) left += len(sq.path[q].x - sq.path[q - 1].x, sq.path[q].y - sq.path[q - 1].y);
+        k = S.walkSquash + (1 - S.walkSquash) * Math.max(0, 1 - left / S.walkOpenTiles);
+      }
+      tx = sq.x + (m.gx - sq.gx) * k; ty = sq.y + (m.gy - sq.gy) * k;
     } else if (m.goal) { tx = m.gx; ty = m.gy; }
     const spotX = tx, spotY = ty;
 
@@ -1402,7 +1510,7 @@ export class World {
         // & what the properties of that neighbour are"): the part of the step that would carry its hit box into a
         // neighbour's space is taken away, leaving the sideways part, so it slides round instead of pushing
         const step = Math.min(dist, speed * DT);
-        [mx, my] = this.keepSpace(m, r, hx * step, hy * step, targetId);
+        [mx, my] = this.keepSpace(m, r, hx * step, hy * step, targetId, wx / dist, wy / dist);
         // what is left of a blocked step is only a quiver: it stands and waits instead
         if (len(mx, my) < 0.15 * speed * DT) { mx = 0; my = 0; }
       }
@@ -1413,6 +1521,8 @@ export class World {
     m.vx = moved.x / DT; m.vy = moved.y / DT;
     m.avx = avx; m.avy = avy;
     m.atk = attacking || swinging;
+    // wanting to walk but standing blocked: how long (going round; and whether allies still expect it to set off)
+    m.waitT = !stand && !attacking && !swinging && len(mx, my) === 0 ? m.waitT + 1 : 0;
     if (!attacking && !swinging && ml > 0.0005) { m.fx = moved.x; m.fy = moved.y; }
     m.z = this.map.heightAt(m.x, m.y);
     // "walking" means it wants to move (a unit waiting for a gap still has its order: it isn't an idle ally to push aside)
@@ -1424,7 +1534,7 @@ export class World {
    *  space — so a follower matches the speed of the one ahead instead of running into it, and stops for an enemy or a
    *  unit that attacks or holds. An idle ally doesn't stop it: it gets pushed out of the way (GDC). Space round an ally is the hit boxes × the LAB row's personal space; round an enemy,
    *  the hit boxes themselves (so melee can touch its target). A walking ally gives way by the LAB row's share. */
-  private keepSpace(m: Member, r: number, wvx: number, wvy: number, targetId: number): [number, number] {
+  private keepSpace(m: Member, r: number, wvx: number, wvy: number, targetId: number, dx: number, dy: number): [number, number] {
     const d = this.dev, n = this.map.n, ci = Math.floor(m.x), cj = Math.floor(m.y);
     let vx = wvx, vy = wvy;
     const step = len(vx, vy);
@@ -1446,9 +1556,16 @@ export class World {
           const enemy = o.squad.team !== m.squad.team;
           const ro = this.br(o.squad.species);
           const still = len(o.vx, o.vy) < 0.05;
-          const holding = !enemy && (o.atk || o.squad.order?.type === 'hold' || (!!o.targetId && still));
+          // (one going round doesn't stop for an ally that is only standing blocked: it pushes it aside)
+          // (and one wanting to walk but blocked for more than a tick: it isn't idle, it can't be pushed out of the way, so
+          // walking into it only packs a jam tighter; owner 2026-12-14, big fights)
+          // (one going round with the LAB row on "push through" doesn't stop for an ally only standing blocked: it pushes it)
+          const holding = !enemy && (o.atk || o.squad.order?.type === 'hold' || (!!o.targetId && still) || (still && o.waitT > 1))
+            && !(m.round && d.sc2RoundPast === 'push' && this.stuckAlly(o));
           // walking: moving, or on its way and just held up for a moment (not arrived): followed, not walked into
-          const onWay = still && !o.stopped && o.goal && (o.squad.path.length > 0 || len(o.gx - o.x, o.gy - o.y) > E.sc2.arriveTiles * 4);
+          // (not one that has already stood blocked a while: in a jam it isn't about to move, and walking into it packs the
+          // crowd tighter and tighter)
+          const onWay = still && !o.stopped && o.goal && o.waitT <= 1 && (o.squad.path.length > 0 || len(o.gx - o.x, o.gy - o.y) > E.sc2.arriveTiles * 4);
           const walking = !enemy && !holding && (!still || onWay);
           const room = (r + ro) * (enemy || o.id === targetId ? 1 : d.sc2WalkSpace);
           const ex = o.x - m.x, ey = o.y - m.y, dd = len(ex, ey);
@@ -1465,7 +1582,7 @@ export class World {
             const tl = len(tx, ty);
             if (tl > 1e-6) { obx = (tx / tl) * o.squad.speed * DT; oby = (ty / tl) * o.squad.speed * DT; }
           }
-          near.push({ nx: ex / dd, ny: ey / dd, dd, room, ovx: o.id < m.id ? 0 : obx, ovy: o.id < m.id ? 0 : oby });
+          near.push({ nx: ex / dd, ny: ey / dd, dd, room, ovx: o.id < m.id ? 0 : obx * E.sc2.trustAhead, ovy: o.id < m.id ? 0 : oby * E.sc2.trustAhead });
         }
       }
     // the drift is at most half a step
@@ -1487,6 +1604,11 @@ export class World {
       }
       if (!cutAny) break;
     }
+    // never a step back from where it is going (dx, dy): taking away the parts toward one neighbour after another, or
+    // drifting out of a walker's space, can leave a step that points backward; it slides sideways or waits instead
+    // (owner, 2026-12-14: units in big fights walked the other way)
+    const back = vx * dx + vy * dy;
+    if (back < 0) { vx -= back * dx; vy -= back * dy; }
     return [vx, vy];
   }
 
@@ -1502,6 +1624,11 @@ export class World {
     if (valid(cur) && m.atk && this.inRangeSc2(m, cur!)) return cur;
     if (valid(cur) && (this.tick + m.id) % DATA.engine.retargetTicks !== 0) return cur;
     const r = this.br(m.squad.species), melee = DATA.species[m.squad.species]?.attack !== 'ranged';
+    const stuck = melee && !hold && this.dev.sc2GoRound > 0 && m.waitT >= E.sc2.blockedWaitSec * TICK_RATE;
+    // an enemy it chose to go round to is kept while it is on its way (not blocked again), so it doesn't swing back
+    // to the closer one it can't reach
+    if (valid(cur) && m.round === cur!.id && !stuck) return cur;
+    if (!valid(cur) || m.round !== cur!.id) { m.round = 0; m.rpath = []; }
     // how many are going for each enemy (attacking it or on their way), counted once a tick and kept up to date as
     // units choose
     if (this.ringTick !== this.tick) {
@@ -1529,6 +1656,18 @@ export class World {
       if (bestFighter && !c.fighter) continue;
       for (const e of c.t.members) consider(e, c.fighter);
     }
+    // standing blocked behind allies (owner, 2026-12-14): go round to the closest enemy it can reach, one with room left
+    // round it and nothing in the way, no more than the LAB row's tiles farther than the one it is stuck behind
+    if (stuck && best && (this.tick + m.id) % TICK_RATE === 0 && this.roundBudget > 0) {
+      this.roundBudget--;
+      const limit = this.gapSc2(m, best) + this.dev.sc2GoRound;
+      const open: Member[] = [];
+      const add = (e: Member) => { if (this.gapSc2(m, e) <= limit && !full(e)) open.push(e); };
+      if (fixed) for (const e of targetSquad.members) add(e);
+      else for (const c of this.candidates(m.squad, hold)) if (c.fighter === bestFighter) for (const e of c.t.members) add(e);
+      const found = open.length ? this.roundPath(m, open, limit) : null;
+      if (found) { best = found.e; m.round = found.e.id; m.rpath = found.path; m.waitT = 0; }
+    }
     // the counts follow each choice at once, so units choosing in the same tick don't all take the same free enemy
     if (m.targetId !== (best?.id ?? 0)) {
       if (m.targetId && this.ring.has(m.targetId)) this.ring.set(m.targetId, this.ring.get(m.targetId)! - 1);
@@ -1539,6 +1678,97 @@ export class World {
   }
   private ringTick = -1;
   private ring = new Map<number, number>();
+
+  /** An ally wanting to walk but standing blocked a while (not attacking, not on Hold). */
+  private stuckAlly(o: Member): boolean {
+    return !o.atk && o.waitT >= E.sc2.blockedWaitSec * TICK_RATE && o.squad.order?.type !== 'hold';
+  }
+
+  /**
+   * StarCraft II model, going round (owner, 2026-12-14): the shortest walk from m, round the bodies holding ground,
+   * to a place beside one of `open` (enemies with room left round them), no longer than `limit` tiles; null if none.
+   * A search on a half-tile grid round m: walls are enemies, allies standing (attacking, on Hold, or blocked too) and
+   * the map's unwalkable tiles; allies walking are no wall (they move on). So a waiting crowd peels off from its edge,
+   * unless the LAB row says to push through the allies standing blocked.
+   */
+  private roundPath(m: Member, open: Member[], limit: number): { e: Member; path: { x: number; y: number }[] } | null {
+    const h = 0.5, r = this.br(m.squad.species), W = Math.min(limit + 1, E.sc2.goRoundWindow), N = Math.ceil((2 * W) / h) + 1;
+    const x0 = m.x - W, y0 = m.y - W, map = this.map, n = map.n, push = this.dev.sc2RoundPast === 'push';
+    const wall = new Uint8Array(N * N), goal = new Int32Array(N * N).fill(-1);
+    const cellOf = (x: number, y: number) => { const i = Math.round((x - x0) / h), j = Math.round((y - y0) / h); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+    // walls: the map, then every body holding ground (its radius plus ours, a little overlap allowed)
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) { const [ti, tj] = map.tileAt(x0 + i * h, y0 + j * h); if (!map.walkable(ti, tj)) wall[j * N + i] = 1; }
+    const stamp = (o: Member, rad: number, fn: (c: number) => void) => {
+      const i0 = Math.max(0, Math.ceil((o.x - rad - x0) / h)), i1 = Math.min(N - 1, Math.floor((o.x + rad - x0) / h));
+      const j0 = Math.max(0, Math.ceil((o.y - rad - y0) / h)), j1 = Math.min(N - 1, Math.floor((o.y + rad - y0) / h));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = x0 + i * h - o.x, dy = y0 + j * h - o.y; if (dx * dx + dy * dy <= rad * rad) fn(j * N + i); }
+    };
+    const ci0 = Math.floor(x0), cj0 = Math.floor(y0), cells = Math.ceil(2 * W) + 1;
+    for (let cj = cj0; cj <= cj0 + cells; cj++)
+      for (let ci = ci0; ci <= ci0 + cells; ci++) {
+        const cell = this.grid.get(cj * n + ci);
+        if (!cell) continue;
+        for (const o of cell) {
+          if (o === m || !this.memberById.has(o.id)) continue;
+          const enemy = o.squad.team !== m.squad.team;
+          if (!enemy && !o.atk && o.squad.order?.type !== 'hold' && (len(o.vx, o.vy) >= 0.05 || (push && this.stuckAlly(o)))) continue;
+          stamp(o, r + this.br(o.squad.species) - E.sc2.goRoundSlack, (c) => { wall[c] = 1; });
+        }
+      }
+    // goals: free places touching an open enemy (within melee reach of its edge)
+    open.forEach((e, k) => {
+      const re = this.br(e.squad.species), reach = r + re + this.dev.sc2Melee;
+      stamp(e, reach + h * 0.75, (c) => { if (!wall[c] && goal[c] < 0) goal[c] = k; });
+    });
+    // breadth-first over the grid (8 neighbours, fixed order), from m's own cell (free whatever touches it)
+    const start = cellOf(m.x, m.y);
+    if (start < 0) return null;
+    const dist = new Float32Array(N * N).fill(-1), from = new Int32Array(N * N).fill(-1);
+    const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1], DC = [h, h, h, h, h * SQRT2, h * SQRT2, h * SQRT2, h * SQRT2];
+    // a few buckets of equal cost keep it in order of distance without a heap: cells are settled in rounds of h / 2
+    const buckets: number[][] = [[start]];
+    dist[start] = 0;
+    let hit = -1;
+    for (let b = 0; b < buckets.length && hit < 0; b++) {
+      const q = buckets[b];
+      if (!q) continue;
+      for (let k = 0; k < q.length && hit < 0; k++) {
+        const c = q[k], dc = dist[c];
+        if (Math.floor(dc / (h / 2)) !== b) continue; // settled from a better bucket already
+        if (goal[c] >= 0 && c !== start) { hit = c; break; }
+        const ci = c % N, cj = (c - ci) / N;
+        for (let d = 0; d < 8; d++) {
+          const ni = ci + DI[d], nj = cj + DJ[d];
+          if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+          const nc = nj * N + ni;
+          if (wall[nc]) continue;
+          // no cutting a corner between two walls
+          if (d >= 4 && (wall[cj * N + ni] || wall[nj * N + ci])) continue;
+          const nd = dc + DC[d];
+          if (nd > limit || (dist[nc] >= 0 && dist[nc] <= nd)) continue;
+          dist[nc] = nd; from[nc] = c;
+          const nb = Math.floor(nd / (h / 2));
+          (buckets[nb] ??= []).push(nc);
+        }
+      }
+    }
+    if (hit < 0) return null;
+    // the path back, kept only where it turns
+    const cellsOnPath: number[] = [];
+    for (let c = hit; c >= 0 && c !== start; c = from[c]) cellsOnPath.push(c);
+    cellsOnPath.reverse();
+    const path: { x: number; y: number }[] = [];
+    for (let k = 0; k < cellsOnPath.length; k++) {
+      const c = cellsOnPath[k], last = k === cellsOnPath.length - 1;
+      if (!last) {
+        const a = k ? cellsOnPath[k - 1] : start, b = cellsOnPath[k + 1];
+        if (c - a === b - c) continue;
+      }
+      path.push({ x: x0 + (c % N) * h, y: y0 + Math.floor(c / N) * h });
+    }
+    return { e: open[goal[hit]], path };
+  }
 
   /** StarCraft II model: is an enemy member within attack range (edge to edge by default)? */
   private inRangeSc2(m: Member, e: Member): boolean {

@@ -297,9 +297,10 @@ async function main() {
       view.clearUnits();
       // the Dev Mode match settings chosen now, the squads, then their HP pools and orders (src/dev/labRun.ts)
       const dev = devChoices().filter((c) => c.sim).map((c) => ({ key: c.sim!.key, value: c.sim!.num ? Number(c.value) : c.value }));
-      startLabScene(match, sc, dev, () => ctx.fog.onTick());
-      view.setZoom(sc.cam.zoom);
-      view.setCenter(sc.cam.x, sc.cam.y);
+      // (spread out to fit the squad set: the camera follows)
+      const cam = startLabScene(match, sc, dev, () => ctx.fog.onTick()).cam;
+      view.setZoom(cam.zoom);
+      view.setCenter(cam.x, cam.y);
       labBar.refresh();
       panel?.refresh();
     },

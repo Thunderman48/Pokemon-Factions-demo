@@ -6,7 +6,8 @@
 //   crowd    the army moved again: when its members start moving, inner quarter vs outer quarter, and how many
 //            hadn't moved 3 s after the order
 //   v40      40 v 40 melee, from contact on: the most attackers on one enemy, the most units (attacking or going for
-//            it) with one target, the share of the enemy's front members being attacked, and the width of each side
+//            it) with one target, the share of the enemy's front members being attacked, the width of each side, the
+//            share of fighting time spent standing behind allies, and how many walked away from their own target
 // Run: npx vite-node scripts/lab/swarm.ts [scenes=retreat,shove,ambush,crowd,v40] [key=value …]
 import { DATA } from '../../src/data';
 import { startLabScene } from '../../src/dev/labRun';
@@ -88,11 +89,27 @@ const team = (w: World, t: number) => w.members.filter((m) => m.squad.team === t
       const late = ranked.filter((p) => (start.get(p.id) ?? 400) > 60).length;
       console.log(`  crowd    inner quarter starts after ${mean(ranked.slice(0, q)).toFixed(2)} s, outer ${mean(ranked.slice(-q)).toFixed(2)} s; not moving 3 s after the order: ${late}/${ranked.length}`);
     } else if (id === 'v40') {
-      let mostAtk = 0, mostAll = 0, front = 0, frontHit = 0, n = 0, width0 = 0, width1 = 0;
+      let mostAtk = 0, mostAll = 0, front = 0, frontHit = 0, n = 0, width0 = 0, width1 = 0, fightT = 0, standT = 0;
+      const still = new Map<number, number>(), away = new Map<number, number>(), awayIds = new Set<number>();
       const span = (l: Member[]) => Math.max(...l.map((p) => p.x)) - Math.min(...l.map((p) => p.x));
       const w0 = span(team(w, 0));
       for (let t = 1; t < 700; t++) {
         m.step();
+        // standing behind allies: going for a target, not attacking, not moving for over a second; walking away: its own
+        // step points away from its target at over a quarter of its speed for half a second (not going round)
+        const mo = (w as unknown as { motion: Map<number, { mx: number; my: number }> }).motion;
+        for (const p of w.members) {
+          if (!p.squad.engaged) continue;
+          fightT++;
+          const st = !p.atk && Math.hypot(p.x - p.px, p.y - p.py) < 0.002 ? (still.get(p.id) ?? 0) + 1 : 0;
+          still.set(p.id, st);
+          if (st > 20) standT++;
+          const e = w.memberById.get(p.targetId), q = mo.get(p.id);
+          const back = !!e && !!q && !p.round && Math.hypot(q.mx, q.my) > (0.25 * p.squad.speed) / 20 && q.mx * (e.x - p.x) + q.my * (e.y - p.y) < 0;
+          const b = back ? (away.get(p.id) ?? 0) + 1 : 0;
+          away.set(p.id, b);
+          if (b >= 10) awayIds.add(p.id);
+        }
         if (t < 250 || t % 10) continue;
         const atk = new Map<number, number>(), all = new Map<number, number>();
         for (const p of w.members) if (p.targetId) { all.set(p.targetId, (all.get(p.targetId) ?? 0) + 1); if (p.atk) atk.set(p.targetId, (atk.get(p.targetId) ?? 0) + 1); }
@@ -103,7 +120,7 @@ const team = (w: World, t: number) => w.members.filter((m) => m.squad.team === t
         front += fr.length; frontHit += fr.filter((q) => atk.has(q.id)).length;
         width0 += span(a); width1 += span(e); n++;
       }
-      console.log(`  v40      most attackers on one enemy ${mostAtk}, most units after one target ${mostAll}; enemy front attacked ${((100 * frontHit) / Math.max(1, front)).toFixed(0)} %; width ${(width0 / n).toFixed(1)} / ${(width1 / n).toFixed(1)} tiles (start ${w0.toFixed(1)})`);
+      console.log(`  v40      most attackers on one enemy ${mostAtk}, most units after one target ${mostAll}; enemy front attacked ${((100 * frontHit) / Math.max(1, front)).toFixed(0)} %; width ${(width0 / n).toFixed(1)} / ${(width1 / n).toFixed(1)} tiles (start ${w0.toFixed(1)}); standing behind allies ${((100 * standT) / Math.max(1, fightT)).toFixed(0)} % of fighting time; walking away from their target ${awayIds.size}`);
     }
   }
 }

@@ -39,6 +39,9 @@ body.docked .select-box { z-index: 5; }
 .sb-hint { white-space: pre-line; font-size: 11px; color: var(--label); border-top: 2px solid var(--box-inner); padding-top: 4px; margin-top: 4px; }
 .sb-note { font-size: 11px; color: var(--label); margin-bottom: 6px; }
 .sb-dev-row { padding-bottom: 2px; }
+/* very short descriptions under rows and the scene grid (owner, 2026-12-14: visible on iPad, where tooltips never show) */
+.sb-short { width: 100%; font-size: 10px; line-height: 1.25; color: var(--label); opacity: 0.85; margin: 0 0 3px; }
+.lab-scene-short { min-height: 13px; }
 body.tooling #game { cursor: crosshair; }
 
 /* Dev Mode button: small, bottom right of the title screen (owner, 2026-12-07) */
