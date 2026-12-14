@@ -1,5 +1,69 @@
 # View style comparison
 
+## StarCraft II model, round 3 (2026-12-14): a swarm that moves and fights together
+
+The owner's verdict on the fix round (with a picture of a zergling swarm wrapping round marines): Move only can't get
+units out of a fight; units keep too much space and feel like individuals; the battle line slides sideways in a long
+tide; in big fights almost everyone targets one enemy; idle units don't fight back; units block each other or wander
+instead of moving as a swarm; and when many move, only the outer ones move. Research: the owner's gamedesignskills
+article (a general overview: A* on a navmesh, RTS agents must avoid colliding, SC2 paths adapt to routes blocked by
+enemies, searches spread over frames) confirms what we use; the YouTube video can't be read from here.
+
+New lab scenes (LAB): **Retreat**, **Shove** (into a deeper enemy), **Ambush** (idle squads attacked by melee and
+from range), **Crowd move** (the settled army moved again), **40 v 40**; measured with `npx vite-node
+scripts/lab/swarm.ts` (both hit boxes).
+
+| Cause found | Fix |
+| --- | --- |
+| **Fighting members left the fight and wandered**: while a squad fought, its centre walked its own path to the enemy squad; members fighting 8+ tiles from it counted as "far", dropped their targets and walked back (the far-recall rule) | In the StarCraft II model each member picks and chases its own target, so a fighting squad's centre now just follows its members |
+| **A crowd waited on itself** (800 Pokémon: inner quarter started 2.4 s after the outer, 51 not moving after 3 s): a follower held back for an ally that hadn't taken its step yet this tick | An ally standing on its way is expected to set off toward its destination at its walking speed; inner quarter now starts 0.4 s after, 2 of 796 not moving after 3 s |
+| Allies stopped for allies standing with no fight | Never stopped for; only a gentle separation drift (jdxdev, GDC) |
+| **Almost everyone targeted one enemy; long sideways tide**: my "blocked" penalty sent everyone behind the line to the few enemies at its ends | Removed. Closest enemy (Liquipedia), and for melee an enemy with as many already going for it as fit round it counts as farther (my rule: `fullPenalty`), the counts kept up to date as each one chooses. Most units after one enemy in 40 v 40: 15–24 → 7 (ground circle) |
+| Avoidance let a blocked unit walk along the line up to 120° | Only gaps in the ±90° cone in front; none: it waits and the line fills in behind |
+| **Ranged reach stretched with the upright box** (a Porygon shot from beyond its victim's sight, so the victim never fought back) | Ranged reach is measured on the ground (real distance), whatever the hit box |
+| Shoving through enemies | An enemy that is fighting (attacking or going for a target) is never pushed aside by one only walking. Walkers still pass through real gaps, and through an enemy that rearranges as it chases them |
+| Too much space | Two rows: **SC2 standing space** (where they stand; touching by default, SC2) and **SC2 walking space** (personal space while walking; ×1.15 by default). Walking at touching makes 20 v 20 bump constantly (overlap 8.9 %, 34 reversals/s, against 1.1 % and 4.4 at ×1.15) |
+
+The "walking allies give way" row is gone (allies holding ground, enemies and walking allies are followed, not
+walked into; standing ones only drifted from). Fighting back when hit from out of sight isn't in the Liquipedia page the
+owner sent (it covers targets within scan range), so it isn't added; Ambush now passes without it.
+
+**Measurements** (`swarm.ts`):
+
+| Scene | Ground circle | Upright sprite box |
+| --- | --- | --- |
+| Retreat: 6 tiles away within 6 s / through the enemy | 28 of 28 / 0 (90 % away in 2.2 s) | 27 of 28 / 0 |
+| Shove: fighting enemies shoved by the walkers | 0 tiles | 0 tiles |
+| Ambush: fights back after being attacked | at once (melee), 1.1 s (ranged: it walks to the shooter) | at once, 1.8 s |
+| Crowd move, 40 squads: inner / outer quarter start; still after 3 s | 0.09 s / 0.08 s; 0 | 0.09 s / 0.07 s; 0 |
+| Crowd move, 40 squads of 20 | 0.38 s / 0.12 s; 2 of 796 | — |
+| 40 v 40: most attackers on one enemy / most going for one | 3 / 7 | 4 / 17 |
+| 40 v 40: each side's width (start 31 tiles) | 36 / 38 | 41 / 49 |
+
+Collision measurements (`metrics.ts`, 30 s):
+
+| Scene | Hit box | ovl | deep | box | rev/s | settle | attackers still |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Army | ground | 0.7 % | 0.2 % | 97 % | 1.4 | 12.1 s | — |
+| | upright | 5.9 % | 0.5 % | 6.1 % | 21.6 | 13.5 s | — |
+| 20 v 20 | ground | 0.4 % | 0.1 % | 98 % | 2.5 | 8.3 s | 99 % |
+| | upright | 1.3 % | 0.2 % | 1.6 % | 6.9 | 12.0 s | 99 % |
+| Charge | ground | 0.9 % | 0.7 % | 97 % | 1.0 | 5.5 s | 100 % |
+| | upright | 0.1 % | 0 % | 0 % | 0 | 7.2 s | 100 % |
+| Late arrival | ground | 0.1 % | 0 % | 97 % | 0 | 3.6 s | 100 % |
+| | upright | 0.1 % | 0 % | 0 % | 0.1 | 3.8 s | 100 % |
+
+**Still open:** with the upright box, the Army march shuffles more (about 22 reversals a second among 160 Pokémon),
+and 40 v 40 sides spread wider (41–49 tiles from 32). In 40 v 40 the two equal armies fight along their whole width,
+so there is little room to wrap round as in the picture (a swarm much bigger than its target).
+
+**My working values (please check):** `fullPenalty` 3 tiles; `separationRate` 0.05; walking space default ×1.15;
+standing space default touching.
+
+**Tests** (both hit boxes): Move only gets over 90 % 6 tiles away and nobody through the enemy; idle squads fight back
+(melee and ranged); a settled army moved again leaves nobody standing; 40 v 40 never has more than 6 attackers on one
+enemy; an enemy that is fighting is never shoved by one walking; lockstep with the new rows.
+
 ## StarCraft II rebuild, fix round (2026-12-13): hit boxes, personal space, battle lines
 
 The owner's verdict on checkpoint B: hit boxes collapse, units push each other wildly, fighters spin round each other,

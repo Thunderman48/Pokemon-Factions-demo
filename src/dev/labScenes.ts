@@ -3,7 +3,8 @@
 // A scene places its squads and gives its orders through normal commands, on a fresh match with a fixed seed, so
 // it plays the same way every time it runs or restarts.
 
-export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late';
+export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late'
+  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
@@ -14,6 +15,8 @@ export interface LabOrder {
   /** Where to (not used by Hold). */
   x: number;
   y: number;
+  /** The tick it is given on (default 1, right after the squads are placed). */
+  at?: number;
 }
 export interface LabScene {
   id: LabSceneId;
@@ -102,6 +105,56 @@ export const LAB_SCENES: LabScene[] = [
     tough: true,
     orders: [{ team: 1, t: 'hold', x: 0, y: 0 }, { team: 0, t: 'moveOnly', x: 32, y: 58 }],
     cam: { x: 24, y: 58, zoom: 1.8 },
+  },
+  // two melee lines fighting; then one side is told to Move only back the way it came: it should get out of the
+  // fight (owner, 2026-12-14)
+  {
+    id: 'retreat',
+    squads: [
+      ...Array.from({ length: 8 }, (_, k) => ({ sp: MELEE[k % 4], team: 0, x: 7 + k * 3.4, y: 22 })),
+      ...Array.from({ length: 8 }, (_, k) => ({ sp: MELEE[(k + 1) % 4], team: 1, x: 7 + k * 3.4, y: 30 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackMove', x: 19, y: 34 }, { team: 1, t: 'attackMove', x: 19, y: 18 }, { team: 0, t: 'moveOnly', x: 19, y: 8, at: 140 }],
+    cam: { x: 19, y: 20, zoom: 1.1 },
+  },
+  // a fight against a deeper enemy (two rows, no gaps to slip through); then one side is told to Move only straight
+  // through the enemies fighting it: nobody may shove through them (owner, 2026-12-14)
+  {
+    id: 'shove',
+    squads: [
+      ...Array.from({ length: 8 }, (_, k) => ({ sp: MELEE[k % 4], team: 0, x: 7 + k * 3.4, y: 22 })),
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: MELEE[(k + 1) % 4], team: 1, x: 7 + (k % 8) * 3.4, y: 30 + Math.floor(k / 8) * 2.6 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackMove', x: 19, y: 34 }, { team: 1, t: 'attackMove', x: 19, y: 18 }, { team: 0, t: 'moveOnly', x: 19, y: 44, at: 140 }],
+    cam: { x: 19, y: 28, zoom: 1.1 },
+  },
+  // idle squads with no orders are attacked: by a melee squad (left) and by a ranged one (right); they should fight back
+  {
+    id: 'ambush',
+    squads: [{ sp: 'eevee', team: 0, x: 10, y: 56 }, { sp: 'zigzagoon', team: 0, x: 24, y: 56 }, { sp: 'rattata', team: 1, x: 10, y: 45 }, { sp: 'porygon', team: 1, x: 24, y: 45 }],
+    tough: true,
+    orders: [{ team: 1, who: [2], t: 'attackMove', x: 10, y: 56 }, { team: 1, who: [3], t: 'attackMove', x: 24, y: 56 }],
+    cam: { x: 17, y: 51, zoom: 1.6 },
+  },
+  // the Army, settled, moved again: the ones inside should start as soon as the ones outside (owner, 2026-12-14)
+  {
+    id: 'crowd',
+    squads: Array.from({ length: 40 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 4 + (k % 8) * 2.4, y: 26 + Math.floor(k / 8) * 2.4 })),
+    orders: [{ team: 0, t: 'move', x: 28, y: 46 }, { team: 0, t: 'move', x: 12, y: 54, at: 240 }],
+    cam: { x: 20, y: 48, zoom: 0.85 },
+  },
+  // 40 melee squads a side (the owner's zergling picture, 2026-12-14): targets should spread and wrap round
+  {
+    id: 'v40',
+    squads: [
+      ...Array.from({ length: 40 }, (_, k) => ({ sp: MELEE[k % 4], team: 0, x: 4 + (k % 10) * 3.3, y: 16 + Math.floor(k / 10) * 2.6 })),
+      ...Array.from({ length: 40 }, (_, k) => ({ sp: MELEE[(k + 1) % 4], team: 1, x: 4 + (k % 10) * 3.3, y: 38 + Math.floor(k / 10) * 2.6 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackMove', x: 19, y: 46 }, { team: 1, t: 'attackMove', x: 19, y: 16 }],
+    cam: { x: 19, y: 31, zoom: 0.9 },
   },
 ];
 

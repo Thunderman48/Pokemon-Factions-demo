@@ -44,6 +44,10 @@ describe('StarCraft II collision rules (GDC 2011)', () => {
     expect(sharesFor(a, b, walk(0.2), walk(0.05), w)).toEqual([0.5, 0.5]);
     expect(sharesFor(a, b, mo({}), walk(0.1), w)).toEqual([0.5, 0.5]);
   });
+  test('an enemy that is fighting is never shoved aside by one only walking (owner, 2026-12-14)', () => {
+    expect(sharesFor(a, b, mo({ fight: true }), walk(0.1), w)).toEqual([0, 1]);
+    expect(sharesFor(a, b, walk(0.1), mo({ walking: true, fight: true, mx: 0.1 }), w)).toEqual([1, 0]);
+  });
   test('units told to hold a position, and attacking units, are not pushed (by anyone)', () => {
     expect(sharesFor(a, b, mo({ hold: true }), walk(0.1), w)).toEqual([0, 1]);
     expect(sharesFor(a, b, mo({ busy: true }), walk(0.1), w)).toEqual([0, 1]);
@@ -136,7 +140,7 @@ describe('StarCraft II movement', () => {
 
   test('every LAB row gives the same result twice (lockstep)', () => {
     const opts: Partial<Record<DevKey, string | number>>[] = [
-      {}, { sc2Rounds: 4, sc2Faster: 'all', sc2Clear: 2, sc2Look: 1.5 }, { sc2Space: 1.3, sc2Yield: 0.5, sc2Flock: 'low', sc2Box: 6, sc2Blocked: 0 },
+      {}, { sc2Rounds: 4, sc2Faster: 'all', sc2Clear: 2, sc2Look: 1.5 }, { sc2Space: 0.9, sc2WalkSpace: 1.15, sc2Flock: 'low', sc2Box: 6, sc2Blocked: 0 },
       { sc2Range: 'centre', sc2Melee: 1, sc2Idle: 'return' }, { sc2Hitbox: 'upright' },
     ];
     for (const dev of opts) {
@@ -205,4 +209,49 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
     for (let t = 0; t < 400 && !fought; t++) { m.step(); fought = late.members.some((p) => p.atk); }
     expect(fought).toBe(true);
   });
+
+  // round 3 (owner, 2026-12-14): a swarm that moves and fights together
+  test('Move only takes units out of a fight, and never through the enemy', () => {
+    const m = run(scene('retreat'), { sc2Hitbox: hitbox });
+    for (let t = 1; t <= 140; t++) m.step();
+    const enemyY = () => m.world.members.filter((q) => q.squad.team === 1).map((q) => q.y);
+    const ours = m.world.members.filter((p) => p.squad.team === 0), from = ours.map((p) => [p.x, p.y]), eMin = Math.min(...enemyY());
+    for (let t = 0; t < 120; t++) m.step();
+    const away = ours.filter((p, k) => Math.hypot(p.x - from[k][0], p.y - from[k][1]) >= 6).length;
+    expect(away / ours.length).toBeGreaterThan(0.9);
+    // none of those on our side of the enemy when told to go ended up past it
+    const eMax = Math.max(...enemyY());
+    expect(ours.filter((p, k) => from[k][1] < eMin && p.y > eMax).length).toBe(0);
+  });
+
+  test('idle squads that are attacked, by melee or from range, fight back', () => {
+    const m = run(scene('ambush'), { sc2Hitbox: hitbox });
+    const victims = m.world.squads.filter((q) => q.team === 0);
+    const fought = new Set<number>();
+    for (let t = 0; t < 200; t++) { m.step(); for (const v of victims) if (v.members.some((p) => p.atk)) fought.add(v.id); }
+    expect(fought.size).toBe(victims.length);
+  });
+
+  test('a settled army moved again starts together: nobody inside is left standing', () => {
+    const m = run(scene('crowd'), { sc2Hitbox: hitbox });
+    for (let t = 1; t < 240; t++) m.step();
+    const at = new Map(m.world.members.map((p) => [p.id, [p.x, p.y]]));
+    for (let t = 0; t < 60; t++) m.step();
+    // (a Pokémon recalled and sent out again meanwhile is a new member, not counted)
+    const still = m.world.members.filter((p) => { const a = at.get(p.id); return !!a && Math.hypot(p.x - a[0], p.y - a[1]) < 0.2; });
+    expect(still.map((p) => `${p.id} ${p.squad.species}`)).toEqual([]);
+  });
+
+  test('40 v 40: targets spread round the enemy instead of everyone going for one', () => {
+    const m = run(scene('v40'), { sc2Hitbox: hitbox });
+    let most = 0;
+    for (let t = 0; t < 450; t++) {
+      m.step();
+      if (t < 250 || t % 20) continue;
+      const n = new Map<number, number>();
+      for (const p of m.world.members) if (p.atk) n.set(p.targetId, (n.get(p.targetId) ?? 0) + 1);
+      most = Math.max(most, ...n.values());
+    }
+    expect(most).toBeLessThanOrEqual(6); // about as many as fit round one Pokémon
+  }, 30000);
 });

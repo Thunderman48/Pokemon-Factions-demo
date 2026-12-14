@@ -14,11 +14,11 @@ const overlay = args.includes('--overlay');
 const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...rest] = args.filter((a) => a !== '--overlay');
 const choices = rest.filter((a) => a.includes('=')).map((a) => a.split('='));
 const only = rest.filter((a) => !a.includes('='));
-const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late']; // src/dev/labScenes.ts
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late', 'retreat', 'shove', 'ambush', 'crowd', 'v40']; // src/dev/labScenes.ts
 const scenes = only.length ? only : ALL;
 const EVERY = 2;
 /** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */
-const FRAMES = { army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90 };
+const FRAMES = { army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90, retreat: 150, shove: 150, ambush: 90, crowd: 200, v40: 150 };
 
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });

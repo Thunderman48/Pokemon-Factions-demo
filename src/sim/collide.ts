@@ -107,6 +107,9 @@ export interface Motion {
   busy: boolean;
   /** Its squad is on Hold Position. */
   hold: boolean;
+  /** StarCraft II model: it is fighting (attacking, or going for a target): an enemy walking into it never pushes it
+   *  aside (owner, 2026-12-14: nobody shoves through the enemies fighting them). */
+  fight?: boolean;
   /** Its own move this tick (tiles). */
   mx: number;
   my: number;
@@ -127,7 +130,7 @@ const len = (x: number, y: number) => Math.sqrt(x * x + y * y);
 
 // Per-tick working arrays, by index into world.members (reused between ticks, so the pass makes little garbage).
 let SA = 0, SB = 0;
-const STILL: Motion = { walking: false, busy: false, hold: false, mx: 0, my: 0 };
+const STILL: Motion = { walking: false, busy: false, hold: false, fight: false, mx: 0, my: 0 };
 let cap = 0, R = new Float64Array(0), K = new Uint8Array(0), AX = new Float64Array(0), AY = new Float64Array(0), PR = new Float64Array(0);
 let NEXT = new Int32Array(0), HEAD = new Int32Array(0), STAMP = new Int32Array(0), gen = 0;
 /** StarCraft II: how much more each member may still be pushed this tick. */
@@ -159,8 +162,13 @@ function shares(a: Member, b: Member, ma: Motion, mb: Motion, ka: boolean, kb: b
     if (ma.hold !== mb.hold) { SA = ma.hold ? 0 : 1; SB = 1 - SA; return; }
     const aBusy = ma.busy && !(!enemy && mb.walking && kb), bBusy = mb.busy && !(!enemy && ma.walking && ka);
     if (aBusy !== bBusy) { SA = aBusy ? 0 : 1; SB = 1 - SA; return; }
-    // "typically opposing units push each other out of the way equally"
-    if (enemy) return;
+    // "typically opposing units push each other out of the way equally" — except that one fighting is never shoved
+    // aside by an enemy that is only walking (owner, 2026-12-14: nobody shoves through the enemies fighting them)
+    if (enemy) {
+      const af = !!ma.fight && !mb.fight, bf = !!mb.fight && !ma.fight;
+      if (af || bf) { SA = af ? 0 : 1; SB = 1 - SA; }
+      return;
+    }
     // "idle friendly units get pushed out of the way"
     if (ma.walking !== mb.walking) { SA = ma.walking ? 0 : 1; SB = 1 - SA; return; }
     // a walker with allied push priority 1 shoves allies without it

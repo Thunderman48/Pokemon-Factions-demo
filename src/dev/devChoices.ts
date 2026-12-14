@@ -37,8 +37,9 @@ const CHOICES: DevChoice[] = [
   { id: 'sc2Faster', options: ['speed', 'all'], value: 'speed', sim: { key: 'sc2Faster' }, lab: true },
   { id: 'sc2Clear', options: ['1', '1.5', '2'], value: '1', sim: { key: 'sc2Clear', num: true }, lab: true },
   { id: 'sc2Look', options: ['1', '0.5', '1.5'], value: '1', sim: { key: 'sc2Look', num: true }, lab: true },
-  { id: 'sc2Space', options: ['1.15', '1', '1.3'], value: '1.15', sim: { key: 'sc2Space', num: true }, lab: true },
-  { id: 'sc2Yield', options: ['1', '0.75', '0.5'], value: '1', sim: { key: 'sc2Yield', num: true }, lab: true },
+  // spacing (owner, 2026-12-14: units kept too much room; both as rows): where they stand, and while they walk
+  { id: 'sc2Space', options: ['1', '0.9', '1.15'], value: '1', sim: { key: 'sc2Space', num: true }, lab: true },
+  { id: 'sc2WalkSpace', options: ['1.15', '1', '0.9'], value: '1.15', sim: { key: 'sc2WalkSpace', num: true }, lab: true },
   { id: 'sc2Flock', options: ['medium', 'low', 'high'], value: 'medium', sim: { key: 'sc2Flock' }, lab: true },
   { id: 'sc2Box', options: ['5', '6'], value: '5', sim: { key: 'sc2Box', num: true }, lab: true },
   { id: 'sc2Blocked', options: ['1', '0', '2'], value: '1', sim: { key: 'sc2Blocked', num: true }, lab: true },

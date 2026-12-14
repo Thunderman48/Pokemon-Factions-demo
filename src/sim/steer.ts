@@ -90,9 +90,9 @@ export function avoid(px: number, py: number, dx: number, dy: number, r: number,
   for (const [a, side] of order) {
     // a unit already going round keeps that side: when the gap on it is out of reach it waits rather than turn back
     if (prevSide && side !== prevSide) continue;
-    // a gap must be ahead (the GDC talk's cone of vision in front of the unit); a unit already going round a line on
-    // this side keeps going round it a little further (up to 120°), so it walks along the line to its end
-    if (Math.abs(a) > (side === prevSide ? (2 * PI) / 3 : PI / 2)) continue;
+    // a gap must be ahead (the GDC talk's cone of vision in front of the unit); none there: it waits, and the line
+    // fills in behind (owner, 2026-12-14: walking far along the line made a long sideways tide)
+    if (Math.abs(a) > PI / 2) continue;
     const [hx, hy] = heading(a);
     // 4. never steer into a wall
     if (!walkable(hx, hy)) continue;

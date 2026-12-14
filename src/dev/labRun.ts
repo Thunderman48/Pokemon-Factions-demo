@@ -19,7 +19,8 @@ export function startLabScene(match: Match, sc: LabScene, dev: { key: DevKey; va
   if (sc.tough) for (const id of ids) at(1, 0, { t: 'sbTough', squad: id });
   for (const o of sc.orders) {
     const squads = (o.who ?? sc.squads.map((_, k) => k)).filter((k) => sc.squads[k].team === o.team && ids[k] !== undefined).map((k) => ids[k]);
-    if (o.t === 'hold') at(1, o.team, { t: 'hold', squads });
-    else at(1, o.team, { t: o.t, squads, x: quant(o.x), y: quant(o.y) });
+    const tick = o.at ?? 1;
+    if (o.t === 'hold') at(tick, o.team, { t: 'hold', squads });
+    else at(tick, o.team, { t: o.t, squads, x: quant(o.x), y: quant(o.y) });
   }
 }
