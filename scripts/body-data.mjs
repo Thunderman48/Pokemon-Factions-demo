@@ -5,7 +5,8 @@
 // - widthPx: its body width, the opaque-pixel width of the Idle sheet averaged over every frame of all 8 directions;
 // - box: its sprite box round the feet in sprite px, measured exactly as the game measures it for clicking and for the
 //   Dev Mode hit box (src/sprites/pmd.ts measure: first facing-down frame of Idle and Walk, feet from the Walk shadow
-//   marker), for the StarCraft II model's "upright sprite box" hit box (owner, 2026-12-13).
+//   marker). It was for the StarCraft II model's "upright sprite box" hit box, removed at the owner's request
+//   (2026-12-14); nothing reads it now.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readPng } from './lib/png.mjs';
 

@@ -1,5 +1,15 @@
 # View style comparison
 
+## StarCraft II model: upright hit box removed (2026-12-14)
+
+The owner asked to remove the upright sprite hit box. The ground circle is now the StarCraft II model's only hit box,
+and the LAB row **SC2 hit box** is gone. The "body space" the upright box needed (squashed screen space in
+`collide.ts`: `toBody`, `fromBody`, `bodyLen`, `squashOf`, `worldReach`) is removed too; with the ground circle it was
+always plain world space, so behaviour is unchanged: `metrics.ts` and `swarm.ts` give exactly the same numbers as the
+ground-circle rows below. The sprite-box overlap column (`box`) is dropped from `metrics.ts`, and the tests run once
+(118 tests, down from 126: the upright copies). The upright rows in the tables below are history; the open upright
+issues (Army shuffle, 40 v 40 width) are closed with it.
+
 ## StarCraft II model, round 3 (2026-12-14): a swarm that moves and fights together
 
 The owner's verdict on the fix round (with a picture of a zergling swarm wrapping round marines): Move only can't get

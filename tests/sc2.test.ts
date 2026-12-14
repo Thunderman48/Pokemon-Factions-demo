@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { DATA } from '../src/data';
 import { startLabScene } from '../src/dev/labRun';
 import { LAB_SCENES, type LabScene } from '../src/dev/labScenes';
-import { bodyLen, radiusOf, sharesFor, spriteRadius, squashOf, type Motion } from '../src/sim/collide';
+import { radiusOf, sharesFor, spriteRadius, type Motion } from '../src/sim/collide';
 import { hashWorld } from '../src/sim/hash';
 import { Match } from '../src/sim/match';
 import { buildLab } from '../src/sim/scene';
@@ -141,38 +141,37 @@ describe('StarCraft II movement', () => {
   test('every LAB row gives the same result twice (lockstep)', () => {
     const opts: Partial<Record<DevKey, string | number>>[] = [
       {}, { sc2Rounds: 4, sc2Faster: 'all', sc2Clear: 2, sc2Look: 1.5 }, { sc2Space: 0.9, sc2WalkSpace: 1.15, sc2Flock: 'low', sc2Box: 6, sc2Blocked: 0 },
-      { sc2Range: 'centre', sc2Melee: 1, sc2Idle: 'return' }, { sc2Hitbox: 'upright' },
+      { sc2Range: 'centre', sc2Melee: 1, sc2Idle: 'return' },
     ];
     for (const dev of opts) {
       const h = () => { const m = run(scene('v20'), dev); for (let t = 0; t < 200; t++) m.step(); return hashWorld(m.world); };
       expect(h(), JSON.stringify(dev)).toBe(h());
     }
-  }, 30000); // five option sets, twice each
+  }, 30000); // four option sets, twice each
 });
 
-/** Overlap of two members' hit boxes (share of the two radii, in the hit box's own shape), 0 when apart. */
+/** Overlap of two members' hit boxes (share of the two radii), 0 when apart. */
 const overlap = (w: World, p: Member, q: Member) => {
   const r = radiusOf(p.squad.species, w.dev) + radiusOf(q.squad.species, w.dev);
-  return Math.max(0, 1 - bodyLen(p.x - q.x, p.y - q.y, squashOf(w.dev)) / r);
+  return Math.max(0, 1 - Math.hypot(p.x - q.x, p.y - q.y) / r);
 };
 
 // The owner's goal for the StarCraft II model (2026-12-13): hit boxes that don't collapse into each other, an army
-// that moves with its own personal space, and melee clashes that form a battle line that late units go round. Each
-// is checked with both hit boxes (LAB → SC2 hit box: the ground circle, or the sprite's upright box on screen).
-describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit box', (hitbox) => {
+// that moves with its own personal space, and melee clashes that form a battle line that late units go round.
+describe('StarCraft II, the owner\'s goal', () => {
   test('destinations never overlap: every Pokémon ordered gets room for its own hit box', () => {
-    const m = run(scene('army'), { sc2Hitbox: hitbox });
+    const m = run(scene('army'));
     m.step();
-    const w = m.world, s = squashOf(w.dev), ms = w.members;
+    const w = m.world, ms = w.members;
     for (let i = 0; i < ms.length; i++)
       for (let j = i + 1; j < ms.length; j++) {
         const r = radiusOf(ms[i].squad.species, w.dev) + radiusOf(ms[j].squad.species, w.dev);
-        expect(bodyLen(ms[i].gx - ms[j].gx, ms[i].gy - ms[j].gy, s)).toBeGreaterThan(r - 1e-6);
+        expect(Math.hypot(ms[i].gx - ms[j].gx, ms[i].gy - ms[j].gy)).toBeGreaterThan(r - 1e-6);
       }
   });
 
   test('an army of 40 squads marches and stands without its hit boxes collapsing into each other', () => {
-    const m = run(scene('army'), { sc2Hitbox: hitbox });
+    const m = run(scene('army'));
     let ticks = 0, deep = 0, worst = 0;
     for (let t = 0; t < 500; t++) {
       m.step();
@@ -190,7 +189,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
   });
 
   test('20 v 20 melee forms a battle line: attackers stand their ground, nobody is shoved through', () => {
-    const m = run(scene('v20'), { sc2Hitbox: hitbox });
+    const m = run(scene('v20'));
     let atk = 0, still = 0;
     for (let t = 0; t < 400; t++) {
       m.step();
@@ -202,7 +201,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
   });
 
   test('late arrivals go round the line to an enemy and fight', () => {
-    const m = run(scene('late'), { sc2Hitbox: hitbox });
+    const m = run(scene('late'));
     const late = m.world.squads[6]; // the Zigzagoon that arrives behind the Eevee already fighting
     expect(late.species).toBe('zigzagoon');
     let fought = false;
@@ -212,7 +211,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
 
   // round 3 (owner, 2026-12-14): a swarm that moves and fights together
   test('Move only takes units out of a fight, and never through the enemy', () => {
-    const m = run(scene('retreat'), { sc2Hitbox: hitbox });
+    const m = run(scene('retreat'));
     for (let t = 1; t <= 140; t++) m.step();
     const enemyY = () => m.world.members.filter((q) => q.squad.team === 1).map((q) => q.y);
     const ours = m.world.members.filter((p) => p.squad.team === 0), from = ours.map((p) => [p.x, p.y]), eMin = Math.min(...enemyY());
@@ -225,7 +224,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
   });
 
   test('idle squads that are attacked, by melee or from range, fight back', () => {
-    const m = run(scene('ambush'), { sc2Hitbox: hitbox });
+    const m = run(scene('ambush'));
     const victims = m.world.squads.filter((q) => q.team === 0);
     const fought = new Set<number>();
     for (let t = 0; t < 200; t++) { m.step(); for (const v of victims) if (v.members.some((p) => p.atk)) fought.add(v.id); }
@@ -233,7 +232,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
   });
 
   test('a settled army moved again starts together: nobody inside is left standing', () => {
-    const m = run(scene('crowd'), { sc2Hitbox: hitbox });
+    const m = run(scene('crowd'));
     for (let t = 1; t < 240; t++) m.step();
     const at = new Map(m.world.members.map((p) => [p.id, [p.x, p.y]]));
     for (let t = 0; t < 60; t++) m.step();
@@ -243,7 +242,7 @@ describe.each(['ground', 'upright'])('StarCraft II, the owner\'s goal, %s hit bo
   });
 
   test('40 v 40: targets spread round the enemy instead of everyone going for one', () => {
-    const m = run(scene('v40'), { sc2Hitbox: hitbox });
+    const m = run(scene('v40'));
     let most = 0;
     for (let t = 0; t < 450; t++) {
       m.step();

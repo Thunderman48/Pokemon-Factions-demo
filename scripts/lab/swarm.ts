@@ -7,23 +7,23 @@
 //            hadn't moved 3 s after the order
 //   v40      40 v 40 melee, from contact on: the most attackers on one enemy, the most units (attacking or going for
 //            it) with one target, the share of the enemy's front members being attacked, and the width of each side
-// Run: npx vite-node scripts/lab/swarm.ts [sc2Hitbox=ground,upright] [scenes=retreat,shove,ambush,crowd,v40] [key=value …]
+// Run: npx vite-node scripts/lab/swarm.ts [scenes=retreat,shove,ambush,crowd,v40] [key=value …]
 import { DATA } from '../../src/data';
 import { startLabScene } from '../../src/dev/labRun';
 import { LAB_SCENES } from '../../src/dev/labScenes';
 import { Match } from '../../src/sim/match';
 import { buildLab } from '../../src/sim/scene';
-import { bodyLen, radiusOf, squashOf } from '../../src/sim/collide';
+import { radiusOf } from '../../src/sim/collide';
 import type { DevKey, Member, World } from '../../src/sim/world';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const scenes = (args.scenes ?? 'retreat,shove,ambush,crowd,v40').split(',');
-const fixed = Object.entries(args).filter(([k]) => !['scenes', 'sc2Hitbox'].includes(k));
+const fixed = Object.entries(args).filter(([k]) => !['scenes'].includes(k));
 const def = buildLab();
 const team = (w: World, t: number) => w.members.filter((m) => m.squad.team === t);
 
-for (const hitbox of (args.sc2Hitbox ?? 'ground,upright').split(',')) {
-  const dev = [['bodies', 'sc2'], ['sc2Hitbox', hitbox], ...fixed].map(([key, value]) => ({ key: key as DevKey, value: isNaN(Number(value)) ? value : Number(value) }));
+{
+  const dev = [['bodies', 'sc2'], ...fixed].map(([key, value]) => ({ key: key as DevKey, value: isNaN(Number(value)) ? value : Number(value) }));
   console.log(JSON.stringify(Object.fromEntries(dev.map((d) => [d.key, d.value]))));
   for (const id of scenes) {
     const sc = LAB_SCENES.find((s) => s.id === id);
@@ -45,7 +45,7 @@ for (const hitbox of (args.sc2Hitbox ?? 'ground,upright').split(',')) {
           if (!mo?.fight) continue;
           const d = Math.hypot(q.x - q.px - mo.mx, q.y - q.py - mo.my);
           if (d < 0.005) continue;
-          const touch = (o: Member) => o !== q && bodyLen(o.x - q.x, o.y - q.y, squashOf(w.dev)) - radiusOf(o.squad.species, w.dev) - radiusOf(q.squad.species, w.dev) < 0.02;
+          const touch = (o: Member) => o !== q && Math.hypot(o.x - q.x, o.y - q.y) - radiusOf(o.squad.species, w.dev) - radiusOf(q.squad.species, w.dev) < 0.02;
           if (w.members.some((o) => o.squad.team === 0 && touch(o)) && !w.members.some((o) => o.squad.team === 1 && touch(o))) shoved += d;
         }
         if (id === 'retreat' && t > order) {

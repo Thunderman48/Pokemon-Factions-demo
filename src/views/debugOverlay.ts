@@ -4,7 +4,7 @@
 import { Graphics } from 'pixi.js';
 import { DATA } from '../data';
 import type { Projection } from '../geo/projection';
-import { fromBody, radiusOf, squashOf } from '../sim/collide';
+import { radiusOf } from '../sim/collide';
 import { navMeshOf } from '../sim/navmesh';
 import { DT, type World } from '../sim/world';
 import type { ViewCtx } from './View';
@@ -53,12 +53,12 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
     g.poly(pts).stroke({ color, width: width * px, alpha });
   };
 
-  /** A body's outline: a circle of radius r in body space (s: the squash; 1 = a circle on the ground). */
-  const bodyRing = (x: number, y: number, z: number, r: number, s: number, color: number, width = 1.2, alpha = 0.8) => {
+  /** A body's outline: a circle of radius r on the ground. */
+  const bodyRing = (x: number, y: number, z: number, r: number, color: number, width = 1.2, alpha = 0.8) => {
     const pts: number[] = [];
     for (let k = 0; k < 24; k++) {
-      const t = (k / 24) * Math.PI * 2, [ox, oy] = fromBody(Math.cos(t) * r, Math.sin(t) * r, s);
-      pts.push(...at(x + ox, y + oy, z));
+      const t = (k / 24) * Math.PI * 2;
+      pts.push(...at(x + Math.cos(t) * r, y + Math.sin(t) * r, z));
     }
     g.poly(pts).stroke({ color, width: width * px, alpha });
   };
@@ -113,10 +113,9 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
       if (e) line(x, y, z, e.px + (e.x - e.px) * a, e.py + (e.y - e.py) * a, e.pz + (e.z - e.pz) * a, C.targets, 1.5, 0.9);
     }
     if (L.hitboxes) {
-      // the hit box in use (owner, 2026-12-13): the StarCraft II model's ground circle is drawn as itself (the flat
-      // ellipse on the ground); otherwise the sprite's box round its feet (the box a tap selects it with), like
-      // StarCraft's unit boxes — what the "upright sprite box" option keeps apart
-      if (w.dev.bodies === 'sc2' && w.dev.sc2Hitbox === 'ground') bodyRing(x, y, z, radiusOf(m.squad.species, w.dev), 1, C.hitboxes, 1.5, 0.9);
+      // the hit box in use: the StarCraft II model's ground circle is drawn as itself (the flat ellipse on the
+      // ground); otherwise the sprite's box round its feet (the box a tap selects it with)
+      if (w.dev.bodies === 'sc2') bodyRing(x, y, z, radiusOf(m.squad.species, w.dev), C.hitboxes, 1.5, 0.9);
       else {
         const box = ctx.sprites[m.squad.species]?.box;
         if (box) {
@@ -127,8 +126,8 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
     }
     if (L.bodies) {
       const r = radiusOf(m.squad.species, w.dev);
-      // the body as collision sees it (for the upright box, the ellipse inside the box)
-      bodyRing(x, y, z, r, w.dev.bodies === 'sc2' ? squashOf(w.dev) : 1, C.bodies, 1.5, 0.8);
+      // the body as collision sees it
+      bodyRing(x, y, z, r, C.bodies, 1.5, 0.8);
       // Core + space: the solid core too; a Pokémon that has stopped on its spot gets a dot
       if (w.dev.bodies === 'core') ring(x, y, z, r * DATA.engine.bodies.coreShare, C.bodies, 1, 0.5);
       if (m.stopped) dot(x, y, z, 2, C.bodies);

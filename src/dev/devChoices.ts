@@ -29,8 +29,6 @@ const CHOICES: DevChoice[] = [
   { id: 'giveWay', options: ['old', 'return', 'stay', 'round'], value: 'old', sim: { key: 'giveWay' }, lab: true },
   { id: 'enemies', options: ['old', 'block', 'equal', 'bigger'], value: 'old', sim: { key: 'enemies' }, lab: true },
   { id: 'bodySize', options: ['same', 'shadow', 'measured'], value: 'same', sim: { key: 'bodySize' }, lab: true },
-  // what never overlaps (owner, 2026-12-13): the ground circle, or the sprite's upright box on screen
-  { id: 'sc2Hitbox', options: ['ground', 'upright'], value: 'ground', sim: { key: 'sc2Hitbox' }, lab: true },
   { id: 'sc2Idle', options: ['stay', 'return'], value: 'stay', sim: { key: 'sc2Idle' }, lab: true },
   // StarCraft II numbers Blizzard never published (owner, 2026-12-13): the owner picks
   { id: 'sc2Rounds', options: ['4', '2', '1'], value: '4', sim: { key: 'sc2Rounds', num: true }, lab: true },
