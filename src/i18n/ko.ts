@@ -389,7 +389,7 @@ export const ko: Strings = {
     scenesLabel: '장면',
     scenes: {
       walk: '걷기', gap: '틈', army: '군대 (40)', push: '밀기', v4: '4 대 4', v4v2: '4 대 2', v20: '20 대 20',
-      ranged: '원거리', corner: '모서리', forest: '숲', sizes: '크기', charge: '돌격', late: '늦은 도착', retreat: '후퇴', shove: '밀치기', ambush: '기습', crowd: '무리 이동', v40: '40 대 40', choke: '좁은 틈', cross: '교차', surround: '포위',
+      ranged: '원거리', corner: '모서리', forest: '숲', sizes: '크기', charge: '돌격', late: '늦은 도착', retreat: '후퇴', shove: '밀치기', ambush: '기습', crowd: '무리 이동', v40: '40 대 40', choke: '좁은 틈', cross: '교차', surround: '포위', order: '공격 명령',
     } as Record<string, string>,
     scenesLong: {
       walk: '부대 하나가 빈 땅을 14칸 걸어갑니다',
@@ -413,6 +413,7 @@ export const ko: Strings = {
       choke: '16부대가 벽의 1칸 틈을 지나갑니다: 막히지 않고 흘러 지나가야 합니다',
       cross: '두 무리가 직각으로 엇갈립니다: 서로 막지 않고 지나가야 합니다',
       surround: '작은 근접 16부대 대 캥카 3마리: 무리가 둘러싸야 합니다',
+      order: '세 부대가 바위벽 너머 멀리 있는 적 한 부대를 공격하라는 명령을 받음: 틈으로 돌아가는 길을 찾아 그 부대만 공격해야 합니다',
     } as Record<string, string>,
     ab: '이전 / 새것',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -438,6 +439,7 @@ export const ko: Strings = {
       choke: '군대가 1칸 틈 통과',
       cross: '두 무리가 엇갈림',
       surround: '무리가 큰 적을 둘러쌈',
+      order: '벽을 돌아가는 공격 명령',
     } as Record<string, string>,
     rowShort: {
       bodies: '몸이 얼마나 단단한지',

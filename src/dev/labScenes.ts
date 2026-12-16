@@ -4,14 +4,16 @@
 // it plays the same way every time it runs or restarts.
 
 export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late'
-  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround';
+  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround' | 'order';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
   team: number;
   /** Indices into the scene's squads; all of that team's when left out. */
   who?: number[];
-  t: 'move' | 'moveOnly' | 'attackMove' | 'hold';
+  t: 'move' | 'moveOnly' | 'attackMove' | 'hold' | 'attack';
+  /** For 'attack': the index of the scene squad to attack. */
+  target?: number;
   /** Where to (not used by Hold). */
   x: number;
   y: number;
@@ -185,6 +187,19 @@ export const LAB_SCENES: LabScene[] = [
     tough: true,
     orders: [{ team: 0, t: 'attackMove', x: 19, y: 44 }],
     cam: { x: 19, y: 32, zoom: 1.1 },
+  },
+  // Pathfinding version 2 (owner, 2026-12-16): a direct attack order on an enemy far away, behind the rock wall: the
+  // squads should find their way round through the gap, however far, and go for that squad only
+  {
+    id: 'order',
+    squads: [
+      ...[24, 27, 30].map((x) => ({ sp: SMALL[x % 3], team: 0, x, y: 22 })),
+      { sp: 'rattata', team: 1, x: 47, y: 6 },
+      { sp: 'zigzagoon', team: 1, x: 44, y: 24 },
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attack', target: 3, x: 0, y: 0 }],
+    cam: { x: 37, y: 14, zoom: 1.2 },
   },
 ];
 

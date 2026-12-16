@@ -3,7 +3,7 @@
 // squads, orders and fixed seed as the LAB buttons); the clock is paused and the match stepped directly, one frame
 // every 2 ticks, so a clip shows the same motion whatever the speed of the headless browser. Plays at real speed.
 // Usage: node scripts/checks/clips.mjs <url> <out dir> [prefix] [--overlay] [--lab2] [choice=value ...] [scene ...]
-//   (--lab2: the scenes as the LAB2 tab plays them, with the LAB2 movement model)
+//   (--lab2: the scenes as the PATHFINDING tab plays them; lab2Version=1 for version 1)
 //   (no scenes: all of them; choice=value sets a Dev Mode / LAB choice first, e.g. bodies=sc2 bodySize=shadow;
 //    layers=navmesh,hitboxes shows only those overlay layers)
 import { createRequire } from 'node:module';
@@ -15,11 +15,11 @@ const overlay = args.includes('--overlay'), lab2 = args.includes('--lab2');
 const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...rest] = args.filter((a) => a !== '--overlay' && a !== '--lab2');
 const choices = rest.filter((a) => a.includes('=')).map((a) => a.split('='));
 const only = rest.filter((a) => !a.includes('='));
-const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late', 'retreat', 'shove', 'ambush', 'crowd', 'v40', 'choke', 'cross', 'surround']; // src/dev/labScenes.ts
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late', 'retreat', 'shove', 'ambush', 'crowd', 'v40', 'choke', 'cross', 'surround', 'order']; // src/dev/labScenes.ts
 const scenes = only.length ? only : ALL;
 const EVERY = 2;
 /** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */
-const FRAMES = { choke: 220, cross: 150, surround: 150, army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90, retreat: 150, shove: 150, ambush: 90, crowd: 200, v40: 150 };
+const FRAMES = { order: 200, choke: 220, cross: 150, surround: 150, army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90, retreat: 150, shove: 150, ambush: 90, crowd: 200, v40: 150 };
 
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });

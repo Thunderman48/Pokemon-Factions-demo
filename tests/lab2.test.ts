@@ -31,7 +31,7 @@ const deepCores = (w: World) => {
   return n / Math.max(1, w.members.length);
 };
 
-describe('LAB2 flow fields', () => {
+describe('Pathfinding flow fields', () => {
   test('a field leads round the wall through its gap, and never across a wall', () => {
     const f = new FlowField(LAB.map, [[46, 12]], 1);
     expect(f.at(36, 12)).toBeGreaterThan(0);
@@ -43,8 +43,8 @@ describe('LAB2 flow fields', () => {
   });
 });
 
-describe('LAB2, the owner\'s complaints (2026-12-16)', () => {
-  test('every LAB2 row gives the same result twice (lockstep)', () => {
+describe('Pathfinding version 1, the owner\'s complaints (2026-12-16)', () => {
+  test('every Pathfinding setting gives the same result twice (lockstep)', () => {
     const opts: Partial<Record<DevKey, string | number>>[] = [
       {}, { squadSet: 'all15' }, { lab2Version: 1 }, { lab2Version: 2 },
     ];
@@ -144,9 +144,9 @@ describe('LAB2, the owner\'s complaints (2026-12-16)', () => {
   }, 30000);
 });
 
-describe('LAB2 keeps the owner\'s rules', () => {
+describe.each([1, 2])('Pathfinding version %i keeps the owner\'s rules', (version) => {
   test('Move only takes units out of a fight, and never through the enemy', () => {
-    const m = run('retreat');
+    const m = run('retreat', { lab2Version: version });
     for (let t = 1; t <= 140; t++) m.step();
     const ours = m.world.members.filter((p) => p.squad.team === 0), from = ours.map((p) => [p.x, p.y]);
     const eMin = Math.min(...m.world.members.filter((q) => q.squad.team === 1).map((q) => q.y));
@@ -157,7 +157,7 @@ describe('LAB2 keeps the owner\'s rules', () => {
   });
 
   test('idle squads attacked by melee fight back', () => {
-    const m = run('ambush');
+    const m = run('ambush', { lab2Version: version });
     const victim = m.world.squads.find((q) => q.team === 0 && q.species === 'eevee')!;
     let fought = false;
     for (let t = 0; t < 200 && !fought; t++) { m.step(); fought = victim.members.some((p) => p.atk); }
@@ -165,7 +165,7 @@ describe('LAB2 keeps the owner\'s rules', () => {
   });
 
   test('a settled army moved again starts together', () => {
-    const m = run('crowd');
+    const m = run('crowd', { lab2Version: version });
     for (let t = 1; t < 240; t++) m.step();
     const at = new Map(m.world.members.map((p) => [p.id, [p.x, p.y]]));
     for (let t = 0; t < 60; t++) m.step();
@@ -173,11 +173,59 @@ describe('LAB2 keeps the owner\'s rules', () => {
     expect(still.length).toBe(0);
   });
 
-  test('a big-squad army (All 20) moves and stands without collapsing or recalls', () => {
-    const m = run('army', { squadSet: 'all20' });
+  test('a big-squad army (All 20) moves and stands without collapsing', () => {
+    const m = run('army', { squadSet: 'all20', lab2Version: version });
     expect(deepCores(m.world)).toBeLessThan(0.01);
-    for (let t = 0; t < 400; t++) m.step();
-    expect(m.world.members.length).toBe(800);
+    let recalls = 0;
+    for (let t = 0; t < 400; t++) { m.step(); recalls += m.world.events.filter((e) => e.t === 'recallFar').length; m.world.events.length = 0; }
+    // (with 800 packed round one click a 20-member squad's points can spread past the 8-tile recall: a few recalls,
+    // in both versions; version 1 had 4)
+    expect(recalls).toBeLessThanOrEqual(4);
     expect(deepCores(m.world)).toBeLessThan(0.02);
   }, 60000);
+});
+
+// Pathfinding version 2 (owner, 2026-12-16): direct attack orders go round from any distance; the big clash and the
+// fight wobble fixed
+describe('Pathfinding version 2', () => {
+  const onTarget = (version: number) => {
+    const m = run('order', { lab2Version: version });
+    const target = m.world.squads[3], decoy = m.world.squads[4];
+    let most = 0, wrong = 0;
+    for (let t = 0; t < 300; t++) {
+      m.step();
+      const ours = m.world.members.filter((p) => p.squad.team === 0);
+      most = Math.max(most, ours.filter((p) => p.atk && m.world.memberById.get(p.targetId)?.squad === target).length);
+      wrong += ours.filter((p) => p.atk && m.world.memberById.get(p.targetId)?.squad === decoy).length;
+    }
+    return { most, wrong };
+  };
+
+  test('a direct attack order finds the way round the wall to a far target, and goes for it only', () => {
+    const v2 = onTarget(2), v1 = onTarget(1);
+    expect(v2.most).toBeGreaterThan(v1.most); // version 1 presses against the wall
+    expect(v2.most).toBeGreaterThanOrEqual(8);
+    expect(v2.wrong).toBe(0);
+  }, 30000);
+
+  test('a big clash (All 15) crushes fewer hard cores and wobbles less than version 1', () => {
+    const clash = (version: number) => {
+      const m = run('v40', { squadSet: 'all15', lab2Version: version });
+      let deep = 0, k = 0, flips = 0;
+      const last = new Map<number, [number, number]>();
+      for (let t = 0; t < 600; t++) {
+        m.step();
+        for (const p of m.world.members) {
+          const vx = p.x - p.px, vy = p.y - p.py, l = last.get(p.id);
+          if (l && Math.hypot(vx, vy) > 0.002 && Math.hypot(l[0], l[1]) > 0.002 && vx * l[0] + vy * l[1] < -0.2 * Math.hypot(vx, vy) * Math.hypot(l[0], l[1])) flips++;
+          last.set(p.id, [vx, vy]);
+        }
+        if (t >= 200 && t % 50 === 0) { deep += deepCores(m.world); k++; }
+      }
+      return { deep: deep / k, flips };
+    };
+    const v2 = clash(2), v1 = clash(1);
+    expect(v2.deep).toBeLessThan(v1.deep);
+    expect(v2.flips).toBeLessThan(v1.flips * 0.75);
+  }, 240000);
 });

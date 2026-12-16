@@ -20,7 +20,7 @@
 //   that still has room, round the fighting line or round a pile, instead of standing behind their allies.
 // Everything here is lockstep-safe: integer field costs, fmath only, fixed iteration orders.
 import { DATA } from '../data';
-import { cos, dist2, len, PI, sin, TAU } from './fmath';
+import { cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
 import type { GameMap } from './map';
 import { Heap, lineWalkable } from './path';
 import { avoid, type Obstacle } from './steer';
@@ -30,6 +30,8 @@ import type { Member, Squad, World } from './world';
 const E = DATA.engine;
 const L = E.lab2;
 const DT = 1 / E.tickRate;
+/** Attack field keys: a team's by its number, an ordered target's by this plus its squad id. */
+const ORDERED = 1 << 20;
 /** Field cells per tile (half-tile cells). */
 const H = 2;
 const STRAIGHT = 10, DIAG = 14;
@@ -174,6 +176,37 @@ export class FlowField {
     return !this.owner || i < 0 || j < 0 || i >= N || j >= N || this.cost[j * N + i] < 0 ? 0 : this.owner[j * N + i];
   }
 
+  /** Version 2: a smooth downhill direction at (x, y): each nearby cell's pull toward its cheaper neighbours
+   *  (weighted by how much cheaper), blended between the four cells round the point; null at a source or nowhere.
+   *  (Version 1's `dir` aims at one neighbouring cell's centre, so its heading jumps as a Pokémon crosses cells.) */
+  smoothDir(x: number, y: number): [number, number] | null {
+    const N = this.N, fx = x * H - 0.5, fy = y * H - 0.5, i0 = Math.floor(fx), j0 = Math.floor(fy), tx = fx - i0, ty = fy - j0;
+    let gx = 0, gy = 0;
+    for (let dj = 0; dj <= 1; dj++)
+      for (let di = 0; di <= 1; di++) {
+        const i = i0 + di, j = j0 + dj;
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const here = this.cost[j * N + i];
+        if (here <= 0) continue;
+        const wgt = (di ? tx : 1 - tx) * (dj ? ty : 1 - ty);
+        if (wgt <= 0) continue;
+        let cx = 0, cy = 0;
+        for (const [ni, nj, step] of NB) {
+          const ai = i + ni, aj = j + nj;
+          if (ai < 0 || aj < 0 || ai >= N || aj >= N) continue;
+          const c = this.cost[aj * N + ai];
+          if (c < 0 || c >= here || !cellStep(this.map, i, j, ai, aj)) continue;
+          const k = (here - c) / step, l = step === STRAIGHT ? 1 : SQRT2;
+          cx += (ni / l) * k; cy += (nj / l) * k;
+        }
+        const cl = len(cx, cy);
+        if (cl > 1e-9) { gx += (cx / cl) * wgt; gy += (cy / cl) * wgt; }
+      }
+    const l = len(gx, gy);
+    if (l < 1e-6) return this.dir(x, y);
+    return [gx / l, gy / l];
+  }
+
   /** Downhill from (x, y): the direction to the cheapest neighbouring cell's centre, or null at a source / nowhere. */
   dir(x: number, y: number): [number, number] | null {
     const N = this.N, i = Math.floor(x * H), j = Math.floor(y * H);
@@ -267,7 +300,7 @@ export class Lab2 {
       // can walk to, and that enemy is its target ("closest by walk")
       let way: [number, number] | null = null;
       if (e && !h.inRange(m, e) && !hold) {
-        const go = this.attackWay(m, e);
+        const go = this.attackWay(m, e, targetSquad);
         if (go) { e = go.e; way = go.dir; }
       }
       if (!way) m.round = 0;
@@ -294,7 +327,7 @@ export class Lab2 {
       else {
         // straight to its own point when it can walk there, else downhill on its order's field
         let dir: [number, number] | null = null;
-        if (!this.seesGoal(m, r) && order) dir = order.field.dir(m.x, m.y);
+        if (!this.seesGoal(m, r) && order) dir = w.dev.lab2Version >= 2 ? order.field.smoothDir(m.x, m.y) : order.field.dir(m.x, m.y);
         if (!dir) dir = [gx / gl, gy / gl];
         wantX = dir[0]; wantY = dir[1]; want = true;
       }
@@ -307,6 +340,10 @@ export class Lab2 {
       if (chase) speed *= E.catchUpFactor;
       // crowd pressure (0 A.D.): pushed a lot lately, it walks a little slower
       speed *= 1 - Math.min(L.pressureSlowMax, m.pressure * L.pressureSlow);
+      // version 2: a walker that is being pushed and has stopped getting closer to its point (the crowd ahead has
+      // stalled) slows right down instead of shoving on; one still getting there, as through a gap, or walking freely,
+      // keeps its speed
+      if (walk && w.dev.lab2Version >= 2) { const pr = this.progress(m); if (m.pressure > L.stallPressure) speed *= pr; }
       // arrival: slowing within two bodies of its own point (Detour)
       if (walk) { const gl = len(m.gx - m.x, m.gy - m.y); speed *= Math.max(L.arriveMinSpeed, Math.min(1, gl / (2 * r))); }
       [vx, vy] = this.steer(m, r, wantX, wantY, speed, walk ? (order?.id ?? 0) : 0, targetId);
@@ -325,6 +362,23 @@ export class Lab2 {
     m.waitT = !stand && len(moved.x, moved.y) < 0.1 * sq.speed * DT ? m.waitT + 1 : 0;
     m.targetId = targetId || (attacking ? m.targetId : 0);
     h.motion.set(m.id, { walking: !stand, busy: attacking || swinging, hold, fight: attacking || swinging || !!chase, mx: moved.x, my: moved.y });
+  }
+
+  /** How a walker is getting on (version 2): a running average of how much nearer its destination it gets each tick,
+   *  as a share of its step. Returned: the speed share it walks at (1 while it gets on; down to stallSpeed when it
+   *  doesn't). */
+  private prog = new Map<number, [number, number, number, boolean]>();
+  private progress(m: Member): number {
+    // (the walking distance left: its order's field where there is one, so a walk sideways to a gap still counts)
+    const w = this.w, step = m.squad.speed * DT, f = m.squad.flow ? this.orders.get(m.squad.flow)?.field : undefined;
+    // (the field measures to the nearest of the order's points, so near the end, its own point; a switch between the
+    // two measures starts the average afresh)
+    const c = f ? f.at(m.x, m.y) / (STRAIGHT * H) : -1, byField = c > L.progressFieldTiles, d = byField ? c : len(m.gx - m.x, m.gy - m.y);
+    const got = this.prog.get(m.id);
+    if (!got || w.tick - got[2] > 1 || got[3] !== byField) { this.prog.set(m.id, [d, 1, w.tick, byField]); return 1; }
+    const p = got[1] * (1 - L.progressRate) + ((got[0] - d) / step) * L.progressRate;
+    this.prog.set(m.id, [d, p, w.tick, byField]);
+    return p >= L.progressLow ? 1 : Math.max(L.stallSpeed, p / L.progressLow);
   }
 
   /** Can it walk straight to its own point? Checked every few ticks (staggered), kept in between. */
@@ -369,7 +423,9 @@ export class Lab2 {
           // alignment: with the allies walking the same order
           if (ally && orderId && o.squad.flow === orderId && !o.stopped && (o.vx || o.vy) && dd < L.lookBodies * R) { const ol = len(o.vx, o.vy); ax += o.vx / ol; ay += o.vy / ol; an++; }
           // the nearest body holding ground ahead (attacking, on Hold, or an enemy) that it would walk into
-          const holding = !ally || o.atk || o.squad.order?.type === 'hold';
+          // (version 2: to a Pokémon only walking, allies already in a fight don't move out of its way either: it
+          // doesn't shove into the back of its own fighting crowd, it waits behind until its own squad joins in)
+          const holding = !ally || o.atk || o.squad.order?.type === 'hold' || (w.dev.lab2Version >= 2 && !targetId && !!o.squad.engaged && !m.squad.engaged);
           const wedged = ally && !holding && o.waitT > L.wedgeTicks && len(o.vx, o.vy) < 0.1 * o.squad.speed;
           const room = rc + ro * L.core + L.wallGap;
           if (dd < room + speed * DT * 2) {
@@ -409,6 +465,13 @@ export class Lab2 {
         const cut = (closing - allowed) / DT;
         vx -= cut * q.nx; vy -= cut * q.ny;
       }
+    // version 2: what the cuts leave never points back from where it wants to go, and hemmed in (little left between
+    // two or more bodies that won't move) it holds still rather than shuffle a different way every tick
+    if (w.dev.lab2Version >= 2 && walls.length) {
+      const back = vx * hx + vy * hy;
+      if (back < 0) { vx -= back * hx; vy -= back * hy; }
+      if (walls.length >= 2 && len(vx, vy) < L.boxedShare * speed) return [0, 0];
+    }
     if (sn) {
       // Detour: the displacement averaged over the neighbours; never a step back from where it is going
       let px = (sx / sn) * L.sepWeight * speed, py = (sy / sn) * L.sepWeight * speed;
@@ -430,30 +493,37 @@ export class Lab2 {
    * The attack field's way for a melee Pokémon not yet in reach of `e`: the enemy whose free place the field leads it
    * to, and the way there (null: straight at `e`). Taken when that walk is no more than the LAB2 row's tiles longer
    * than the straight gap to `e`, and kept while it follows it (m.round), so it doesn't flick between the two. Not for
-   * ranged Pokémon or orders to attack one squad.
+   * ranged Pokémon.
+   * A direct attack order (attack one squad, or a box of them): version 1 goes straight at the target; version 2
+   * (owner, 2026-12-16: "the units find a way around even though they are far away") follows a field of its own to
+   * the free places round that squad's members, from any distance and with no "+8 tiles" limit, ranged Pokémon too.
    */
-  private attackWay(m: Member, e: Member): { e: Member; dir: [number, number] | null } | null {
-    const w = this.w, o = m.squad.order?.type;
-    if (DATA.species[m.squad.species]?.attack === 'ranged' || !L.reach || o === 'attack' || o === 'attackList') return null;
-    const f = this.attackField(m.squad.team);
+  private attackWay(m: Member, e: Member, targetSquad: Squad): { e: Member; dir: [number, number] | null } | null {
+    const w = this.w, o = m.squad.order?.type, ordered = o === 'attack' || o === 'attackList';
+    if (ordered && w.dev.lab2Version < 2) return null;
+    if (!ordered && (DATA.species[m.squad.species]?.attack === 'ranged' || !L.reach)) return null;
+    const f = ordered ? this.attackField(m.squad.team, targetSquad) : this.attackField(m.squad.team);
     if (!f) return null;
     const [here, k] = f.near(m.x, m.y);
     if (here < 0 || !f.owner) return null;
     const to = w.memberById.get(f.owner[k]);
     if (!to || to.squad.team === m.squad.team) return null;
-    if (!m.round) {
+    if (!m.round && !ordered) {
       const direct = len(e.x - m.x, e.y - m.y) - spriteRadius(e.squad.species) - spriteRadius(m.squad.species);
       if (here / (STRAIGHT * H) > direct + L.reach) return null;
     }
     m.round = to.id;
     // (standing on a cell that is itself marked as a wall: toward the cheapest cell next to it)
-    let dir = f.dir(m.x, m.y);
+    let dir = w.dev.lab2Version >= 2 ? f.smoothDir(m.x, m.y) : f.dir(m.x, m.y);
     if (!dir && f.cost[k] > 0) { const cx = ((k % f.N) + 0.5) / H - m.x, cy = (Math.floor(k / f.N) + 0.5) / H - m.y, l = len(cx, cy); if (l > 1e-6) dir = [cx / l, cy / l]; }
     return { e: to, dir };
   }
 
-  private attackField(team: number): FlowField | null {
-    const w = this.w, got = this.attack.get(team);
+  /** A team's attack field (`only` unset), or the field to one ordered target squad (version 2: no distance cap, and
+   *  when every place round it is taken, its members' places anyway, so attackers still come and wait close by). */
+  private attackField(team: number, only?: Squad): FlowField | null {
+    const key = only ? ORDERED + only.id : team;
+    const w = this.w, got = this.attack.get(key);
     if (got && w.tick - got.tick < L.attackTicks) return got.field;
     const N = w.map.n * H;
     const walls = new Uint8Array(N * N), extra = new Int32Array(N * N);
@@ -476,21 +546,25 @@ export class Lab2 {
     }
     // sources: places just beside enemies that still have room round them
     const src: [number, number, number][] = [];
-    for (const e of w.members) {
-      if (e.squad.team === team) continue;
-      const re = spriteRadius(e.squad.species);
-      const fit = Math.floor((PI * (re + L.meleeBody)) / L.meleeBody);
-      if ((ring.get(e.id) ?? 0) >= fit) continue;
-      const rr = re + L.meleeBody;
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * TAU, x = e.x + cos(a) * rr, y = e.y + sin(a) * rr;
-        const c = cellOf(x, y);
-        if (c >= 0 && !walls[c]) src.push([x, y, e.id]);
+    const add = (full: boolean) => {
+      for (const e of only ? only.members : w.members) {
+        if (e.squad.team === team) continue;
+        const re = spriteRadius(e.squad.species);
+        const fit = Math.floor((PI * (re + L.meleeBody)) / L.meleeBody);
+        if (!full && (ring.get(e.id) ?? 0) >= fit) continue;
+        const rr = re + L.meleeBody;
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * TAU, x = e.x + cos(a) * rr, y = e.y + sin(a) * rr;
+          const c = cellOf(x, y);
+          if (c >= 0 && (full || !walls[c])) src.push([x, y, e.id]);
+        }
       }
-    }
-    if (!src.length) { this.attack.set(team, { tick: w.tick, field: null }); return null; }
-    const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, L.attackMaxCost);
-    this.attack.set(team, { tick: w.tick, field });
+    };
+    add(false);
+    if (!src.length && only) add(true);
+    if (!src.length) { this.attack.set(key, { tick: w.tick, field: null }); return null; }
+    const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, only ? Infinity : L.attackMaxCost);
+    this.attack.set(key, { tick: w.tick, field });
     return field;
   }
 
@@ -501,7 +575,7 @@ export class Lab2 {
    * averaged over contacts, a few passes), each taking a share by SC2's push rules; then each one's pressure.
    */
   collide() {
-    const w = this.w, h = this.h, ms = w.members, n = w.map.n;
+    const w = this.w, h = this.h, ms = w.members, n = w.map.n, v2 = w.dev.lab2Version >= 2;
     const N = ms.length;
     const R = new Float64Array(N), PX = new Float64Array(N), PY = new Float64Array(N), C = new Float64Array(N), MO: Motion[] = [];
     // wedged: wanting to walk but standing blocked a while (SC2: allies of equal push priority "cannot significantly
@@ -531,7 +605,14 @@ export class Lab2 {
               const ex = a.x - b.x, ey = a.y - b.y, d2 = ex * ex + ey * ey;
               if (d2 >= r * r) continue;
               const dd = Math.sqrt(d2);
-              const [nx, ny] = dd > 1e-6 ? [ex / dd, ey / dd] : a.id % 2 ? [1, 0] : [0, 1];
+              let [nx, ny] = dd > 1e-6 ? [ex / dd, ey / dd] : a.id % 2 ? [1, 0] : [0, 1];
+              // version 2 (0 A.D.: "compare the average position of the two units over the turn"): the push's direction
+              // from where the pair were on average this tick, so it doesn't swing back and forth from tick to tick (in a
+              // fight: crossing walkers need the push of where they are now)
+              if (v2 && (MO[i].fight || MO[j].fight)) {
+                const ax = (a.x + a.px) / 2 - (b.x + b.px) / 2, ay = (a.y + a.py) / 2 - (b.y + b.py) / 2, al = len(ax, ay);
+                if (al > 1e-6) { nx = ax / al; ny = ay / al; }
+              }
               const [sa, sb] = this.shares(a, b, MO[i], MO[j], W[i] === 1, W[j] === 1);
               const over = (r - dd) * L.resolve;
               if (sa > 0) { PX[i] += nx * over * sa; PY[i] += ny * over * sa; C[i]++; }
@@ -611,10 +692,12 @@ export class Lab2 {
   }
 
   /** Forget a Pokémon that is gone. */
-  forget(id: number) { this.sight.delete(id); }
+  forget(id: number) { this.sight.delete(id); this.prog.delete(id); }
 
   /** For the overlay: the order field a squad follows, and its team's attack field. */
   fieldOf(sq: Squad): FlowField | null {
+    const o = sq.order?.type;
+    if (sq.engaged && (o === 'attack' || o === 'attackList') && this.w.dev.lab2Version >= 2) return this.attack.get(ORDERED + sq.engaged)?.field ?? null;
     if (sq.engaged) return this.attack.get(sq.team)?.field ?? null;
     return sq.flow ? (this.orders.get(sq.flow)?.field ?? null) : null;
   }

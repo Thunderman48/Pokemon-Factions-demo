@@ -388,7 +388,7 @@ export const en = {
     scenesLabel: 'SCENES',
     scenes: {
       walk: 'Walk', gap: 'Gap', army: 'Army (40)', push: 'Push', v4: '4 v 4', v4v2: '4 v 2', v20: '20 v 20',
-      ranged: 'Ranged', corner: 'Corner', forest: 'Forest', sizes: 'Sizes', charge: 'Charge', late: 'Late arrival', retreat: 'Retreat', shove: 'Shove', ambush: 'Ambush', crowd: 'Crowd move', v40: '40 v 40', choke: 'Choke', cross: 'Cross', surround: 'Surround',
+      ranged: 'Ranged', corner: 'Corner', forest: 'Forest', sizes: 'Sizes', charge: 'Charge', late: 'Late arrival', retreat: 'Retreat', shove: 'Shove', ambush: 'Ambush', crowd: 'Crowd move', v40: '40 v 40', choke: 'Choke', cross: 'Cross', surround: 'Surround', order: 'Order attack',
     } as Record<string, string>,
     scenesLong: {
       walk: 'One squad walks 14 tiles across open ground',
@@ -412,6 +412,7 @@ export const en = {
       choke: '16 squads squeeze through the wall\'s one-tile gap: they should flow through, not jam',
       cross: 'Two groups cross at right angles: they should pass through each other, not block',
       surround: '16 small melee squads against 3 Kangaskhan: the swarm should wrap round them',
+      order: 'Three squads ordered to attack one enemy squad far away behind the rock wall: they should find the way round through the gap and go for it only',
     } as Record<string, string>,
     ab: 'OLD / NEW',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -437,6 +438,7 @@ export const en = {
       choke: 'Army through a 1-tile gap',
       cross: 'Two groups cross',
       surround: 'Swarm wraps round big ones',
+      order: 'Attack order round a wall',
     } as Record<string, string>,
     rowShort: {
       bodies: 'How solid bodies are',

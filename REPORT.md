@@ -1,5 +1,80 @@
 # View style comparison
 
+## Pathfinding version 1 saved, and Pathfinding version 2 (2026-12-16)
+
+The owner loved LAB2's flow. The asks:
+- save it as **Pathfinding version 1**, rename LAB2 to **Pathfinding version 2**;
+- direct attack orders should find the way round even from far away;
+- fix the problems reported with LAB2.
+
+The owner's picks are now fixed values in both versions (the four rows are gone): **hard core 80 %**, **slight
+overlap**, **own speed**, **surround reach +8 tiles**.
+
+**Saving version 1.**
+- Commit `84203e1` is version 1 with the owner's picks, as approved.
+- The proxy refused a `pathfinding-v1` git tag push (only the working branch and `main` can be pushed), so the commit
+  is the saved copy.
+- In the game the Dev Mode tab is now **PATHFINDING** (was LAB2), with a **Version** row: Version 2 (default) or
+  Version 1. Both versions play every LAB scene, and version 1's behaviour is untouched.
+- LAB's Bodies row calls it "Pathfinding". The internal name stays `lab2` (`src/sim/lab2.ts`).
+
+**Version 1 with the 80 % core, measured.** The bigger core is stiffer than the half core LAB2 had by default:
+- Choke 5.97 Pokémon a second through the gap (LAB 5.76);
+- 40 v 40: 39 % of the army fighting;
+- walking stays smooth (Army, Cross, gap, corner).
+
+**Everything version 2 changes** (each behind `lab2Version >= 2` in `src/sim/lab2.ts`):
+1. **Direct attack orders go round.**
+   - An attack order on one squad (or a box of squads) gets its own field, from the free places round that squad's
+     members, with no distance limit and no "+8 tiles" rule; ranged Pokémon use it too.
+   - When every place round the target is taken, its members' places are used anyway, so attackers still come and
+     wait close by.
+   - Version 1 headed straight at the target. In the new LAB scene **Order attack** (three squads far away, the target
+     behind the rock wall) version 1 had 12 of them pressing against the wall and only 6 ever reached it.
+   - Version 2 walks round through the gap: 9 reach it within 4.8 s, and none go for the other enemy.
+2. **Smooth field directions.** A Pokémon follows the field's downhill pull blended between the four cells round it,
+   instead of aiming at one neighbouring cell's centre, so its heading doesn't jump as it crosses cells.
+3. **No backward step when hemmed in.**
+   - When the bodies that won't move cut a Pokémon's step, what's left never points back from where it wants to go.
+   - With little left between two or more of them, it holds still instead of shuffling a different way every tick.
+     This was the largest source of the fight wobble.
+4. **Steadier pushes in fights.** For a pair where one is fighting, the push direction comes from where the pair were
+   on average this tick (0 A.D.: "compare the average position of the two units over the turn"), so pushes don't swing
+   back and forth.
+5. **Walkers don't shove into their own fight.** A Pokémon only walking (its squad not fighting yet) treats allies who
+   are fighting as bodies that won't move, and waits behind them until its own squad joins in.
+6. **Stalled crowds slow down.**
+   - A walker that is being pushed and has stopped getting nearer its destination (along its order's field while
+     far, then to its own point) slows to as little as 15 % of its speed instead of shoving on.
+   - One still getting there, as through a gap, or walking freely, keeps its speed.
+7. New LAB scene **Order attack**; the version row; texts in en and ko.
+
+**Version 1 v version 2** (`compare.ts`):
+
+| Scene | Measure | Version 1 | Version 2 |
+| --- | --- | --- | --- |
+| Order attack | reach the target / press on the wall | 6 / 12 | 9 / 0 |
+| 40 v 40, "All 15" (1,200 Pokémon) | crushed hard cores, reversals a second | 17 %, 667 | 4 %, 278 |
+| 40 v 40, "All 15" | walking away from their target | 77 | 8 |
+| 8 fights together (20 v 20, 40 v 40, Surround, Late; three squad sets) | reversals a second | 866 | 497 |
+| the same | fighting, standing | 49 %, 31 % | 46 %, 36 % |
+| Army / Crowd move | arrival | 8.9 s | 8.9 s |
+| Choke | through the gap a second, arrival | 5.97, 13.4 s | 5.8–6.1, 13.2–16 s (varies by run) |
+| Cross | arrival | 12.2 s | 12.8–13.7 s |
+
+The owner's rules hold in both versions (tests): Move only gets out of a fight, idle squads fight back, a moved crowd
+starts together, a big-squad army moves without collapsing.
+
+**Still open:**
+- **More standing.** Version 2 trades some fighting for calm: about 5 % more of the time in fights is spent standing
+  instead of shoving and rocking.
+- **Wobble at normal size.** In normal-size fights the wobble is about the same as version 1 (20 v 20 varies
+  17–29 reversals a second between runs; LAB has about 1).
+- **Cost.** About the same as LAB: 42 ms a tick at 1,600 Pokémon against LAB's 38–46 on the same machine. Most of it
+  is targeting shared with LAB.
+- **Recalls.** With 800 Pokémon packed round one click, a 20-member squad's destinations can spread past the 8-tile
+  recall, so a few members get recalled in both versions (the owner's rule; unchanged).
+
 ## LAB2 (2026-12-16): a rebuilt movement model, "Flow"
 
 The owner: units still feel stiff, keep too much space, get stuck on each other, and never give StarCraft's swarm and

@@ -61,6 +61,7 @@ export function startLabScene(match: Match, scene: LabScene, dev: { key: DevKey;
     const squads = (o.who ?? sc.squads.map((_, k) => k)).filter((k) => sc.squads[k].team === o.team && ids[k] !== undefined).map((k) => ids[k]);
     const tick = o.at ?? 1;
     if (o.t === 'hold') at(tick, o.team, { t: 'hold', squads });
+    else if (o.t === 'attack') { const target = ids[o.target ?? -1]; if (target !== undefined) at(tick, o.team, { t: 'attack', squads, target }); }
     else at(tick, o.team, { t: o.t, squads, x: quant(o.x), y: quant(o.y) });
   }
   return sc;
