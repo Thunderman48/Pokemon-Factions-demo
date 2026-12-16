@@ -22,9 +22,9 @@ const runTo = (tick) => pf(async (t) => {
   while (g.match.tick < t) g.match.step();
 }, tick);
 
-await p.click('.sb-panel .tab:has-text("LAB")');
+await p.click('.sb-panel .tab:text-is("LAB")');
 const scenes = await p.$$eval('.lab-scenes .opt', (bs) => bs.map((x) => x.textContent));
-if (scenes.length !== 18) fails.push(`scenes: ${scenes.length}`);
+if (scenes.length !== 21) fails.push(`scenes: ${scenes.length}`);
 if (await p.isVisible('.lab-bar')) fails.push('bar shows before the lab is used');
 await p.click('.lab-overlay .opt >> nth=0');
 
@@ -49,7 +49,7 @@ for (let k = 0; k < scenes.length; k++) {
 
 // OLD / NEW collision switches (movement step 2): each BODIES option on Army and Charge, sent to the simulation
 const bodyOpts = await p.$$eval('.lab-ab-bodies .opt', (bs) => bs.length);
-if (bodyOpts !== 5) fails.push(`bodies options: ${bodyOpts}`);
+if (bodyOpts !== 6) fails.push(`bodies options: ${bodyOpts}`); // old, soft, core, solid, sc2, lab2
 for (let k = 0; k < bodyOpts; k++) {
   await p.click(`.lab-ab-bodies .opt >> nth=${k}`);
   for (const sc of ['army', 'charge']) {
@@ -105,6 +105,33 @@ await p.click('.lab-overlay .opt >> nth=1'); // overlay off: nothing recorded
 await p.waitForTimeout(300);
 if (await pf(() => window['pokemon-factions'].world.debug.size)) fails.push('overlay off still records');
 await p.screenshot({ path: `${out}/bar.png`, clip: { x: 340, y: 50, width: 340, height: 44 } });
+
+// LAB2 (owner, 2026-12-16): its tab plays every scene with the LAB2 model, its rows change the match, and its overlay
+// layers (Core, Flow) draw
+await p.click('.sb-panel .tab:text-is("LAB2")');
+const scenes2 = await p.$$eval('.lab2-scenes .opt', (bs) => bs.length);
+if (scenes2 !== 21) fails.push(`LAB2 scenes: ${scenes2}`);
+for (let k = 0; k < scenes2; k++) {
+  await p.click(`.lab2-scenes .opt >> nth=${k}`);
+  await p.waitForTimeout(150);
+  const s = await pf(() => ({ bodies: window['pokemon-factions'].world.dev.bodies, lab2: window['pokemon-factions'].lab.lab2 }));
+  if (s.bodies !== 'lab2' || !s.lab2) fails.push(`LAB2 scene ${k}: ${JSON.stringify(s)}`);
+}
+for (const id of ['lab2Core', 'lab2Space', 'lab2Pace', 'lab2Reach']) await p.click(`.lab2-row-${id} .opt >> nth=1`);
+await p.waitForTimeout(400);
+r.lab2Dev = await pf(() => { const d = window['pokemon-factions'].world.dev; return [d.lab2Core, d.lab2Space, d.lab2Pace, d.lab2Reach]; });
+for (const id of ['lab2Core', 'lab2Space', 'lab2Pace', 'lab2Reach']) await p.click(`.lab2-row-${id} .opt >> nth=0`);
+await p.click('.lab2-scenes .opt >> nth=19'); // Cross
+await p.click('.lab2-overlay .opt >> nth=0');
+const layers2 = await p.$$eval('.lab2-layers .opt', (bs) => bs.length);
+await p.click(`.lab2-layers .opt >> nth=${layers2 - 1}`); // Flow on
+await p.waitForTimeout(1500);
+await p.screenshot({ path: `${out}/lab2-flow.png` });
+await p.click('.lab2-overlay .opt >> nth=1');
+// restart from the bar keeps LAB2
+await p.click('.lab-restart');
+await p.waitForTimeout(300);
+if ((await pf(() => window['pokemon-factions'].world.dev.bodies)) !== 'lab2') fails.push('restart dropped LAB2');
 
 console.log(JSON.stringify({ scenes, slow, full, ...r, fails, errs }, null, 1));
 await b.close();

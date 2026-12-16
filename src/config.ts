@@ -30,6 +30,10 @@ export const CONFIG = {
     attackLunge: 0.3,
     /** Walk animation plays this much faster per tile/s of speed. */
     walkAnimRate: 0.35,
+    // LAB2: a standing Pokémon starts its walk animation above this share of its step a tick, and a walking one stops
+    // it below the other (hysteresis, so pushes and slowing don't make it flicker)
+    walkStartShare: 0.35,
+    walkStopShare: 0.12,
   },
 
   fog: {

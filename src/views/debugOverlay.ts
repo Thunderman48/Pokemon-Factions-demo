@@ -5,18 +5,19 @@ import { Graphics } from 'pixi.js';
 import { DATA } from '../data';
 import type { Projection } from '../geo/projection';
 import { radiusOf } from '../sim/collide';
+import { coreOf } from '../sim/lab2';
 import { navMeshOf } from '../sim/navmesh';
 import { DT, type World } from '../sim/world';
 import type { ViewCtx } from './View';
 
-export const DEBUG_LAYERS = ['navmesh', 'hitboxes', 'bodies', 'spots', 'targets', 'paths', 'speed', 'pushes', 'squads'] as const;
+export const DEBUG_LAYERS = ['navmesh', 'hitboxes', 'bodies', 'spots', 'targets', 'paths', 'speed', 'pushes', 'squads', 'core', 'flow'] as const;
 export type DebugLayer = (typeof DEBUG_LAYERS)[number];
 export interface DebugView { on: boolean; layers: Record<DebugLayer, boolean> }
-export const newDebugView = (): DebugView => ({ on: false, layers: Object.fromEntries(DEBUG_LAYERS.map((l) => [l, l !== 'navmesh'])) as Record<DebugLayer, boolean> });
+export const newDebugView = (): DebugView => ({ on: false, layers: Object.fromEntries(DEBUG_LAYERS.map((l) => [l, l !== 'navmesh' && l !== 'flow'])) as Record<DebugLayer, boolean> });
 
 /** The owner's colours (2026-12-13); hit boxes red like the owner's StarCraft screenshot. */
 export const DEBUG_COLORS: Record<DebugLayer, number> = {
-  navmesh: 0x30d050, hitboxes: 0xff2020, bodies: 0xffffff, spots: 0xffe040, targets: 0xff3030, paths: 0x30e8ff, speed: 0x40e040, pushes: 0xff9020, squads: 0x4080ff,
+  navmesh: 0x30d050, hitboxes: 0xff2020, bodies: 0xffffff, spots: 0xffe040, targets: 0xff3030, paths: 0x30e8ff, speed: 0x40e040, pushes: 0xff9020, squads: 0x4080ff, core: 0xff60ff, flow: 0x60ffd0,
 };
 /** Arrows (speed, push) show where the member would be after this many seconds at that rate. */
 const ARROW_SEC = 0.5;
@@ -131,6 +132,12 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
       // Core + space: the solid core too; a Pokémon that has stopped on its spot gets a dot
       if (w.dev.bodies === 'core') ring(x, y, z, r * DATA.engine.bodies.coreShare, C.bodies, 1, 0.5);
       if (m.stopped) dot(x, y, z, 2, C.bodies);
+    }
+    // LAB2: the hard core, and which way its field leads from here
+    if (L.core && w.dev.bodies === 'lab2') bodyRing(x, y, z, coreOf(m.squad.species, w.dev), C.core, 1.5, 0.9);
+    if (L.flow && w.dev.bodies === 'lab2') {
+      const f = w.lab2.fieldOf(m.squad), dir = f?.dir(m.x, m.y);
+      if (dir) arrow(x, y, z, dir[0] * 0.6, dir[1] * 0.6, C.flow);
     }
     if (L.speed) arrow(x, y, z, (m.x - m.px) * ARROW_SEC / DT, (m.y - m.py) * ARROW_SEC / DT, C.speed);
     if (L.pushes && rec) arrow(x, y, z, rec.px * ARROW_SEC / DT, rec.py * ARROW_SEC / DT, C.pushes);

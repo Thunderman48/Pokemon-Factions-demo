@@ -8,7 +8,9 @@ import type { DevKey } from '../sim/world';
  *  browser stays in step; `num` when the setting is a number. */
 export interface DevChoice { id: string; options: string[]; value: string; sim?: { key: DevKey; num?: boolean };
   /** Shown in the LAB tab's OLD / NEW row (movement steps) instead of the DEV tab. */
-  lab?: boolean }
+  lab?: boolean;
+  /** Shown in the LAB2 tab (the LAB2 movement model's options) instead of the DEV tab. */
+  lab2?: boolean }
 
 const CHOICES: DevChoice[] = [
   // Porygon's white glowing beam with squares (owner, 2026-12-11): squares while it fires (shed, sparks) or as it
@@ -25,7 +27,7 @@ const CHOICES: DevChoice[] = [
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
   // movement step 2, unit collision and spacing (owner, 2026-12-13): Old is round 4's; StarCraft II is a separate
   // full version (its idle-ally rule couldn't be confirmed, so it is a switch too)
-  { id: 'bodies', options: ['old', 'soft', 'core', 'solid', 'sc2'], value: 'old', sim: { key: 'bodies' }, lab: true },
+  { id: 'bodies', options: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], value: 'old', sim: { key: 'bodies' }, lab: true },
   { id: 'giveWay', options: ['old', 'return', 'stay', 'round'], value: 'old', sim: { key: 'giveWay' }, lab: true },
   { id: 'enemies', options: ['old', 'block', 'equal', 'bigger'], value: 'old', sim: { key: 'enemies' }, lab: true },
   { id: 'bodySize', options: ['same', 'shadow', 'measured'], value: 'same', sim: { key: 'bodySize' }, lab: true },
@@ -48,6 +50,11 @@ const CHOICES: DevChoice[] = [
   { id: 'sc2RoundPast', options: ['edge', 'push'], value: 'edge', sim: { key: 'sc2RoundPast' }, lab: true },
   // how a group ordered together walks (owner, 2026-12-14: "too loose, doesn't group up")
   { id: 'sc2GroupWalk', options: ['own', 'closer', 'ball'], value: 'own', sim: { key: 'sc2GroupWalk' }, lab: true },
+  // LAB2 (owner, 2026-12-16): options that are a matter of taste; the first is the one picked by measurement
+  { id: 'lab2Core', options: ['0.5', '0.65', '0.8', '1'], value: '0.5', sim: { key: 'lab2Core', num: true }, lab2: true },
+  { id: 'lab2Space', options: ['0.9', '0.8', '1', '1.15'], value: '0.9', sim: { key: 'lab2Space', num: true }, lab2: true },
+  { id: 'lab2Pace', options: ['own', 'slowest'], value: 'own', sim: { key: 'lab2Pace' }, lab2: true },
+  { id: 'lab2Reach', options: ['8', '0', '4', '16'], value: '8', sim: { key: 'lab2Reach', num: true }, lab2: true },
 ];
 
 export const devChoices = () => CHOICES;

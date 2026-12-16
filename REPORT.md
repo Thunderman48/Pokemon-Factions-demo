@@ -1,5 +1,141 @@
 # View style comparison
 
+## LAB2 (2026-12-16): a rebuilt movement model, "Flow"
+
+The owner: units still feel stiff, keep too much space, get stuck on each other, and never give StarCraft's swarm and
+teamwork feeling. Research long and wide, find what's wrong, fix it, and put it in a new Dev Mode **LAB2** (LAB stays
+as it was, for comparison); options only where it's taste.
+
+**Research** (sources, all read for this round):
+- Blizzard's GDC 2011 talk (through jdxdev's and other notes), and SC2's editor data (sc2mapster wiki, talv's
+  sc2-gamedata):
+  - units have a unit Radius apart from an Inner Radius and a Separation Radius;
+  - an Overlap Index lets units overlap partly;
+  - allies of equal push priority "cannot significantly move stationary units";
+  - movers are "Avoid" or "Flock";
+  - acceleration is 1000 (instant) for most units.
+- Supreme Commander 2's flow field tiles (Emerson, Game AI Pro: multiple-goal fields "are perfect for zombies chasing
+  heroes"); Planetary Annihilation (field plus steering, soft collisions).
+- 0 A.D.'s pushing code (`CCmpUnitMotionManager`) and its developers' notes: no hard collision; pushing that reaches
+  past the body; "pushing pressure" slows crowds; a mob moves "at the speed of a lone unit regardless of chokepoints".
+- Recast/Detour `dtCrowd`: separation weighted (1 − (d/R)²); overlaps cleared 0.7 × half per pass, averaged; slowing
+  within 2 radii of the goal.
+- Game AI Pro:
+  - Pentheny, congestion maps: crowds "pile up at shared path waypoints" unless crowding costs;
+  - Guy & Karamouzas, anticipatory avoidance: a long look-ahead makes agents "separate out in an unnatural way".
+- Reynolds' steering behaviours.
+- howtorts: hard bodies "jam against each other and hold up everyone behind them". Fix: a hard body at half the
+  radius plus separation, so units squeeze through gaps.
+- jdxdev, Boids for RTS: allies passing use only seek and alignment plus "a small hard physics radius".
+- Simon Picarter's devlog (a stopping radius that grows as units arrive); Spring/BAR `pushResistant`; Factorio;
+  Stormgate (a teaser only); a Neon Marble Rust devlog ("impatience").
+- The common thread: a small hard core with soft spacing, pushing instead of stopping, shared pathing, congestion-aware
+  ways round, and a group stop.
+
+**What was wrong with LAB, measured** (`npx vite-node scripts/lab/compare.ts`; new scenes **Choke**, **Cross**,
+**Surround**):
+- **Too much space.** Pokémon walk at 1.15–1.17 × touching and never closer: walking space ×1.15, a separation drift,
+  and the hit box is the whole sprite.
+- **Stuck on each other.**
+  - In Choke and Cross, about half of all walking time is under half speed, with 1.4–1.5 stop-starts a second.
+  - The hit box is solved to zero overlap, so bodies are rigid and a crowd jams.
+  - Personal space cuts a step toward allies that hold, are blocked or walk ahead, so followers queue.
+  - Avoidance waits when there's no gap.
+- **Standing behind allies.** In 40 v 40 only 29 % of the army fights, and 59 % of fighting time is spent standing;
+  in Surround only 15 % of the big enemies get surrounded.
+- **Confirmed by LAB2's own core row:** with the whole body as the hard core, LAB2 falls back into exactly LAB's
+  numbers (Choke 52 % slow, 40 v 40 32 % fighting).
+
+**Everything LAB2 changes** (`src/sim/lab2.ts`, bodies option `lab2`; LAB is untouched):
+1. **Hit box in two parts.**
+   - A hard **core** (half the sprite's body by default; LAB2 row) never overlaps another core. Overlaps are cleared
+     softly, Detour-style: 0.7 of the overlap a pass, 4 passes, averaged.
+   - The rest of the body is **soft space**, kept by a separation steer that gives way under pressure.
+   - Attack range is still measured between the sprite bodies, as in LAB.
+2. **Pushing instead of stopping.**
+   - Walkers push idle allies aside and press on through a walking crowd.
+   - No step is cut toward allies going the same way.
+   - Units attacking, on Hold, or **wedged** (standing blocked a while) can't be pushed by allies. Pushing a wedged
+     pile only crushed it tighter; SC2 says the same of stationary units.
+   - A fighting unit is still never shoved by an enemy only walking (owner's rule).
+   - **Crowd pressure** (0 A.D.): a Pokémon pushed a lot walks up to 40 % slower until it eases.
+3. **One flow field per order.**
+   - Each order makes one field: a half-tile grid, the map's walking rules, extra cost beside walls, sources at all of
+     the order's destinations.
+   - A Pokémon that can walk straight to its own point does; otherwise it walks downhill on the field.
+   - Squads no longer walk as little formations round their centre: every Pokémon walks its own way, so streams merge
+     through gaps and fan out. The squad's centre just follows its members, so the recall and sight rules still work.
+4. **Group feel.**
+   - Alignment with the allies of the same order; no cohesion pull (it slows the front).
+   - Avoidance only of bodies that won't move (attacking, on Hold, wedged, enemies), using LAB's gap finder with a
+     short look-ahead. The chosen side is kept until it attacks or changes target.
+   - It never walks a step backward from where it is going.
+   - Velocity changes quickly but never snaps.
+5. **Arrival.**
+   - Own packed points at the LAB2 spacing.
+   - Slowing within two bodies of its point.
+   - A **group stop**: a walker touching an arrived ally of its order near its own point stops too, within a radius
+     that grows as more arrive.
+6. **Fights: a team attack field.**
+   - Every 5 ticks each team gets one multi-source field from the free places beside enemies that still have room
+     round them.
+   - Walls: enemies, allies attacking, on Hold or wedged. Extra cost: allies on the move (congestion).
+   - A melee Pokémon not yet in reach walks downhill to the nearest free place it can actually reach, round its own
+     line or a pile, and that enemy becomes its target ("closest by walk").
+   - It follows the field only when that walk is at most the LAB2 row's tiles longer than straight at its target, and
+     keeps following once it has started.
+   - A Pokémon boxed in with no gap holds still for that tick instead of rocking.
+   - In a fight, a follower doesn't run its core into an ally just ahead of it.
+   - Ranged Pokémon and orders to attack one squad are as in LAB. Hold, Move only, fighting back, sight, the 6-tile
+     chase walk and the 8-tile recall are unchanged.
+7. **Small details.** In LAB2 the walk/idle animation has hysteresis (starts above 35 % of a step a tick, stops below
+   12 %), so pushed or slowing Pokémon don't flicker. Facing turns only on a real step (30 % of a step), so no twitching.
+8. **Lab and tools.**
+   - LAB scenes spread their squads out to fit the chosen squad set (round 4).
+   - New scenes **Choke**, **Cross**, **Surround** (in LAB and LAB2).
+   - New overlay layers **Core** and **Flow**.
+   - `scripts/lab/compare.ts` measures any model the same way.
+   - `tests/lab2.test.ts` (12 tests).
+   - `lab.mjs` checks the LAB2 tab; `clips.mjs --lab2`.
+9. **LAB2 tab.**
+   - The same scenes, played with LAB2.
+   - Rows: **Hard core** (half / 65 % / 80 % / whole body), **Spacing** (close / slight overlap / touching / small
+     gap), **Group pace** (own speed / slowest), **Surround reach** (+8 / off / +4 / +16 tiles).
+   - LAB's Bodies row also offers LAB2, to try it in the ordinary sandbox.
+
+**LAB v LAB2** (same scenes and measures; spacing: 1 = sprites touch):
+
+| Scene | Measure | LAB | LAB2 |
+| --- | --- | --- | --- |
+| Army | spacing walking / at rest | 1.16 / 1.01 | 0.93 / 0.91 |
+| Army | stop-starts a second, arrival | 0.055, 9.3 s | 0.001, 8.9 s |
+| Choke | slow share, stop-starts/s | 48 %, 1.42 | 7 %, 0.015 |
+| Choke | Pokémon through the gap a second, arrival | 5.8, 13.2 s | 9.4, 8.9 s |
+| Cross | slow share, arrival | 51 %, 15.2 s | 6 %, 10.8 s |
+| Gap / Corner | stop-starts a second | 0.52 / 0.17 | 0 / 0 |
+| 20 v 20 | fighting, standing | 49 %, 36 % | 78 %, 16 % |
+| 40 v 40 | fighting, standing | 29 %, 59 % | 67 %, 16 % |
+| Surround | fighting, big ones surrounded | 35 %, 15 % | 75 %, 66 % |
+| Army, "All 20" | arrival, stop-starts/s | 16.3 s, 0.95 | 10.6 s, 0.02 |
+
+Owner's rules in LAB2:
+- Retreat 28/28 out in 2.2 s, none through.
+- No fighting enemy shoved.
+- Idle squads fight back. The ranged Ambush now answers after 1.2 s; in LAB it never did.
+- A moved crowd starts together (0.05 s).
+
+Hard cores: about 0 % deep on average; at the Choke gap a few are squeezed a little for a moment (a peak of 12 %).
+
+**Still open:**
+- **Fight jitter.** LAB2 has 10–18 direction reversals a second in big fights, against LAB's ~1 (about 0.06 per
+  Pokémon a second).
+- **Big clash.** 40 v 40 with "All 20" (1,600 Pokémon) still compresses (12 % deep) and fights on one line, because
+  equal armies have no room round the ends.
+- **Cost.** About the same as LAB at 280 Pokémon (7 ms a tick); 43–50 ms at 1,600, against LAB's 46.
+
+**Working values** (`engine.json` `lab2`, listed in its `_lab2` note): defaults half core, slight-overlap spacing,
+own speed, +8 tiles. Those four are the rows; everything else is a working value.
+
 ## StarCraft II model, round 4 (2026-12-14): going round, big clashes, group walk, short descriptions
 
 The owner: in fights units just stand behind their allies; group movement is still rusty and too loose; when very many

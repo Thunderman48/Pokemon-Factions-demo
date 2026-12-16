@@ -4,7 +4,7 @@
 // it plays the same way every time it runs or restarts.
 
 export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late'
-  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40';
+  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
@@ -30,6 +30,8 @@ export interface LabScene {
 
 const KINDS = ['eevee', 'zigzagoon', 'rattata', 'kangaskhan', 'porygon'];
 const MELEE = ['eevee', 'zigzagoon', 'rattata', 'kangaskhan'];
+/** Pokémon small enough for the wall's one-tile gap. */
+const SMALL = ['eevee', 'zigzagoon', 'rattata'];
 
 export const LAB_SCENES: LabScene[] = [
   // one squad walking 14 tiles across open ground
@@ -155,6 +157,34 @@ export const LAB_SCENES: LabScene[] = [
     tough: true,
     orders: [{ team: 0, t: 'attackMove', x: 19, y: 46 }, { team: 1, t: 'attackMove', x: 19, y: 16 }],
     cam: { x: 19, y: 31, zoom: 0.9 },
+  },
+  // LAB2 (owner, 2026-12-16): an army squeezing through the wall's one-tile gap: does it flow through, or jam?
+  {
+    id: 'choke',
+    squads: Array.from({ length: 16 }, (_, k) => ({ sp: SMALL[k % 3], team: 0, x: 27 + (k % 4) * 2.6, y: 7 + Math.floor(k / 4) * 2.6 })),
+    orders: [{ team: 0, t: 'move', x: 49, y: 12 }],
+    cam: { x: 40, y: 12, zoom: 1.2 },
+  },
+  // two groups crossing at right angles: do they pass through each other, or block?
+  {
+    id: 'cross',
+    squads: [
+      ...Array.from({ length: 12 }, (_, k) => ({ sp: SMALL[k % 3], team: 0, x: 4 + (k % 4) * 2.4, y: 34 + Math.floor(k / 4) * 2.4 })),
+      ...Array.from({ length: 12 }, (_, k) => ({ sp: SMALL[(k + 1) % 3], team: 0, x: 18 + (k % 4) * 2.4, y: 22 + Math.floor(k / 4) * 2.4 })),
+    ],
+    orders: [{ team: 0, who: Array.from({ length: 12 }, (_, k) => k), t: 'move', x: 34, y: 36.4 }, { team: 0, who: Array.from({ length: 12 }, (_, k) => 12 + k), t: 'move', x: 21.6, y: 52 }],
+    cam: { x: 20, y: 37, zoom: 1 },
+  },
+  // a swarm of small melee against a few big ones (the owner's zergling picture): it should wrap round them
+  {
+    id: 'surround',
+    squads: [
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: SMALL[k % 3], team: 0, x: 8 + (k % 8) * 3, y: 20 + Math.floor(k / 8) * 3 })),
+      ...[14, 19, 24].map((x) => ({ sp: 'kangaskhan', team: 1, x, y: 38 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackMove', x: 19, y: 44 }],
+    cam: { x: 19, y: 32, zoom: 1.1 },
   },
 ];
 

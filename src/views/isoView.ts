@@ -677,7 +677,12 @@ export class IsoView implements View {
       const t = (this.ctx.world.tick - 1 - m.atkStart + this.ctx.alpha) * DT * m.atkScale;
       if (t >= 0 && t < sp.anims[atk]!.total) { st.anim = atk; st.t = t; return st; }
     }
-    const next: AnimName = len(m.x - m.px, m.y - m.py) > sq.speed * DT * 0.25 ? 'walk' : 'idle';
+    // LAB2 (owner, 2026-12-16: small details): with hysteresis, so a Pokémon nudged by a push or easing to a stop
+    // doesn't flicker between walking and standing every frame
+    const moved = len(m.x - m.px, m.y - m.py), step = sq.speed * DT;
+    const next: AnimName = this.ctx.world.dev.bodies === 'lab2'
+      ? (st.anim === 'walk' ? (moved > step * CONFIG.units.walkStopShare ? 'walk' : 'idle') : (moved > step * CONFIG.units.walkStartShare ? 'walk' : 'idle'))
+      : moved > step * 0.25 ? 'walk' : 'idle';
     if (next !== st.anim) { st.anim = next; st.t = 0; }
     else st.t += this.frameDt * (next === 'walk' ? Math.max(0.6, sq.speed * CONFIG.units.walkAnimRate) : 1);
     return st;

@@ -26,7 +26,7 @@ export interface SandboxActions {
   lab?: LabControl;
 }
 
-export type SandboxTab = 'units' | 'players' | 'tools' | 'dev' | 'lab';
+export type SandboxTab = 'units' | 'players' | 'tools' | 'dev' | 'lab' | 'lab2';
 type Tab = SandboxTab;
 /** The tool a click on the map uses, so its button stays marked while it is on. */
 type ToolId = `place:${string}` | `heal:${number}` | `damage:${number}` | 'blast' | null;
@@ -56,7 +56,7 @@ export class SandboxPanel {
     this.el = el('div', 'box sb-panel');
     this.el.appendChild(el('div', 'win-title', dev ? TEXT.sb.devTitle : TEXT.sb.title));
     const bar = el('div', 'tabs');
-    const tabs: Tab[] = dev ? ['units', 'players', 'tools', 'dev', 'lab'] : ['units', 'players', 'tools'];
+    const tabs: Tab[] = dev ? ['units', 'players', 'tools', 'dev', 'lab', 'lab2'] : ['units', 'players', 'tools'];
     for (const t of tabs) {
       const b = el('button', 'tab', TEXT.sb.tabs[t]);
       b.addEventListener('click', () => this.show(t));
@@ -76,7 +76,7 @@ export class SandboxPanel {
     this.buildUnits();
     this.buildPlayers();
     this.buildTools();
-    if (dev) { this.buildDev(); this.buildLab(); }
+    if (dev) { this.buildDev(); this.buildLab(); this.buildLab2(); }
     controls.onToolEnd = () => { this.toolId = null; this.refresh(); };
     // a tap on the panel counts as touch use too, so the hints name taps, not right clicks
     this.el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.controls.touchUsed = true; }, { capture: true });
@@ -263,7 +263,7 @@ export class SandboxPanel {
     const p = this.pages.get('dev')!;
     p.appendChild(el('div', 'sb-note', TEXT.sb.devNote));
     for (const c of devChoices()) {
-      if (c.lab) continue;
+      if (c.lab || c.lab2) continue;
       const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, undefined, TEXT.sb.devShort[c.id]);
       r.classList.add('sb-dev-row');
       for (const o of c.options)
@@ -284,11 +284,11 @@ export class SandboxPanel {
     const rs = this.row(p, TEXT.lab.scenesLabel);
     rs.classList.add('lab-scenes');
     for (const sc of LAB_SCENES)
-      this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id), () => lab?.scene === sc.id, TEXT.lab.scenesLong[sc.id]);
+      this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id), () => lab?.scene === sc.id && !lab.lab2, TEXT.lab.scenesLong[sc.id]);
     // the scene playing, in a very short line
     const ss = el('div', 'sb-short lab-scene-short');
     p.appendChild(ss);
-    this.actives.push(() => { ss.textContent = lab?.scene ? TEXT.lab.sceneShort[lab.scene] ?? '' : ''; });
+    this.actives.push(() => { ss.textContent = lab?.scene && !lab.lab2 ? TEXT.lab.sceneShort[lab.scene] ?? '' : ''; });
     p.appendChild(el('div', 'sb-sub label', TEXT.lab.ab));
     p.appendChild(el('div', 'sb-note', TEXT.lab.abNote));
     for (const c of devChoices()) {
@@ -298,14 +298,43 @@ export class SandboxPanel {
       for (const o of c.options)
         this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o, TEXT.lab.optionLong[`${c.id}.${o}`]);
     }
+    this.buildOverlay(p);
+  }
+
+  // ---------------- LAB2: the LAB2 movement model (owner, 2026-12-16) ----------------
+
+  private buildLab2() {
+    const p = this.pages.get('lab2')!;
+    const lab = this.actions.lab;
+    p.appendChild(el('div', 'sb-note', TEXT.lab2.note));
+    const rs = this.row(p, TEXT.lab.scenesLabel);
+    rs.classList.add('lab2-scenes');
+    for (const sc of LAB_SCENES)
+      this.opt(rs, TEXT.lab.scenes[sc.id] ?? sc.id, () => lab?.run(sc.id, true), () => lab?.scene === sc.id && lab.lab2, TEXT.lab.scenesLong[sc.id]);
+    const ss = el('div', 'sb-short lab-scene-short');
+    p.appendChild(ss);
+    this.actives.push(() => { ss.textContent = lab?.scene && lab.lab2 ? TEXT.lab.sceneShort[lab.scene] ?? '' : ''; });
+    p.appendChild(el('div', 'sb-sub label', TEXT.lab2.options));
+    for (const c of devChoices()) {
+      if (!c.lab2) continue;
+      const r = this.row(p, TEXT.sb.devLabels[c.id] ?? c.id, TEXT.lab.switchLong[c.id], TEXT.lab.rowShort[c.id]);
+      r.classList.add('sb-dev-row', `lab2-row-${c.id}`);
+      for (const o of c.options)
+        this.opt(r, TEXT.sb.devOptions[`${c.id}.${o}`] ?? o, () => { setDevChoice(c.id, o); this.syncDev(); }, () => c.value === o, TEXT.lab.optionLong[`${c.id}.${o}`]);
+    }
+    this.buildOverlay(p, 'lab2');
+  }
+
+  /** The debug overlay rows and legend (LAB and LAB2 share one overlay; `cls`: the tab's class prefix). */
+  private buildOverlay(p: HTMLElement, cls = 'lab') {
     const d = this.ctx.debug;
     if (!d) return;
     const ro = this.row(p, TEXT.lab.overlay);
-    ro.classList.add('lab-overlay');
+    ro.classList.add(`${cls}-overlay`);
     this.opt(ro, TEXT.on, () => { d.on = true; }, () => d.on);
     this.opt(ro, TEXT.off, () => { d.on = false; }, () => !d.on);
     const rl = this.row(p, TEXT.lab.layersLabel);
-    rl.classList.add('lab-layers');
+    rl.classList.add(`${cls}-layers`);
     for (const l of DEBUG_LAYERS) {
       const b = this.opt(rl, TEXT.lab.layers[l] ?? l, () => { d.layers[l] = !d.layers[l]; }, () => d.layers[l], TEXT.lab.legend[l]);
       const sw = el('span', 'swatch');
@@ -331,11 +360,14 @@ export class SandboxPanel {
     const w = this.ctx.world;
     let sent = this.devSent.get(w);
     if (!sent) this.devSent.set(w, (sent = {}));
+    // (a scene started from the LAB2 tab runs the LAB2 model, whatever LAB's Bodies row says)
+    const lab2 = this.ctx.scene === 'lab' && !!this.actions.lab?.lab2;
     for (const c of devChoices()) {
-      if (!c.sim || sent[c.sim.key] === c.value) continue;
-      const value = c.sim.num ? Number(c.value) : c.value;
+      const v = lab2 && c.id === 'bodies' ? 'lab2' : c.value;
+      if (!c.sim || sent[c.sim.key] === v) continue;
+      const value = c.sim.num ? Number(v) : v;
       if (w.dev[c.sim.key] !== value) this.ctx.issue({ t: 'sbSetDev', key: c.sim.key, value });
-      sent[c.sim.key] = c.value;
+      sent[c.sim.key] = v;
     }
   }
 

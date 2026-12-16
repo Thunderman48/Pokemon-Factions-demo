@@ -4,10 +4,12 @@ import { el, shield } from './dom';
 import { TEXT } from './strings';
 
 export interface LabControl {
-  /** Starts (or restarts) a lab scene on a fresh match with the lab's fixed seed. */
-  run(id: string): void;
-  /** The scene last started, or null. */
+  /** Starts (or restarts) a lab scene on a fresh match with the lab's fixed seed; `lab2`: with the LAB2 movement model
+   *  (started from the LAB2 tab). */
+  run(id: string, lab2?: boolean): void;
+  /** The scene last started, or null, and whether it was started from the LAB2 tab. */
   readonly scene: string | null;
+  readonly lab2: boolean;
   paused: boolean;
   /** Game-clock share while the lab is in use (1, 0.5 or 0.25). */
   speed: number;
@@ -44,7 +46,7 @@ export class LabBar {
     }
     this.restartBtn = el('button', 'lab-btn lab-restart', '↺');
     this.restartBtn.title = TEXT.lab.restart;
-    this.restartBtn.addEventListener('click', () => { if (lab.scene) lab.run(lab.scene); });
+    this.restartBtn.addEventListener('click', () => { if (lab.scene) lab.run(lab.scene, lab.lab2); });
     this.name = el('span', 'lab-name');
     this.el.append(this.pauseBtn, this.stepBtn, speeds, this.restartBtn, this.name);
     this.wrap.appendChild(this.el);
@@ -62,7 +64,7 @@ export class LabBar {
     this.stepBtn.disabled = !l.paused;
     LAB_SPEEDS.forEach((s, k) => this.speedBtns[k].classList.toggle('active', l.speed === s));
     this.restartBtn.disabled = !l.scene;
-    this.name.textContent = l.scene ? (TEXT.lab.scenes[l.scene] ?? l.scene) : TEXT.lab.noScene;
+    this.name.textContent = l.scene ? (l.lab2 ? 'LAB2 · ' : '') + (TEXT.lab.scenes[l.scene] ?? l.scene) : TEXT.lab.noScene;
   }
 
   dispose() { this.wrap.remove(); }

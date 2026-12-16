@@ -18,7 +18,7 @@ const BODY = bodies as unknown as Record<string, BodyInfo | string>;
 const info = (species: string): BodyInfo | null => { const b = BODY[species]; return typeof b === 'object' ? b : null; };
 const REF = info(B.referenceSpecies)!;
 
-export type BodyModel = 'old' | 'soft' | 'core' | 'solid' | 'sc2';
+export type BodyModel = 'old' | 'soft' | 'core' | 'solid' | 'sc2' | 'lab2';
 export type GiveWay = 'old' | 'return' | 'stay' | 'round';
 export type EnemyPush = 'old' | 'block' | 'equal' | 'bigger';
 export type BodySize = 'same' | 'shadow' | 'measured';
@@ -47,7 +47,7 @@ type Sc2Dev = { bodies: BodyModel; bodySize: BodySize };
 /** A member's body radius under the current options: the sprite's in the StarCraft II model (a circle on the ground,
  *  drawn as the flat ellipse under the Pokémon), else BODY SIZE's. */
 export const radiusOf = (species: string, d: Sc2Dev) =>
-  d.bodies === 'sc2' ? spriteRadius(species) : bodyRadius(species, d.bodySize);
+  d.bodies === 'sc2' || d.bodies === 'lab2' ? spriteRadius(species) : bodyRadius(species, d.bodySize);
 
 /** StarCraft II's "allied push priority 1" (Thor, Ultralisk, Siege Tank: they shove even busy allies aside while
  *  walking): the species listed in engine.sc2.alliedPushOne (owner, 2026-12-13: Snorlax and Kangaskhan for now). */

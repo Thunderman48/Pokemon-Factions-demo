@@ -273,16 +273,18 @@ async function main() {
   // ---------- Movement lab (Dev Mode → LAB; owner 2026-12-13) ----------
   // A scene runs on a fresh match of the Lab map with a fixed seed, its squads placed and its orders given by normal
   // commands, so it plays the same way every time it is started or restarted.
-  let labScene_: string | null = null, labStep = false;
+  let labScene_: string | null = null, labStep = false, lab2_ = false;
   const lab: LabControl = {
     get scene() { return labScene_; },
+    get lab2() { return lab2_; },
     paused: false,
     speed: 1,
     stepOnce: () => { labStep = true; },
-    run: (id: string) => {
+    run: (id: string, lab2 = false) => {
       const sc = labScene(id);
       if (!sc) return;
       labScene_ = id;
+      lab2_ = lab2;
       if (ctx.scene !== 'lab') { sceneState('lab').center = sc.cam; switchScene('lab'); }
       const st = scenes.get('lab')!;
       Object.assign(st, newMatch(st.def, true, DATA.sandbox.labSeed));
@@ -297,6 +299,8 @@ async function main() {
       view.clearUnits();
       // the Dev Mode match settings chosen now, the squads, then their HP pools and orders (src/dev/labRun.ts)
       const dev = devChoices().filter((c) => c.sim).map((c) => ({ key: c.sim!.key, value: c.sim!.num ? Number(c.value) : c.value }));
+      // (from the LAB2 tab: the LAB2 movement model, whatever LAB's Bodies row says)
+      if (lab2) dev.push({ key: 'bodies', value: 'lab2' });
       // (spread out to fit the squad set: the camera follows)
       const cam = startLabScene(match, sc, dev, () => ctx.fog.onTick()).cam;
       view.setZoom(cam.zoom);

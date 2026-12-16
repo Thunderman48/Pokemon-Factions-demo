@@ -15,6 +15,7 @@ import { SightField } from './sight';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
 import { locate, navMeshOf, navPath } from './navmesh';
 import { avoid, turnToward, type Obstacle } from './steer';
+import { Lab2 } from './lab2';
 import { bodyRadius, collide, radiusOf, type BodyModel, type BodySize, type EnemyPush, type GiveWay, type Motion, type Sc2Idle } from './collide';
 
 /** At least the widest StarCraft II body radius (tiles; every sprite's ground circle fits inside): how far round a unit
@@ -138,6 +139,8 @@ export interface Squad {
    *  and the pace it walks at in it (the group's slowest; 0: its own speed). */
   group: number;
   pace: number;
+  /** LAB2: the order (flow field) its members walk (0: none). */
+  flow: number;
 }
 
 /** A walking group (group walk "one ball"): the squads of one order, which set off together once gathered. */
@@ -188,6 +191,13 @@ export interface DevSettings {
   /** How a group ordered together walks (owner, 2026-12-14: LAB row): each squad on its own path, squad-mates drawn
    *  closer while walking, or the whole group gathered into its packed ball and walking as one. */
   sc2GroupWalk: 'own' | 'closer' | 'ball';
+  /** LAB2 (owner, 2026-12-16; Dev Mode → LAB2): the hard core's share of the sprite's body, the spacing (× the bodies),
+   *  the pace of a group walking one order (each its own, or the slowest), and how much farther than straight at its
+   *  target a melee Pokémon may walk round a fight to a free place (0: straight). */
+  lab2Core: number;
+  lab2Space: number;
+  lab2Pace: 'own' | 'slowest';
+  lab2Reach: number;
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -196,15 +206,17 @@ export const defaultDevSettings = (): DevSettings => ({
   bodies: 'old', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
   sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own',
+  lab2Core: 0.5, lab2Space: 0.9, lab2Pace: 'own', lab2Reach: 8,
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
-  bodies: ['old', 'soft', 'core', 'solid', 'sc2'], giveWay: ['old', 'return', 'stay', 'round'],
+  bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
-  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
+  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'], lab2Pace: ['own', 'slowest'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
   sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20],
+  lab2Core: [0.5, 0.65, 0.8, 1], lab2Space: [0.8, 0.9, 1, 1.15], lab2Reach: [0, 4, 8, 16],
 };
 
 export interface Projectile {
@@ -298,7 +310,7 @@ export class World {
     const sq: Squad = {
       id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
-      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [], gx: x, gy: y, group: 0, pace: 0,
+      engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [], gx: x, gy: y, group: 0, pace: 0, flow: 0,
     };
     sq.slots = this.makeSlots(count, species);
     for (let k = 0; k < count; k++) this.addMember(sq, k, x + sq.slots[k].ox, y + sq.slots[k].oy);
@@ -312,7 +324,7 @@ export class World {
   private makeSlots(count: number, species = ''): { ox: number; oy: number }[] {
     // StarCraft II model (owner, 2026-12-13): bodies match the sprites and squad-mates stand touching (SC2's
     // separation radius = radius), on a ring just wide enough, or hexagonal rings for big squads
-    if (this.dev.bodies === 'sc2') {
+    if (this.sc2Family) {
       const br = this.br(species), out: { ox: number; oy: number }[] = [];
       const put = (ox: number, oy: number) => { out.push({ ox, oy }); };
       if (count === 1) return [{ ox: 0, oy: 0 }];
@@ -399,14 +411,14 @@ export class World {
     if (!this.map.walkable(ti, tj) || (this.map.conn(ti, tj) & this.map.conn(ci, cj)) === 0 || !lineWalkable(this.map, sq.x, sq.y, m.x, m.y, 0)) { m.x = sq.x; m.y = sq.y; }
     // StarCraft II model: it appears where its hit box is free (the nearest such place), as SC2 places a unit that is
     // made or unloaded, so it never starts inside another
-    if (this.dev.bodies === 'sc2') [m.x, m.y] = this.freeSpot(sq.species, m.x, m.y, this.members.map((o) => [o.x, o.y, o.squad.species] as const));
+    if (this.sc2Family) [m.x, m.y] = this.freeSpot(sq.species, m.x, m.y, this.members.map((o) => [o.x, o.y, o.squad.species] as const));
     m.z = this.map.heightAt(m.x, m.y);
     m.px = m.x; m.py = m.y; m.pz = m.z;
     m.gx = m.x; m.gy = m.y;
     // StarCraft II model: a Pokémon sent out (or back out) joins its squad's place: its slot round where the squad's
     // path ends (or the nearest free place to it among the others' destinations), so it walks there instead of
     // standing wherever it appeared
-    if (this.dev.bodies === 'sc2' && sq.members.length) {
+    if (this.sc2Family && sq.members.length) {
       const sl = sq.slots[slot] ?? { ox: 0, oy: 0 };
       const goals = this.members.filter((o) => o.goal).map((o) => [o.gx, o.gy, o.squad.species] as const);
       const [gx, gy] = this.freeSpot(sq.species, sq.gx + sl.ox, sq.gy + sl.oy, goals);
@@ -452,7 +464,10 @@ export class World {
   private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void) {
     // a new order: members drop any place they were pushed to (Step aside, stay)
     for (const sq of squads) { sq.group = 0; sq.pace = 0; for (const m of sq.members) { m.ox = 0; m.oy = 0; m.stopped = false; } }
-    if (this.dev.bodies === 'sc2' && (this.keepFormation(squads, x, y, set) || this.packGoals(squads, x, y, set))) return;
+    if (this.sc2Family && (this.keepFormation(squads, x, y, set) || this.packGoals(squads, x, y, set))) {
+      if (this.dev.bodies === 'lab2') this.lab2.order(squads);
+      return;
+    }
     const used = new Set<number>();
     // nearest squad first; ties by id
     const sorted = [...squads].sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y) || a.id - b.id);
@@ -469,13 +484,13 @@ export class World {
       // see it: a click on a cliff's cut-off corner is low ground)
       const [ci, cj] = this.map.tileAt(x, y);
       const exact = dest.i === ci && dest.j === cj;
-      const path = this.dev.bodies === 'sc2'
+      const path = this.sc2Family
         ? this.sc2Path(sq, sq.x, sq.y, exact ? x : dest.i + 0.5, exact ? y : dest.j + 0.5)
         : findPath(this.map, si, sj, dest.i, dest.j, this.treeCost());
       if (!path) continue;
       if (exact && path.length) path[path.length - 1] = { x, y };
       sq.path = path;
-      if (this.dev.bodies === 'sc2') {
+      if (this.sc2Family) {
         // StarCraft II: every unit gets its own destination point, never shared (GDC 2011): its place in the squad
         // round where the squad's path ends
         const end = path.length ? path[path.length - 1] : { x: sq.x, y: sq.y };
@@ -483,6 +498,7 @@ export class World {
       }
       set(sq, { x: dest.i + 0.5, y: dest.j + 0.5 });
     }
+    if (this.dev.bodies === 'lab2') this.lab2.order(squads);
   }
 
   /** StarCraft II's "magic box" (community measurements): a group small enough (no wider or taller than the LAB box
@@ -527,7 +543,7 @@ export class World {
   private packGoals(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void): boolean {
     const units = squads.flatMap((sq) => sq.members);
     if (!units.length) return false;
-    const mesh = navMeshOf(this.map), map = this.map, space = this.dev.sc2Space;
+    const mesh = navMeshOf(this.map), map = this.map, space = this.dev.bodies === 'lab2' ? this.dev.lab2Space : this.dev.sc2Space;
     const [ki, kj] = map.tileAt(x, y);
     if (!map.walkable(ki, kj)) return false;
     const conn0 = map.conn(ki, kj);
@@ -633,7 +649,7 @@ export class World {
       for (const mm of sq.members) { const g = goal.get(mm.id)!; ex += g[0]; ey += g[1]; }
       ends.set(sq, [ex / sq.members.length, ey / sq.members.length]);
     }
-    const ball = this.dev.sc2GroupWalk === 'ball' && ends.size > 1 && this.ballPaths(ends, cx, cy);
+    const ball = this.dev.bodies === 'sc2' && this.dev.sc2GroupWalk === 'ball' && ends.size > 1 && this.ballPaths(ends, cx, cy);
     for (const [sq, [ex, ey]] of ends) {
       if (!ball) sq.path = this.sc2Path(sq, sq.x, sq.y, ex, ey) ?? [];
       this.setGoals(sq, ex, ey, (mm) => goal.get(mm.id)!);
@@ -746,7 +762,7 @@ export class World {
 
   /** Hold position: never moves, attacks what comes in reach. */
   orderHold(squads: Squad[]) {
-    for (const sq of squads) { sq.order = { type: 'hold' }; sq.path = []; this.clearFight(sq); if (this.dev.bodies === 'sc2') this.goalsHere(sq); }
+    for (const sq of squads) { sq.order = { type: 'hold' }; sq.path = []; this.clearFight(sq); if (this.sc2Family) this.goalsHere(sq); }
   }
 
   orderAttack(squads: Squad[], targetId: number) {
@@ -771,7 +787,7 @@ export class World {
   }
 
   stop(squads: Squad[]) {
-    for (const sq of squads) { sq.order = null; sq.path = []; this.clearFight(sq); if (this.dev.bodies === 'sc2') this.goalsHere(sq); }
+    for (const sq of squads) { sq.order = null; sq.path = []; this.clearFight(sq); if (this.sc2Family) this.goalsHere(sq); }
   }
 
   /** Reinforce, one press (owner, 2026-12-09): heals every second for the reinforce time (5 s, 5% of max HP in
@@ -803,7 +819,7 @@ export class World {
     const [si, sj] = this.map.tileAt(sq.x, sq.y);
     const mask = reachableCached(this.map, si, sj);
     const dest = nearestReachable(this.map, mask, target.x, target.y);
-    sq.path = !dest ? [] : this.dev.bodies === 'sc2'
+    sq.path = !dest ? [] : this.sc2Family
       ? this.sc2Path(sq, sq.x, sq.y, dest.i + 0.5, dest.j + 0.5) ?? []
       : findPath(this.map, si, sj, dest.i, dest.j, this.treeCost()) ?? [];
     sq.repathAt = this.tick + DATA.engine.repathTicks;
@@ -1070,6 +1086,21 @@ export class World {
   private grid = new Map<number, Member[]>();
   /** What each member did this tick, for the collision pass (worked out again every tick; not game state). */
   private motion = new Map<number, Motion>();
+  /** The StarCraft II model or LAB2 (which shares its orders, own destinations, squads and targeting). */
+  private get sc2Family() { return this.dev.bodies === 'sc2' || this.dev.bodies === 'lab2'; }
+  /** LAB2's movement model (src/sim/lab2.ts). */
+  readonly lab2: Lab2 = new Lab2({
+    world: this as World,
+    grid: this.grid,
+    motion: this.motion,
+    memberTarget: (m, sq) => this.memberTarget(m, sq),
+    inRange: (m, e) => this.inRangeSc2(m, e),
+    startAttack: (m, e) => this.startAttack(m, e),
+    release: (m) => this.release(m),
+    swingTicks: (m) => this.swingTicks(m),
+    tryMove: (m, dx, dy) => this.tryMove(m, dx, dy),
+    ground: (x, y) => this.ground(x, y),
+  });
   private collideHost = {
     world: this as World,
     motion: this.motion,
@@ -1078,7 +1109,7 @@ export class World {
       m.z = this.map.heightAt(m.x, m.y);
       if (this.debugOn) { const d = this.debug.get(m.id); if (d) { d.px += r.x; d.py += r.y; } }
     },
-    keepHere: (m: Member, dx: number, dy: number) => { if (this.dev.bodies === 'sc2') { m.gx += dx; m.gy += dy; } else { m.ox += dx; m.oy += dy; } },
+    keepHere: (m: Member, dx: number, dy: number) => { if (this.sc2Family) { m.gx += dx; m.gy += dy; } else { m.ox += dx; m.oy += dy; } },
     spotOf: (m: Member): [number, number] => {
       const sl = m.squad.slots[m.slot] ?? { ox: 0, oy: 0 };
       return [m.squad.x + sl.ox + m.ox, m.squad.y + sl.oy + m.oy];
@@ -1108,8 +1139,10 @@ export class World {
     this.roundBudget = E.sc2.goRoundPerTick;
     this.motion.clear();
     for (const m of this.members) this.stepMember(m);
-    if (this.dev.bodies !== 'old') collide(this.collideHost);
+    if (this.dev.bodies === 'lab2') this.lab2.collide();
+    else if (this.dev.bodies !== 'old') collide(this.collideHost);
     if (this.dev.bodies === 'sc2') this.blockedArrival();
+    if (this.dev.bodies === 'lab2') this.lab2.groupStop();
     this.stepFar();
     this.stepProjectiles();
     // hits land after everyone has moved, in the order they happened (member id order)
@@ -1199,7 +1232,7 @@ export class World {
       // StarCraft II model: each member picks and chases its own target, so the squad never walks a path of its own
       // to the enemy squad while fighting (its centre drifting away made fighting members "far", and they left the
       // fight); its centre just follows its members
-      if (this.dev.bodies === 'sc2' || (dist2(sq.x, sq.y, target.x, target.y) <= close * close && this.walkToReach(sq, target) <= 1)) {
+      if (this.sc2Family || (dist2(sq.x, sq.y, target.x, target.y) <= close * close && this.walkToReach(sq, target) <= 1)) {
         sq.path = [];
         // the squad centre follows its members while they fight, so the formation re-forms where they are
         // (not onto another level or into a wall: then it stays where it is)
@@ -1217,9 +1250,11 @@ export class World {
       // the fight is over: attack-move and patrol carry on, others stand where they are
       if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {});
       else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
-      else { sq.path = []; if (this.dev.bodies === 'sc2') this.goalsHere(sq); }
+      else { sq.path = []; if (this.sc2Family) this.goalsHere(sq); }
     }
-    this.walk(sq);
+    // LAB2: the squad's centre follows its members, and its walk ends when they have all stopped
+    if (this.dev.bodies === 'lab2') { if (!target) this.lab2.squadStep(sq); }
+    else this.walk(sq);
     if (!sq.path.length && sq.group) { sq.group = 0; sq.pace = 0; }
     if (!sq.path.length && !target) {
       if (o?.type === 'move' || o?.type === 'moveOnly' || o?.type === 'attackMove') sq.order = null;
@@ -1255,7 +1290,7 @@ export class World {
     }
     // StarCraft II keeps only the next two steps of a plan and plans again as it goes (GDC 2011): each time a step is
     // reached, the rest of the way to the goal is planned afresh from here
-    if (reached && this.dev.bodies === 'sc2' && sq.path.length > 1 && !g) {
+    if (reached && this.sc2Family && sq.path.length > 1 && !g) {
       const goal = sq.path[sq.path.length - 1];
       const p = this.sc2Path(sq, sq.x, sq.y, goal.x, goal.y);
       if (p) sq.path = p;
@@ -1277,6 +1312,7 @@ export class World {
   }
 
   private stepMember(m: Member) {
+    if (this.dev.bodies === 'lab2') { this.lab2.stepMember(m); return; }
     if (this.dev.bodies === 'sc2') { this.stepMemberSc2(m); return; }
     const sq = m.squad;
     const map = this.map;
@@ -1823,7 +1859,7 @@ export class World {
         if (!map.walkable(gi, gj) || (map.conn(gi, gj) & map.conn(si, sj)) === 0) [gi, gj] = map.tileAt(m.squad.x, m.squad.y);
         // StarCraft II model: its own path on the navigation mesh, to the spot itself when the spot is reachable
         const [spi, spj] = map.tileAt(tx, ty), onSpot = spi === gi && spj === gj;
-        const p = this.dev.bodies === 'sc2'
+        const p = this.sc2Family
           ? navPath(navMeshOf(map), m.x, m.y, onSpot ? tx : gi + 0.5, onSpot ? ty : gj + 0.5, this.br(m.squad.species), this.treeCost())
           : findPath(map, si, sj, gi, gj, this.treeCost());
         m.nav = p && p.length ? p : [];
@@ -1866,7 +1902,7 @@ export class World {
     const sq = m.squad, o = sq.order;
     const cur = this.memberById.get(m.targetId);
     const fixed = o?.type === 'attack' || o?.type === 'attackList';
-    if (this.dev.bodies === 'sc2') return this.memberTargetSc2(m, targetSquad, cur, fixed, o?.type === 'hold');
+    if (this.sc2Family) return this.memberTargetSc2(m, targetSquad, cur, fixed, o?.type === 'hold');
     const recheck = (this.tick + m.id) % DATA.engine.retargetTicks === 0;
     if (cur && !recheck && (!fixed || cur.squad === targetSquad)) return cur;
 
