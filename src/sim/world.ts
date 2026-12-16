@@ -191,13 +191,8 @@ export interface DevSettings {
   /** How a group ordered together walks (owner, 2026-12-14: LAB row): each squad on its own path, squad-mates drawn
    *  closer while walking, or the whole group gathered into its packed ball and walking as one. */
   sc2GroupWalk: 'own' | 'closer' | 'ball';
-  /** LAB2 (owner, 2026-12-16; Dev Mode → LAB2): the hard core's share of the sprite's body, the spacing (× the bodies),
-   *  the pace of a group walking one order (each its own, or the slowest), and how much farther than straight at its
-   *  target a melee Pokémon may walk round a fight to a free place (0: straight). */
-  lab2Core: number;
-  lab2Space: number;
-  lab2Pace: 'own' | 'slowest';
-  lab2Reach: number;
+  /** Pathfinding (the flow model, bodies `lab2`; owner, 2026-12-16): version 1 as first approved, or version 2. */
+  lab2Version: number;
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -205,18 +200,16 @@ export const defaultDevSettings = (): DevSettings => ({
   treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles,
   bodies: 'old', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
-  sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own',
-  lab2Core: 0.5, lab2Space: 0.9, lab2Pace: 'own', lab2Reach: 8,
+  sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 2,
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
-  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'], lab2Pace: ['own', 'slowest'],
+  sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
-  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20],
-  lab2Core: [0.5, 0.65, 0.8, 1], lab2Space: [0.8, 0.9, 1, 1.15], lab2Reach: [0, 4, 8, 16],
+  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20], lab2Version: [1, 2],
 };
 
 export interface Projectile {
@@ -543,7 +536,7 @@ export class World {
   private packGoals(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void): boolean {
     const units = squads.flatMap((sq) => sq.members);
     if (!units.length) return false;
-    const mesh = navMeshOf(this.map), map = this.map, space = this.dev.bodies === 'lab2' ? this.dev.lab2Space : this.dev.sc2Space;
+    const mesh = navMeshOf(this.map), map = this.map, space = this.dev.bodies === 'lab2' ? E.lab2.space : this.dev.sc2Space;
     const [ki, kj] = map.tileAt(x, y);
     if (!map.walkable(ki, kj)) return false;
     const conn0 = map.conn(ki, kj);

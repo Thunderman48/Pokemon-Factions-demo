@@ -38,7 +38,7 @@ for (const id of scenes) {
   const fightScene = !!sc.tough;
   const sr = (p: Member) => spriteRadius(p.squad.species);
   // the hard bodies: LAB2's cores, else the model's bodies
-  const hard = (p: Member) => (w.dev.bodies === 'lab2' ? coreOf(p.squad.species, w.dev) : radiusOf(p.squad.species, w.dev));
+  const hard = (p: Member) => (w.dev.bodies === 'lab2' ? coreOf(p.squad.species) : radiusOf(p.squad.species, w.dev));
   let walkT = 0, slowT = 0, stops = 0, deep = 0, mt = 0, flips = 0, arrive = -1, fightT = 0, standT = 0, atkSum = 0, atkN = 0;
   const spacing: number[] = [], rest: number[] = [];
   const moving = new Map<number, boolean>(), last = new Map<number, [number, number]>(), still = new Map<number, number>(), away = new Map<number, number>(), awayIds = new Set<number>();

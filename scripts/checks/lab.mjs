@@ -106,9 +106,9 @@ await p.waitForTimeout(300);
 if (await pf(() => window['pokemon-factions'].world.debug.size)) fails.push('overlay off still records');
 await p.screenshot({ path: `${out}/bar.png`, clip: { x: 340, y: 50, width: 340, height: 44 } });
 
-// LAB2 (owner, 2026-12-16): its tab plays every scene with the LAB2 model, its rows change the match, and its overlay
+// Pathfinding (owner, 2026-12-16; was LAB2): its tab plays every scene with the flow model, its rows change the match, and its overlay
 // layers (Core, Flow) draw
-await p.click('.sb-panel .tab:text-is("LAB2")');
+await p.click('.sb-panel .tab:text-is("PATHFINDING")');
 const scenes2 = await p.$$eval('.lab2-scenes .opt', (bs) => bs.length);
 if (scenes2 !== 21) fails.push(`LAB2 scenes: ${scenes2}`);
 for (let k = 0; k < scenes2; k++) {
@@ -117,10 +117,14 @@ for (let k = 0; k < scenes2; k++) {
   const s = await pf(() => ({ bodies: window['pokemon-factions'].world.dev.bodies, lab2: window['pokemon-factions'].lab.lab2 }));
   if (s.bodies !== 'lab2' || !s.lab2) fails.push(`LAB2 scene ${k}: ${JSON.stringify(s)}`);
 }
-for (const id of ['lab2Core', 'lab2Space', 'lab2Pace', 'lab2Reach']) await p.click(`.lab2-row-${id} .opt >> nth=1`);
+// the version row: version 1, then back to 2
+await p.click('.lab2-row-lab2Version .opt >> nth=1');
 await p.waitForTimeout(400);
-r.lab2Dev = await pf(() => { const d = window['pokemon-factions'].world.dev; return [d.lab2Core, d.lab2Space, d.lab2Pace, d.lab2Reach]; });
-for (const id of ['lab2Core', 'lab2Space', 'lab2Pace', 'lab2Reach']) await p.click(`.lab2-row-${id} .opt >> nth=0`);
+r.version1 = await pf(() => window['pokemon-factions'].world.dev.lab2Version);
+await p.click('.lab2-row-lab2Version .opt >> nth=0');
+await p.waitForTimeout(400);
+r.version2 = await pf(() => window['pokemon-factions'].world.dev.lab2Version);
+if (r.version1 !== 1 || r.version2 !== 2) fails.push(`version row: ${r.version1} ${r.version2}`);
 await p.click('.lab2-scenes .opt >> nth=19'); // Cross
 await p.click('.lab2-overlay .opt >> nth=0');
 const layers2 = await p.$$eval('.lab2-layers .opt', (bs) => bs.length);

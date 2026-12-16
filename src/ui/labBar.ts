@@ -2,6 +2,7 @@
 // pause / step / speed / restart stay in reach whatever side-panel tab is open. Shown while the Lab map is in use.
 import { el, shield } from './dom';
 import { TEXT } from './strings';
+import { devChoice } from '../dev/devChoices';
 
 export interface LabControl {
   /** Starts (or restarts) a lab scene on a fresh match with the lab's fixed seed; `lab2`: with the LAB2 movement model
@@ -64,7 +65,7 @@ export class LabBar {
     this.stepBtn.disabled = !l.paused;
     LAB_SPEEDS.forEach((s, k) => this.speedBtns[k].classList.toggle('active', l.speed === s));
     this.restartBtn.disabled = !l.scene;
-    this.name.textContent = l.scene ? (l.lab2 ? 'LAB2 · ' : '') + (TEXT.lab.scenes[l.scene] ?? l.scene) : TEXT.lab.noScene;
+    this.name.textContent = l.scene ? (l.lab2 ? TEXT.lab2.bar(Number(devChoice('lab2Version')) || 2) : '') + (TEXT.lab.scenes[l.scene] ?? l.scene) : TEXT.lab.noScene;
   }
 
   dispose() { this.wrap.remove(); }

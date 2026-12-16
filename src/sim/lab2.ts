@@ -35,9 +35,9 @@ const H = 2;
 const STRAIGHT = 10, DIAG = 14;
 const NB = [[1, 0, STRAIGHT], [-1, 0, STRAIGHT], [0, 1, STRAIGHT], [0, -1, STRAIGHT], [1, 1, DIAG], [1, -1, DIAG], [-1, 1, DIAG], [-1, -1, DIAG]] as const;
 
-type Lab2Dev = { lab2Core: number };
-/** The hard core's radius (tiles): the share of the sprite's body that never overlaps another core (LAB2 row). */
-export const coreOf = (species: string, d: Lab2Dev) => spriteRadius(species) * d.lab2Core;
+/** The hard core's radius (tiles): the share of the sprite's body that never overlaps another core (owner's pick,
+ *  2026-12-16: 80 %). */
+export const coreOf = (species: string) => spriteRadius(species) * L.core;
 
 /** What the movement model needs from the world (its private parts, as in collide.ts's CollideHost). */
 export interface Lab2Host {
@@ -250,7 +250,7 @@ export class Lab2 {
   // ---- one Pokémon's own move ----
 
   stepMember(m: Member) {
-    const h = this.h, w = this.w, sq = m.squad, d = w.dev;
+    const h = this.h, w = this.w, sq = m.squad;
     if (m.cooldown > 0) m.cooldown--;
     const targetSquad = w.squadById.get(sq.engaged);
     if (m.farTicks > 0) m.targetId = 0;
@@ -304,7 +304,6 @@ export class Lab2 {
     let vx = 0, vy = 0;
     if (!stand) {
       let speed = sq.speed * h.ground(m.x, m.y);
-      if (walk && order && d.lab2Pace === 'slowest') speed = Math.min(speed, order.pace * h.ground(m.x, m.y));
       if (chase) speed *= E.catchUpFactor;
       // crowd pressure (0 A.D.): pushed a lot lately, it walks a little slower
       speed *= 1 - Math.min(L.pressureSlowMax, m.pressure * L.pressureSlow);
@@ -334,7 +333,7 @@ export class Lab2 {
     // (far from its point it follows the field, which leads the same way in the open)
     if (dist2(m.x, m.y, m.gx, m.gy) > L.sightTiles * L.sightTiles) return false;
     if (got && w.tick - got[0] < L.sightTicks && (w.tick + m.id) % L.sightTicks !== 0) return got[1];
-    const ok = lineWalkable(w.map, m.x, m.y, m.gx, m.gy, Math.max(0.05, r * w.dev.lab2Core));
+    const ok = lineWalkable(w.map, m.x, m.y, m.gx, m.gy, Math.max(0.05, r * L.core));
     this.sight.set(m.id, [w.tick, ok]);
     return ok;
   }
@@ -344,8 +343,8 @@ export class Lab2 {
    * soft space (separation, never backward), and round the units holding ground (slides along them, never waits).
    */
   private steer(m: Member, r: number, hx: number, hy: number, speed: number, orderId: number, targetId: number): [number, number] {
-    const w = this.w, d = w.dev, n = w.map.n;
-    const space = d.lab2Space;
+    const w = this.w, n = w.map.n;
+    const space = L.space;
     const reach = (r + L.maxBody) * space * L.lookBodies;
     const cells = Math.ceil(reach);
     const ci = Math.floor(m.x), cj = Math.floor(m.y);
@@ -354,7 +353,7 @@ export class Lab2 {
     // the cores it must not walk into: units holding ground (attacking, on Hold, enemies other than its target) and
     // allies wedged in place (standing blocked a while); jdxdev: the seek is reduced toward those, not toward walkers
     const walls: { nx: number; ny: number; dd: number; room: number; ovx: number; ovy: number }[] = [];
-    const rc = r * d.lab2Core;
+    const rc = r * L.core;
     for (let j = cj - cells; j <= cj + cells; j++)
       for (let i = ci - cells; i <= ci + cells; i++) {
         const cell = this.h.grid.get(j * n + i);
@@ -372,7 +371,7 @@ export class Lab2 {
           // the nearest body holding ground ahead (attacking, on Hold, or an enemy) that it would walk into
           const holding = !ally || o.atk || o.squad.order?.type === 'hold';
           const wedged = ally && !holding && o.waitT > L.wedgeTicks && len(o.vx, o.vy) < 0.1 * o.squad.speed;
-          const room = rc + ro * d.lab2Core + L.wallGap;
+          const room = rc + ro * L.core + L.wallGap;
           if (dd < room + speed * DT * 2) {
             // bodies that won't move: not into their cores at all; allies walking: not into their cores faster than they
             // move away (a follower keeps its core off the one ahead's, without keeping a wide space)
@@ -381,7 +380,7 @@ export class Lab2 {
             else if (ally && targetId) walls.push({ nx: -dx / dd, ny: -dy / dd, dd, room, ovx: o.id > m.id ? o.vx : 0, ovy: o.id > m.id ? o.vy : 0 });
           }
           // what it steers round: bodies that won't move (by their cores, so it can squeeze past)
-          if ((holding || wedged) && dd < rc + ro * d.lab2Core + speed * L.lookSec) obs.push({ x: -dx, y: -dy, r: ro * d.lab2Core, vx: o.vx, vy: o.vy, avx: o.avx, avy: o.avy });
+          if ((holding || wedged) && dd < rc + ro * L.core + speed * L.lookSec) obs.push({ x: -dx, y: -dy, r: ro * L.core, vx: o.vx, vy: o.vy, avx: o.avx, avy: o.avy });
         }
       }
     let dx = hx, dy = hy;
@@ -435,7 +434,7 @@ export class Lab2 {
    */
   private attackWay(m: Member, e: Member): { e: Member; dir: [number, number] | null } | null {
     const w = this.w, o = m.squad.order?.type;
-    if (DATA.species[m.squad.species]?.attack === 'ranged' || !w.dev.lab2Reach || o === 'attack' || o === 'attackList') return null;
+    if (DATA.species[m.squad.species]?.attack === 'ranged' || !L.reach || o === 'attack' || o === 'attackList') return null;
     const f = this.attackField(m.squad.team);
     if (!f) return null;
     const [here, k] = f.near(m.x, m.y);
@@ -444,7 +443,7 @@ export class Lab2 {
     if (!to || to.squad.team === m.squad.team) return null;
     if (!m.round) {
       const direct = len(e.x - m.x, e.y - m.y) - spriteRadius(e.squad.species) - spriteRadius(m.squad.species);
-      if (here / (STRAIGHT * H) > direct + w.dev.lab2Reach) return null;
+      if (here / (STRAIGHT * H) > direct + L.reach) return null;
     }
     m.round = to.id;
     // (standing on a cell that is itself marked as a wall: toward the cheapest cell next to it)
@@ -468,7 +467,7 @@ export class Lab2 {
     const ring = new Map<number, number>();
     for (const o of w.members) if (o.squad.team === team && o.targetId && o.atk) ring.set(o.targetId, (ring.get(o.targetId) ?? 0) + 1);
     for (const o of w.members) {
-      const ro = spriteRadius(o.squad.species) * w.dev.lab2Core;
+      const ro = spriteRadius(o.squad.species) * L.core;
       // (allies wedged in a pile are walls too, so the field leads round a pile rather than through it, the way the
       // steering will actually let a Pokémon walk; allies on the move only cost a little: they make way)
       const wedged = o.waitT > L.wedgeTicks && len(o.vx, o.vy) < 0.1 * o.squad.speed;
@@ -502,14 +501,14 @@ export class Lab2 {
    * averaged over contacts, a few passes), each taking a share by SC2's push rules; then each one's pressure.
    */
   collide() {
-    const w = this.w, h = this.h, ms = w.members, n = w.map.n, d = w.dev;
+    const w = this.w, h = this.h, ms = w.members, n = w.map.n;
     const N = ms.length;
     const R = new Float64Array(N), PX = new Float64Array(N), PY = new Float64Array(N), C = new Float64Array(N), MO: Motion[] = [];
     // wedged: wanting to walk but standing blocked a while (SC2: allies of equal push priority "cannot significantly
     // move stationary units"; pushing them only crushed a pile tighter)
     const W = new Uint8Array(N);
     for (let i = 0; i < N; i++) W[i] = ms[i].waitT > L.wedgeTicks && len(ms[i].vx, ms[i].vy) < 0.1 * ms[i].squad.speed ? 1 : 0;
-    for (let i = 0; i < N; i++) { R[i] = coreOf(ms[i].squad.species, d); MO.push(h.motion.get(ms[i].id) ?? { walking: false, busy: false, hold: false, mx: 0, my: 0 }); }
+    for (let i = 0; i < N; i++) { R[i] = coreOf(ms[i].squad.species); MO.push(h.motion.get(ms[i].id) ?? { walking: false, busy: false, hold: false, mx: 0, my: 0 }); }
     let rmax = 0;
     for (let i = 0; i < N; i++) rmax = Math.max(rmax, R[i]);
     const total = new Float64Array(N);
@@ -587,7 +586,7 @@ export class Lab2 {
    *  point, stops there too (the radius grows as more of its order arrive), so a group doesn't shove for the last
    *  places. */
   groupStop() {
-    const w = this.w, n = w.map.n, d = w.dev;
+    const w = this.w, n = w.map.n;
     for (const m of w.members) {
       if (m.stopped || !m.goal || m.squad.engaged || !m.squad.flow) continue;
       const order = this.orders.get(m.squad.flow);
@@ -603,7 +602,7 @@ export class Lab2 {
           if (!cell) continue;
           for (const o of cell) {
             if (o === m || !o.stopped || o.squad.flow !== m.squad.flow) continue;
-            const reach = (r + spriteRadius(o.squad.species)) * d.lab2Space * L.touch;
+            const reach = (r + spriteRadius(o.squad.species)) * L.space * L.touch;
             if (dist2(m.x, m.y, o.x, o.y) <= reach * reach) { hit = true; break; }
           }
         }

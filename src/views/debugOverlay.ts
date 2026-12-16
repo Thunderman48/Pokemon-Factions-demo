@@ -134,7 +134,7 @@ export function drawDebug(g: Graphics, ctx: ViewCtx, proj: Projection, zoom: num
       if (m.stopped) dot(x, y, z, 2, C.bodies);
     }
     // LAB2: the hard core, and which way its field leads from here
-    if (L.core && w.dev.bodies === 'lab2') bodyRing(x, y, z, coreOf(m.squad.species, w.dev), C.core, 1.5, 0.9);
+    if (L.core && w.dev.bodies === 'lab2') bodyRing(x, y, z, coreOf(m.squad.species), C.core, 1.5, 0.9);
     if (L.flow && w.dev.bodies === 'lab2') {
       const f = w.lab2.fieldOf(m.squad), dir = f?.dir(m.x, m.y);
       if (dir) arrow(x, y, z, dir[0] * 0.6, dir[1] * 0.6, C.flow);

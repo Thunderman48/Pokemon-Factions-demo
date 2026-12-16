@@ -50,11 +50,8 @@ const CHOICES: DevChoice[] = [
   { id: 'sc2RoundPast', options: ['edge', 'push'], value: 'edge', sim: { key: 'sc2RoundPast' }, lab: true },
   // how a group ordered together walks (owner, 2026-12-14: "too loose, doesn't group up")
   { id: 'sc2GroupWalk', options: ['own', 'closer', 'ball'], value: 'own', sim: { key: 'sc2GroupWalk' }, lab: true },
-  // LAB2 (owner, 2026-12-16): options that are a matter of taste; the first is the one picked by measurement
-  { id: 'lab2Core', options: ['0.5', '0.65', '0.8', '1'], value: '0.5', sim: { key: 'lab2Core', num: true }, lab2: true },
-  { id: 'lab2Space', options: ['0.9', '0.8', '1', '1.15'], value: '0.9', sim: { key: 'lab2Space', num: true }, lab2: true },
-  { id: 'lab2Pace', options: ['own', 'slowest'], value: 'own', sim: { key: 'lab2Pace' }, lab2: true },
-  { id: 'lab2Reach', options: ['8', '0', '4', '16'], value: '8', sim: { key: 'lab2Reach', num: true }, lab2: true },
+  // Pathfinding (owner, 2026-12-16): version 1 as first approved, version 2 with the changes since
+  { id: 'lab2Version', options: ['2', '1'], value: '2', sim: { key: 'lab2Version', num: true }, lab2: true },
 ];
 
 export const devChoices = () => CHOICES;
