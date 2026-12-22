@@ -20,7 +20,7 @@
 //   that still has room, round the fighting line or round a pile, instead of standing behind their allies.
 // Everything here is lockstep-safe: integer field costs, fmath only, fixed iteration orders.
 import { DATA } from '../data';
-import { cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
+import { atan2, cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
 import type { GameMap } from './map';
 import { Heap, lineWalkable } from './path';
 import { avoid, type Obstacle } from './steer';
@@ -29,6 +29,12 @@ import type { Member, Squad, World } from './world';
 
 const E = DATA.engine;
 const L = E.lab2;
+/** Pathfinding version 3's numbers (owner, 2026-12-22). */
+const L3 = E.lab3;
+/** Is the squad on a move order (Move or Move only)? Version 3's sort and Keep shape are for those. */
+const moveOrder = (sq: Squad) => sq.order?.type === 'move' || sq.order?.type === 'moveOnly';
+/** Collision tier by body size (version 3, ZeroSpace's tiers): 0 small, 1 middle, 2 big. */
+const tierOf = (species: string) => { const r = spriteRadius(species); let t = 0; for (const c of L3.tierCuts) if (r >= c) t++; return t; };
 const DT = 1 / E.tickRate;
 /** Attack field keys: a team's by its number, an ordered target's by this plus its squad id. */
 const ORDERED = 1 << 20;
@@ -229,7 +235,9 @@ export class FlowField {
 }
 
 /** One order's walking: its field, and the slowest pace of its squads (LAB2 row "group pace"). */
-interface FlowOrder { id: number; field: FlowField; pace: number; squads: number[]; arrived: number }
+interface FlowOrder { id: number; field: FlowField; pace: number; squads: number[]; arrived: number;
+  /** Its destination points, and the tick its field was last worked out (version 3 rebuilds it with crowd costs). */
+  pts: [number, number][]; built: number }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The model
@@ -257,8 +265,8 @@ export class Lab2 {
     const w = this.w;
     const id = w.nextId++;
     const field = new FlowField(w.map, pts, 1 / w.dev.treeSpeed);
-    this.orders.set(id, { id, field, pace, squads: squads.map((q) => q.id), arrived: 0 });
-    for (const sq of squads) sq.flow = id;
+    this.orders.set(id, { id, field, pace, squads: squads.map((q) => q.id), arrived: 0, pts, built: w.tick });
+    for (const sq of squads) { sq.flow = id; this.lastOrder.set(sq.id, id); }
     // drop orders no squad follows any more (old ones first)
     if (this.orders.size > L.maxOrders)
       for (const [oid, o] of this.orders) {
@@ -278,7 +286,93 @@ export class Lab2 {
     const map = this.w.map, [ni, nj] = map.tileAt(x, y), [oi, oj] = map.tileAt(sq.x, sq.y);
     if (map.walkable(ni, nj) && (map.conn(ni, nj) & map.conn(oi, oj)) !== 0) { sq.x = x; sq.y = y; }
     if (sq.path.length && ms.every((m) => m.stopped || !m.goal)) { sq.path = []; sq.flow = 0; }
+    if (this.shapeOn()) this.stepShape(sq);
   }
+
+  // ---- version 3, walk style Keep shape (Kinetik 2026's virtual anchor; jdxdev's offsets round a centre) ----
+
+  /** Each order's invisible anchor (one for the whole group ordered together, as Kinetik's virtual anchor): where it
+   *  is, its heading and velocity, each member's place round it (along the heading, and to its side), the last tick it
+   *  moved, and whether the walk has reached its end (members then go to their own points). */
+  private shapes = new Map<number, { x: number; y: number; hx: number; hy: number; vx: number; vy: number; slot: Map<number, [number, number]>; gx: number; gy: number; tick: number; done: boolean }>();
+
+  private shapeOn() { const d = this.w.dev; return d.bodies === 'lab2' && d.lab2Version >= 3 && d.v3Walk === 'shape'; }
+
+  /** Moves an order's anchor one tick (once a tick, from the first of its squads): along the order's field at its
+   *  slowest squad's pace, slowing while many of its members fall behind, turning only so fast (Kinetik's Steer state),
+   *  done near the end of the walk. */
+  private stepShape(sq: Squad) {
+    const w = this.w, order = sq.flow ? this.orders.get(sq.flow) : undefined;
+    if (!order) return;
+    let sh = this.shapes.get(order.id);
+    if (sh && sh.tick === w.tick) return;
+    const ms: Member[] = [];
+    for (const sid of order.squads) { const q = w.squadById.get(sid); if (q && q.flow === order.id && !q.engaged && moveOrder(q)) ms.push(...q.members); }
+    const walking = ms.filter((m) => m.goal && !m.stopped);
+    if (!walking.length) { this.shapes.delete(order.id); return; }
+    if (!sh) {
+      // set off from the group's middle, facing its destination; each member's place is where its own point is in the
+      // block it will stand in (its points were sorted from where they stand: their order matches)
+      let gx = 0, gy = 0, cx = 0, cy = 0;
+      for (const m of ms) { gx += m.gx; gy += m.gy; cx += m.x; cy += m.y; }
+      gx /= ms.length; gy /= ms.length; cx /= ms.length; cy /= ms.length;
+      let hx = gx - cx, hy = gy - cy;
+      const hl = len(hx, hy);
+      if (hl < 1e-6) { hx = 0; hy = 1; } else { hx /= hl; hy /= hl; }
+      const slot = new Map<number, [number, number]>();
+      for (const m of ms) { const ox = m.gx - gx, oy = m.gy - gy; slot.set(m.id, [ox * hx + oy * hy, -ox * hy + oy * hx]); }
+      sh = { x: cx, y: cy, hx, hy, vx: 0, vy: 0, slot, gx, gy, tick: w.tick, done: false };
+      this.shapes.set(order.id, sh);
+    }
+    sh.tick = w.tick;
+    if (sh.done) return;
+    if (len(sh.gx - sh.x, sh.gy - sh.y) <= L3.shapeEnd) { sh.done = true; sh.vx = 0; sh.vy = 0; return; }
+    // the way: straight at the destination's middle when it can walk there, else downhill on the order's field
+    let dir: [number, number] | null = null;
+    if (!lineWalkable(w.map, sh.x, sh.y, sh.gx, sh.gy, 0.3)) dir = order.field.smoothDir(sh.x, sh.y);
+    if (!dir) { const dl = len(sh.gx - sh.x, sh.gy - sh.y); dir = [(sh.gx - sh.x) / dl, (sh.gy - sh.y) / dl]; }
+    // the block turns only so fast
+    const most = L3.shapeTurn * DT, cur = atan2(sh.hy, sh.hx), want = atan2(dir[1], dir[0]);
+    let turn = want - cur;
+    while (turn > PI) turn -= TAU;
+    while (turn < -PI) turn += TAU;
+    const a = cur + Math.max(-most, Math.min(most, turn));
+    sh.hx = cos(a); sh.hy = sin(a);
+    // slowing while more than a share of the group is far behind its place
+    let behind = 0;
+    for (const m of walking) { const t = this.slotAt(sh, m); if (t && len(t[0] - m.x, t[1] - m.y) > L3.shapeLag) behind++; }
+    let speed = order.pace * this.h.ground(sh.x, sh.y);
+    if (behind > L3.shapeBehind * walking.length) speed *= L3.shapeWait;
+    // (it walks the way it wants to go; its heading, which turns the block, follows behind)
+    const nx = sh.x + dir[0] * speed * DT, ny = sh.y + dir[1] * speed * DT, [ti, tj] = w.map.tileAt(nx, ny);
+    if (w.map.walkable(ti, tj)) { sh.vx = (nx - sh.x) / DT; sh.vy = (ny - sh.y) / DT; sh.x = nx; sh.y = ny; } else { sh.vx = 0; sh.vy = 0; }
+  }
+
+  /** Can it walk straight to its place round the anchor? Checked every few ticks (staggered), kept in between. */
+  private slotSight = new Map<number, [number, boolean]>();
+  private seesSlot(m: Member, t: [number, number], r: number): boolean {
+    const w = this.w, got = this.slotSight.get(m.id);
+    if (got && w.tick - got[0] < L.sightTicks && (w.tick + m.id) % L.sightTicks !== 0) return got[1];
+    const ok = lineWalkable(w.map, m.x, m.y, t[0], t[1], r * L.core);
+    this.slotSight.set(m.id, [w.tick, ok]);
+    return ok;
+  }
+
+  /** A member's place round its order's anchor now. */
+  private slotAt(sh: { x: number; y: number; hx: number; hy: number; slot: Map<number, [number, number]> }, m: Member): [number, number] | null {
+    const s = sh.slot.get(m.id);
+    if (!s) return null;
+    return [sh.x + s[0] * sh.hx - s[1] * sh.hy, sh.y + s[0] * sh.hy + s[1] * sh.hx];
+  }
+
+  /** Were the two squads last ordered together (one move order)? Kept after they arrive. */
+  private sameOrder(a: Squad, b: Squad): boolean {
+    if (a === b) return true;
+    const oa = this.lastOrder.get(a.id);
+    return oa !== undefined && oa === this.lastOrder.get(b.id);
+  }
+  /** Each squad's last move order (version 3's tiers). */
+  private lastOrder = new Map<number, number>();
 
   // ---- one Pokémon's own move ----
 
@@ -293,6 +387,8 @@ export class Lab2 {
     const swinging = m.atkStart >= 0 && w.tick < m.atkStart + h.swingTicks(m);
     let attacking = false, chase: Member | null = null, wantX = 0, wantY = 0, want = false, walk = false, targetId = 0;
     let order: FlowOrder | undefined;
+    /** Keep shape: the share of its speed it needs to keep its place (1 when not keeping shape). */
+    let shapeShare = 1;
 
     if (targetSquad && m.farTicks === 0) {
       let e = h.memberTarget(m, targetSquad);
@@ -322,14 +418,34 @@ export class Lab2 {
     } else if (m.goal && !m.stopped) {
       walk = true;
       order = sq.flow ? this.orders.get(sq.flow) : undefined;
+      if (order && w.v3('v3Patience')) this.crowdField(order);
       const gx = m.gx - m.x, gy = m.gy - m.y, gl = len(gx, gy);
       if (gl <= L.arriveTiles) { m.stopped = true; if (order) order.arrived++; }
       else {
         // straight to its own point when it can walk there, else downhill on its order's field
+        // (version 3, nobody gives up: one stuck a while follows the field, which leads round where the crowd is stuck,
+        // instead of pressing on along its straight line)
         let dir: [number, number] | null = null;
-        if (!this.seesGoal(m, r) && order) dir = w.dev.lab2Version >= 2 ? order.field.smoothDir(m.x, m.y) : order.field.dir(m.x, m.y);
+        // (version 3, Keep shape: to its place round its group's anchor, keeping up with the anchor; through a gap or
+        // round a corner where that place is behind a wall, on the field, closing up again after: Kinetik's Tunnel)
+        // (move orders only: an attack-move walks as Swarm, as the fight takes over; kept shape there made the swarm
+        // wrap round big enemies less: Surround 98 % → 77 %)
+        const sh = this.shapeOn() && order && moveOrder(sq) ? this.shapes.get(order.id) : undefined;
+        if (sh && !sh.done) {
+          const t = this.slotAt(sh, m);
+          if (t) {
+            const [ti, tj] = w.map.tileAt(t[0], t[1]);
+            if (w.map.walkable(ti, tj) && this.seesSlot(m, t, r)) {
+              const vx = sh.vx + (t[0] - m.x) * L3.shapeGain, vy = sh.vy + (t[1] - m.y) * L3.shapeGain, vl = len(vx, vy);
+              if (vl > 1e-6) { dir = [vx / vl, vy / vl]; shapeShare = Math.min(1, vl / sq.speed); }
+              else shapeShare = 0;
+            }
+          }
+        }
+        const impatient = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks;
+        if (!dir && (impatient || !this.seesGoal(m, r)) && order) dir = w.dev.lab2Version >= 2 ? order.field.smoothDir(m.x, m.y) : order.field.dir(m.x, m.y);
         if (!dir) dir = [gx / gl, gy / gl];
-        wantX = dir[0]; wantY = dir[1]; want = true;
+        wantX = dir[0]; wantY = dir[1]; want = shapeShare > 0;
       }
     }
 
@@ -346,6 +462,9 @@ export class Lab2 {
       if (walk && w.dev.lab2Version >= 2) { const pr = this.progress(m); if (m.pressure > L.stallPressure) speed *= pr; }
       // arrival: slowing within two bodies of its own point (Detour)
       if (walk) { const gl = len(m.gx - m.x, m.gy - m.y); speed *= Math.max(L.arriveMinSpeed, Math.min(1, gl / (2 * r))); }
+      if (walk) speed *= shapeShare;
+      // version 3, between squads: a lane past the walkers of other orders coming its way
+      if (walk && order && w.v3('v3Squads')) [wantX, wantY] = this.lane(m, wantX, wantY, speed, order.id);
       [vx, vy] = this.steer(m, r, wantX, wantY, speed, walk ? (order?.id ?? 0) : 0, targetId);
     }
     // acceleration: quick, but a step never snaps (Detour's limited velocity change)
@@ -364,10 +483,115 @@ export class Lab2 {
     h.motion.set(m.id, { walking: !stand, busy: attacking || swinging, hold, fight: attacking || swinging || !!chase, mx: moved.x, my: moved.y });
   }
 
+  // ---- version 3, between squads: where walkers will be (Silver 2005's reservation table, lightened) ----
+
+  /** Half-tile cell → the walkers expected there in the next second: [order, ticks ahead, heading x, heading y, team]
+   *  each. */
+  private intent = new Map<number, number[]>();
+  private intentTick = -1;
+  /** Each walker's lane (which candidate heading) and since when, so it keeps a lane instead of flicking. */
+  private lanes = new Map<number, [number, number]>();
+
+  /** Every few ticks: every walker marks the cells it will cross in the next `windowTicks`, going on as it goes now. */
+  private markIntent() {
+    const w = this.w;
+    if (this.intentTick >= 0 && w.tick - this.intentTick < L3.reserveEvery) return;
+    this.intentTick = w.tick;
+    this.intent.clear();
+    const N = w.map.n * H;
+    for (const o of w.members) {
+      const sq = o.squad;
+      if (!o.goal || o.stopped || !sq.flow || sq.engaged) continue;
+      const v = len(o.vx, o.vy);
+      if (v < 0.1 * sq.speed) continue;
+      const hx = o.vx / v, hy = o.vy / v;
+      let last = -1;
+      for (let t = 0; t <= L3.windowTicks; t += L3.sampleTicks) {
+        const x = o.x + o.vx * t * DT, y = o.y + o.vy * t * DT, i = Math.floor(x * H), j = Math.floor(y * H);
+        if (i < 0 || j < 0 || i >= N || j >= N) break;
+        const k = j * N + i;
+        if (k === last) continue;
+        last = k;
+        let e = this.intent.get(k);
+        if (!e) this.intent.set(k, (e = []));
+        e.push(sq.flow, t, hx, hy, sq.team);
+      }
+    }
+  }
+
+  /**
+   * The heading a walker takes past other orders' walkers coming its way: of a few headings near the one it wants
+   * (straight first, then turning right, then left: everyone prefers the same side, so two coming head-on pass), the one
+   * whose next second crosses the fewest cells others will be in at about the same time, coming against it (Continuum
+   * Crowds: walking into an opposing flow costs more), less a cost for turning. Walkers crossing its way side-on, or
+   * going its way, don't count (tried: swerving for them, or easing off to let the order with the turn go first as in
+   * Silver's priorities, only made crossing groups slower).
+   */
+  private lane(m: Member, hx: number, hy: number, speed: number, flow: number): [number, number] {
+    this.markIntent();
+    if (!this.intent.size) return [hx, hy];
+    const w = this.w, N = w.map.n * H;
+    const angles = [0, L3.laneTurn[0], -L3.laneTurn[0], L3.laneTurn[1], -L3.laneTurn[1]];
+    const kept = this.lanes.get(m.id);
+    let best = -1, bestScore = Infinity;
+    for (let c = 0; c < angles.length; c++) {
+      const a = angles[c], ca = cos(a), sa = sin(a);
+      const dx = hx * ca - hy * sa, dy = hx * sa + hy * ca;
+      let score = L3.turnCost * Math.abs(a), last = -1;
+      for (let t = L3.sampleTicks; t <= L3.windowTicks; t += L3.sampleTicks) {
+        const x = m.x + dx * speed * t * DT, y = m.y + dy * speed * t * DT, i = Math.floor(x * H), j = Math.floor(y * H);
+        if (i < 0 || j < 0 || i >= N || j >= N) break;
+        const k = j * N + i;
+        if (k === last) continue;
+        last = k;
+        const e = this.intent.get(k);
+        if (!e) continue;
+        for (let q = 0; q < e.length; q += 5) {
+          // (allies only: enemies coming its way are to be met, not passed)
+          if (e[q] === flow || e[q + 4] !== m.squad.team || Math.abs(e[q + 1] - t) > L3.sampleTicks) continue;
+          const dot = dx * e[q + 2] + dy * e[q + 3];
+          score += (dot < -L3.againstDot ? L3.counterWeight : dot > L3.againstDot ? 0 : L3.sideWeight) * (L3.sampleTicks / t);
+        }
+      }
+      // (a lane kept a little while: its score counts a little less)
+      if (kept && kept[0] === c && w.tick - kept[1] < L3.keepTicks) score *= 0.8;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    if (!kept || kept[0] !== best) this.lanes.set(m.id, [best, w.tick]);
+    const a = angles[best], ca = cos(a), sa = sin(a);
+    return [hx * ca - hy * sa, hx * sa + hy * ca];
+  }
+
+  // ---- version 3, nobody gives up: crowd costs on the way ----
+
+  /** Every `crowdTicks`: the order's field again, with an extra cost where Pokémon stand stuck (Pentheny's congestion
+   *  map, Continuum Crowds' discomfort), so walkers behind them spread to other gaps instead of queuing. */
+  private crowdField(order: FlowOrder) {
+    const w = this.w;
+    if (w.tick - order.built < L3.crowdTicks) return;
+    order.built = w.tick;
+    const N = w.map.n * H, extra = new Int32Array(N * N);
+    let any = false;
+    for (const o of w.members) {
+      if (o.squad.team !== w.squadById.get(order.squads[0])?.team) continue;
+      if (this.stuckTicks(o) <= L3.stallTicks || o.stopped || !o.goal) continue;
+      any = true;
+      const rad = spriteRadius(o.squad.species);
+      const i0 = Math.max(0, Math.floor((o.x - rad) * H)), i1 = Math.min(N - 1, Math.floor((o.x + rad) * H));
+      const j0 = Math.max(0, Math.floor((o.y - rad) * H)), j1 = Math.min(N - 1, Math.floor((o.y + rad) * H));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) extra[j * N + i] += L3.crowdCost;
+    }
+    order.field = new FlowField(w.map, order.pts, 1 / w.dev.treeSpeed, any ? extra : undefined);
+  }
+
   /** How a walker is getting on (version 2): a running average of how much nearer its destination it gets each tick,
    *  as a share of its step. Returned: the speed share it walks at (1 while it gets on; down to stallSpeed when it
    *  doesn't). */
   private prog = new Map<number, [number, number, number, boolean]>();
+  /** Version 3: each walker's order, nearest it has got on this walk, since when, and by which measure. */
+  private best = new Map<number, [number, number, number, boolean]>();
+  /** Version 3: ticks since a walker last got nearer its destination (0 when it hasn't started measuring). */
+  private stuckTicks(m: Member): number { const b = this.best.get(m.id); return b && b[0] === m.squad.flow ? this.w.tick - b[2] : 0; }
   private progress(m: Member): number {
     // (the walking distance left: its order's field where there is one, so a walk sideways to a gap still counts)
     const w = this.w, step = m.squad.speed * DT, f = m.squad.flow ? this.orders.get(m.squad.flow)?.field : undefined;
@@ -375,6 +599,10 @@ export class Lab2 {
     // two measures starts the average afresh)
     const c = f ? f.at(m.x, m.y) / (STRAIGHT * H) : -1, byField = c > L.progressFieldTiles, d = byField ? c : len(m.gx - m.x, m.gy - m.y);
     const got = this.prog.get(m.id);
+    // (version 3: how long since it last got a quarter tile nearer than ever before on this walk: circling a crowd
+    // for a way in counts as stuck too)
+    const best = this.best.get(m.id);
+    if (!best || best[0] !== m.squad.flow || best[3] !== byField || d < best[1] - L3.bestStep) this.best.set(m.id, [m.squad.flow, d, w.tick, byField]);
     if (!got || w.tick - got[2] > 1 || got[3] !== byField) { this.prog.set(m.id, [d, 1, w.tick, byField]); return 1; }
     const p = got[1] * (1 - L.progressRate) + ((got[0] - d) / step) * L.progressRate;
     this.prog.set(m.id, [d, p, w.tick, byField]);
@@ -408,6 +636,7 @@ export class Lab2 {
     // allies wedged in place (standing blocked a while); jdxdev: the seek is reduced toward those, not toward walkers
     const walls: { nx: number; ny: number; dd: number; room: number; ovx: number; ovy: number }[] = [];
     const rc = r * L.core;
+    const tiers = w.v3('v3Tiers'), myTier = tierOf(m.squad.species);
     for (let j = cj - cells; j <= cj + cells; j++)
       for (let i = ci - cells; i <= ci + cells; i++) {
         const cell = this.h.grid.get(j * n + i);
@@ -425,7 +654,9 @@ export class Lab2 {
           // the nearest body holding ground ahead (attacking, on Hold, or an enemy) that it would walk into
           // (version 2: to a Pokémon only walking, allies already in a fight don't move out of its way either: it
           // doesn't shove into the back of its own fighting crowd, it waits behind until its own squad joins in)
-          const holding = !ally || o.atk || o.squad.order?.type === 'hold' || (w.dev.lab2Version >= 2 && !targetId && !!o.squad.engaged && !m.squad.engaged);
+          // (version 3, big v small: a bigger ally standing still doesn't make way for a smaller one, which walks round it)
+          const holding = !ally || o.atk || o.squad.order?.type === 'hold' || (w.dev.lab2Version >= 2 && !targetId && !!o.squad.engaged && !m.squad.engaged)
+            || (tiers && tierOf(o.squad.species) > myTier && len(o.vx, o.vy) < 0.1 * o.squad.speed && !this.sameOrder(m.squad, o.squad));
           const wedged = ally && !holding && o.waitT > L.wedgeTicks && len(o.vx, o.vy) < 0.1 * o.squad.speed;
           const room = rc + ro * L.core + L.wallGap;
           if (dd < room + speed * DT * 2) {
@@ -647,6 +878,9 @@ export class Lab2 {
     const enemy = a.squad.team !== b.squad.team;
     const aHeld = ma.hold || ma.busy || aWedged, bHeld = mb.hold || mb.busy || bWedged;
     if (!enemy && aHeld !== bHeld) return aHeld ? [0, 1] : [1, 0];
+    // version 3, big v small (ZeroSpace's collision tiers): between allies, the smaller one takes the whole push
+    // (not inside one order arriving together: its own points are packed for its bodies, and it settles as before)
+    if (!enemy && this.w.v3('v3Tiers') && !this.sameOrder(a.squad, b.squad)) { const ta = tierOf(a.squad.species), tb = tierOf(b.squad.species); if (ta !== tb) return ta < tb ? [1, 0] : [0, 1]; }
     if (enemy) {
       // a fighting unit is never shoved aside by an enemy only walking (owner, 2026-12-14)
       const af = !!ma.fight && !mb.fight, bf = !!mb.fight && !ma.fight;
@@ -673,8 +907,14 @@ export class Lab2 {
       const order = this.orders.get(m.squad.flow);
       if (!order) continue;
       const r = spriteRadius(m.squad.species);
-      const stopR = r * (L.stopBase + L.stopGrow * Math.sqrt(order.arrived));
+      // (version 3, nobody gives up: one stuck a while beside its arrived group, its own point deep inside it, stops
+      // there from further out instead of circling the group for a way in)
+      const stuck = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks;
+      const stopR = r * (L.stopBase + L.stopGrow * Math.sqrt(order.arrived)) * (stuck ? L3.patienceStop : 1);
       if (dist2(m.x, m.y, m.gx, m.gy) > stopR * stopR) continue;
+      // (stuck three times as long, that close to its point: it is there, wedged against a cliff or a wall, touching
+      // nobody; it stops rather than press on for ever)
+      if (stuck && this.stuckTicks(m) > 3 * L3.patienceTicks) { m.stopped = true; m.gx = m.x; m.gy = m.y; order.arrived++; continue; }
       const ci = Math.floor(m.x), cj = Math.floor(m.y);
       let hit = false;
       for (let j = cj - 1; j <= cj + 1 && !hit; j++)
@@ -692,7 +932,7 @@ export class Lab2 {
   }
 
   /** Forget a Pokémon that is gone. */
-  forget(id: number) { this.sight.delete(id); this.prog.delete(id); }
+  forget(id: number) { this.sight.delete(id); this.prog.delete(id); this.lanes.delete(id); this.best.delete(id); this.slotSight.delete(id); }
 
   /** For the overlay: the order field a squad follows, and its team's attack field. */
   fieldOf(sq: Squad): FlowField | null {

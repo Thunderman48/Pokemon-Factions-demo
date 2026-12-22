@@ -46,7 +46,8 @@ describe('Pathfinding flow fields', () => {
 describe('Pathfinding version 1, the owner\'s complaints (2026-12-16)', () => {
   test('every Pathfinding setting gives the same result twice (lockstep)', () => {
     const opts: Partial<Record<DevKey, string | number>>[] = [
-      {}, { squadSet: 'all15' }, { lab2Version: 1 }, { lab2Version: 2 },
+      {}, { squadSet: 'all15' }, { lab2Version: 1 }, { lab2Version: 2 }, { lab2Version: 3 }, { lab2Version: 3, v3Walk: 'shape' },
+      { lab2Version: 3, v3Squad: 'off', v3Squads: 'off', v3Tiers: 'off', v3Patience: 'off' },
     ];
     for (const dev of opts) {
       const h = () => { const m = run('v20', dev); for (let t = 0; t < 200; t++) m.step(); return hashWorld(m.world); };
@@ -144,7 +145,7 @@ describe('Pathfinding version 1, the owner\'s complaints (2026-12-16)', () => {
   }, 30000);
 });
 
-describe.each([1, 2])('Pathfinding version %i keeps the owner\'s rules', (version) => {
+describe.each([1, 2, 3])('Pathfinding version %i keeps the owner\'s rules', (version) => {
   test('Move only takes units out of a fight, and never through the enemy', () => {
     const m = run('retreat', { lab2Version: version });
     for (let t = 1; t <= 140; t++) m.step();
@@ -208,12 +209,14 @@ describe('Pathfinding version 2', () => {
     expect(v2.wrong).toBe(0);
   }, 30000);
 
-  test('a big clash (All 15) crushes fewer hard cores and wobbles less than version 1', () => {
-    const clash = (version: number) => {
+  test('a big clash (All 15) crushes fewer hard cores and wobbles less than version 1', async () => {
+    // (it runs about a minute: it lets the test runner's messages through every 50 ticks, or the runner times out)
+    const clash = async (version: number) => {
       const m = run('v40', { squadSet: 'all15', lab2Version: version });
       let deep = 0, k = 0, flips = 0;
       const last = new Map<number, [number, number]>();
       for (let t = 0; t < 600; t++) {
+        if (t % 50 === 0) await new Promise((r) => setTimeout(r, 0));
         m.step();
         for (const p of m.world.members) {
           const vx = p.x - p.px, vy = p.y - p.py, l = last.get(p.id);
@@ -224,8 +227,85 @@ describe('Pathfinding version 2', () => {
       }
       return { deep: deep / k, flips };
     };
-    const v2 = clash(2), v1 = clash(1);
+    const v2 = await clash(2), v1 = await clash(1);
     expect(v2.deep).toBeLessThan(v1.deep);
     expect(v2.flips).toBeLessThan(v1.flips * 0.75);
   }, 240000);
+});
+
+// Pathfinding version 3 (owner, 2026-12-22: "a pathfinding system that doesn't interrupt each other"; each kind of
+// interrupting a Dev Mode row): every row's own measure, against version 2
+describe('Pathfinding version 3', () => {
+  /** Walks a scene for `ticks`; how many squad-mate pairs' straight lines to their points cross right after the
+   *  order, how many never reached their points, how much walking time was spent nearly stopped against walkers of
+   *  another order, how far the big allies were moved, and how many went through each of the five gaps. */
+  const walkScene = (id: string, dev: Partial<Record<DevKey, string | number>>, ticks: number) => {
+    const m = run(id, dev), w = m.world;
+    const start = new Map<number, [number, number]>();
+    let crossPairs = 0, walkT = 0, jamT = 0;
+    const gaps = [0, 0, 0, 0, 0];
+    const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+    for (let t = 1; t <= ticks; t++) {
+      m.step();
+      if (t === 1) for (const p of w.members) start.set(p.id, [p.x, p.y]);
+      if (t === 2)
+        for (const sq of w.squads)
+          for (let a = 0; a < sq.members.length; a++)
+            for (let b = a + 1; b < sq.members.length; b++) {
+              const p = sq.members[a], q = sq.members[b];
+              if (p.goal && q.goal && turn(p.x, p.y, p.gx, p.gy, q.x, q.y) * turn(p.x, p.y, p.gx, p.gy, q.gx, q.gy) < 0 && turn(q.x, q.y, q.gx, q.gy, p.x, p.y) * turn(q.x, q.y, q.gx, q.gy, p.gx, p.gy) < 0) crossPairs++;
+            }
+      for (const p of w.members) {
+        if (p.goal && !p.stopped) {
+          walkT++;
+          const slow = Math.hypot(p.x - p.px, p.y - p.py) < 0.3 * p.squad.speed / DATA.engine.tickRate;
+          if (slow && w.members.some((q) => q !== p && q.squad.flow !== p.squad.flow && Math.hypot(q.x - p.x, q.y - p.y) < 1.05 * (coreOf(p.squad.species) + coreOf(q.squad.species)) / DATA.engine.lab2.core)) jamT++;
+        }
+        if (id === 'gaps' && p.py < 36 && p.y >= 36) gaps[[48, 51, 54, 57, 60].reduce((b, g, k, all) => (Math.abs(p.x - g - 0.5) < Math.abs(p.x - all[b] - 0.5) ? k : b), 0)]++;
+      }
+    }
+    const left = w.members.filter((p) => p.goal && !p.stopped && Math.hypot(p.gx - p.x, p.gy - p.y) > 2).length;
+    let bigMoved = 0;
+    for (const p of w.members) if (p.squad.species === 'snorlax' || p.squad.species === 'kangaskhan') { const s0 = start.get(p.id)!; bigMoved += Math.hypot(p.x - s0[0], p.y - s0[1]); }
+    return { crossPairs, left, jam: jamT / Math.max(1, walkT), bigMoved, gaps, settled: w.members.every((p) => !p.goal || p.stopped) };
+  };
+  const v3 = (rows: Partial<Record<DevKey, string>> = {}) => ({ lab2Version: 3, ...rows });
+
+  test('version 3 with every row off plays exactly as version 2', () => {
+    // (the world's hash also holds the settings, so positions are compared)
+    const h = (dev: Partial<Record<DevKey, string | number>>) => { const m = run('cross', dev); for (let t = 0; t < 200; t++) m.step(); return JSON.stringify(m.world.members.map((p) => [p.id, p.x, p.y])); };
+    expect(h(v3({ v3Squad: 'off', v3Squads: 'off', v3Tiers: 'off', v3Patience: 'off' }))).toBe(h({ lab2Version: 2 }));
+  }, 30000);
+
+  test.each(['choke', 'cross', 'army'])('inside a squad (%s): squad-mates\' lines to their own points never cross (version 2\'s do)', (id) => {
+    expect(walkScene(id, v3(), 3).crossPairs).toBe(0);
+    expect(walkScene(id, { lab2Version: 2 }, 3).crossPairs).toBeGreaterThan(0);
+  }, 60000);
+
+  test('between squads: two groups meeting head-on in a corridor pass with less jamming, and sooner', () => {
+    const a = walkScene('headon', v3(), 400), b = walkScene('headon', { lab2Version: 2 }, 400);
+    expect(a.jam).toBeLessThan(b.jam * 0.75);
+    expect(a.settled).toBe(true);
+  }, 60000);
+
+  test('big v small: small Pokémon walking past don\'t move the big idle ones (version 2 shoves them tiles away)', () => {
+    expect(walkScene('past', v3(), 300).bigMoved).toBeLessThan(0.5);
+    expect(walkScene('past', { lab2Version: 2 }, 300).bigMoved).toBeGreaterThan(5);
+    expect(walkScene('push', v3(), 300).bigMoved).toBeLessThan(0.5);
+  }, 60000);
+
+  let gapsV2: ReturnType<typeof walkScene> | null = null;
+  test('nobody gives up (version 2): through five gaps it queues at two of them and leaves some behind', () => {
+    gapsV2 = walkScene('gaps', { lab2Version: 2 }, 900);
+    expect(gapsV2.left).toBeGreaterThan(0);
+  }, 60000);
+  test('nobody gives up: a crowd through five gaps spreads over more of them and everyone gets there', () => {
+    const a = walkScene('gaps', v3(), 900);
+    expect(a.left).toBe(0);
+    expect(a.gaps.filter((n) => n > 0).length).toBeGreaterThan((gapsV2 ?? walkScene('gaps', { lab2Version: 2 }, 900)).gaps.filter((n) => n > 0).length);
+  }, 60000);
+
+  test.each(['army', 'turn', 'choke', 'gaps'])('keep shape (%s): the group walks as one and still gets everywhere', (id) => {
+    expect(walkScene(id, v3({ v3Walk: 'shape' }), 900).left).toBe(0);
+  }, 60000);
 });

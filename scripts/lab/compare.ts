@@ -7,6 +7,13 @@
 //   fight     share of the army attacking once in contact   stand    share of fighting time spent standing, not attacking
 //   wrapped   surround: share of the big enemies attacked from all round (no gap over half the circle)
 //   away      Pokémon that visibly walked away from their own target for half a second
+// Pathfinding version 3 (owner, 2026-12-22: "units that don't interrupt each other"):
+//   cross     squad-mates whose straight lines to their own points cross, right after the order (pairs)
+//   jam       share of walking time spent nearly stopped against a Pokémon of another order
+//   left      Pokémon that never reached their point (move scenes)
+//   gaps      Five gaps: Pokémon through each gap, west to east           bigmove  Past/Push: how far big allies were moved (tiles)
+//   pushed    Melee behind ranged: how far the Porygon were moved toward the enemy after the melee arrived (tiles)
+//   spread    Turn: the group's widest spread while walking over its spread at the start (a line of ants is high)
 // Run: npx vite-node scripts/lab/compare.ts [bodies=sc2|lab2] [scenes=army,crowd,…] [key=value …]
 import { DATA } from '../../src/data';
 import { startLabScene } from '../../src/dev/labRun';
@@ -18,12 +25,13 @@ import { buildLab } from '../../src/sim/scene';
 import type { DevKey, Member, World } from '../../src/sim/world';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
-const scenes = (args.scenes ?? 'army,crowd,choke,cross,v20,v40,surround').split(',');
+for (const f of ['__noImp', '__noCrowd', '__noStop']) if (args[f]) { (globalThis as any)[f] = true; delete args[f]; }
+const scenes = (args.scenes ?? 'army,crowd,choke,cross,v20,v40,surround,headon,gaps,past,behind,turn').split(',');
 const fixed = Object.entries(args).filter(([k]) => !['scenes', 'ticks'].includes(k));
 if (!fixed.some(([k]) => k === 'bodies')) fixed.unshift(['bodies', 'sc2']);
 const dev = fixed.map(([key, value]) => ({ key: key as DevKey, value: isNaN(Number(value)) ? value : Number(value) }));
 const def = buildLab();
-const TICKS: Record<string, number> = { walk: 300, gap: 300, corner: 300, forest: 400, push: 300, army: 500, crowd: 600, choke: 700, cross: 500, v20: 500, v40: 600, surround: 500 };
+const TICKS: Record<string, number> = { walk: 300, gap: 300, corner: 300, forest: 400, push: 300, army: 500, crowd: 600, choke: 700, cross: 500, v20: 500, v40: 600, surround: 500, headon: 500, gaps: 700, past: 400, behind: 500, turn: 600, order: 400 };
 const median = (a: number[]) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 const pct = (x: number) => `${(100 * x).toFixed(0)}%`;
 
@@ -44,6 +52,16 @@ for (const id of scenes) {
   const moving = new Map<number, boolean>(), last = new Map<number, [number, number]>(), still = new Map<number, number>(), away = new Map<number, number>(), awayIds = new Set<number>();
   const through = new Set<number>(); let thru90 = -1;
   let wrapSum = 0, wrapN = 0, contact = -1;
+  // version 3's measures
+  let crossPairs = -1, jamT = 0, spread0 = -1, spreadMax = 0;
+  const GAPS = [48, 51, 54, 57, 60], gapN = GAPS.map(() => 0);
+  const start = new Map<number, [number, number]>(), atMelee = new Map<number, number>();
+  const BIG = new Set(['snorlax', 'kangaskhan']);
+  const rms = (ps: Member[]) => { if (!ps.length) return 0; let cx = 0, cy = 0; for (const p of ps) { cx += p.x; cy += p.y; } cx /= ps.length; cy /= ps.length; let s2 = 0; for (const p of ps) s2 += (p.x - cx) ** 2 + (p.y - cy) ** 2; return Math.sqrt(s2 / ps.length); };
+  const segCross = (a: Member, b: Member) => {
+    const o = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+    return o(a.x, a.y, a.gx, a.gy, b.x, b.y) * o(a.x, a.y, a.gx, a.gy, b.gx, b.gy) < 0 && o(b.x, b.y, b.gx, b.gy, a.x, a.y) * o(b.x, b.y, b.gx, b.gy, a.gx, a.gy) < 0;
+  };
   const near = (p: Member, ms: Member[], f: (q: Member) => boolean) => {
     let best = Infinity, bq: Member | null = null;
     for (const q of ms) if (q !== p && f(q) && Math.abs(q.x - p.x) < 3 && Math.abs(q.y - p.y) < 3) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < best) { best = d; bq = q; } }
@@ -52,6 +70,13 @@ for (const id of scenes) {
   for (let t = 1; t <= ticks; t++) {
     m.step();
     const ms = w.members;
+    if (t === 1) for (const p of ms) start.set(p.id, [p.x, p.y]);
+    if (t === 2 && !fightScene) {
+      crossPairs = 0;
+      for (const sq of w.squads) for (let a = 0; a < sq.members.length; a++) for (let b = a + 1; b < sq.members.length; b++) if (sq.members[a].goal && sq.members[b].goal && segCross(sq.members[a], sq.members[b])) crossPairs++;
+    }
+    if (id === 'turn') { const r0 = rms(ms); if (t === 1) spread0 = r0; else if (ms.some((p) => p.goal && !p.stopped)) spreadMax = Math.max(spreadMax, r0); }
+    if (id === 'behind' && t === 80) for (const p of ms) if (p.squad.species === 'porygon') atMelee.set(p.id, p.y);
     let anyMoving = false, atkNow = 0;
     for (const p of ms) {
       const vx = p.x - p.px, vy = p.y - p.py, sp = Math.hypot(vx, vy), full = p.squad.speed / DATA.engine.tickRate;
@@ -60,6 +85,7 @@ for (const id of scenes) {
       if (walking) {
         walkT++;
         if (sp < 0.5 * full) slowT++;
+        if (sp < 0.3 * full && ms.some((q) => q !== p && q.squad.flow !== p.squad.flow && q.squad.team === p.squad.team && Math.abs(q.x - p.x) < 1.5 && Math.abs(q.y - p.y) < 1.5 && Math.hypot(q.x - p.x, q.y - p.y) < (sr(p) + sr(q)) * 1.05)) jamT++;
         const mv = sp > 0.1 * full;
         if (moving.get(p.id) === false && mv) stops++;
         moving.set(p.id, mv);
@@ -92,6 +118,7 @@ for (const id of scenes) {
       }
       if (p.atk) atkNow++;
       if (id === 'choke' && p.x > 41) through.add(p.id);
+      if (id === 'gaps' && p.py < 36 && p.y >= 36) { let best = 0; for (let g = 1; g < GAPS.length; g++) if (Math.abs(p.x - GAPS[g] - 0.5) < Math.abs(p.x - GAPS[best] - 0.5)) best = g; gapN[best]++; }
     }
     if (atkNow && contact < 0) contact = t;
     if (contact > 0 && t > contact + 60) { atkSum += atkNow / ms.length; atkN++; }
@@ -118,5 +145,12 @@ for (const id of scenes) {
   if (id === 'choke') out.push(`thru/s ${thru90 < 0 ? `${through.size}/${w.members.length} by end` : ((0.9 * w.members.length) / (thru90 / 20)).toFixed(2)}`);
   if (fightScene) out.push(`fight ${pct(atkSum / Math.max(1, atkN))}`, `stand ${pct(standT / Math.max(1, fightT))}`, `away ${awayIds.size}`);
   if (id === 'surround') out.push(`wrapped ${pct(wrapSum / Math.max(1, wrapN))}`);
+  if (crossPairs >= 0) out.push(`cross ${crossPairs}`);
+  if (walkT) out.push(`jam ${pct(jamT / walkT)}`);
+  if (!fightScene) out.push(`left ${w.members.filter((p) => p.goal && !p.stopped && Math.hypot(p.gx - p.x, p.gy - p.y) > 2).length}`);
+  if (id === 'gaps') out.push(`gaps ${gapN.join('/')}`);
+  if (id === 'past' || id === 'push') { let d = 0; for (const p of w.members) if (BIG.has(p.squad.species)) { const s0 = start.get(p.id); if (s0) d += Math.hypot(p.x - s0[0], p.y - s0[1]); } out.push(`bigmove ${d.toFixed(2)}`); }
+  if (id === 'behind') { let d = 0; for (const p of w.members) { const y0 = atMelee.get(p.id); if (y0 !== undefined) d += Math.max(0, p.y - y0); } out.push(`pushed ${d.toFixed(2)}`); }
+  if (id === 'turn') out.push(`spread ${(spreadMax / Math.max(1e-6, spread0)).toFixed(2)}`);
   console.log(out.join('  '));
 }

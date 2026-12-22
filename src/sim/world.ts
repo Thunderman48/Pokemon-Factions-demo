@@ -15,8 +15,8 @@ import { SightField } from './sight';
 import { ENEMY, PLAYER, type SceneDef } from './scene';
 import { locate, navMeshOf, navPath } from './navmesh';
 import { avoid, turnToward, type Obstacle } from './steer';
-import { Lab2 } from './lab2';
-import { bodyRadius, collide, radiusOf, type BodyModel, type BodySize, type EnemyPush, type GiveWay, type Motion, type Sc2Idle } from './collide';
+import { FlowField, Lab2 } from './lab2';
+import { bodyRadius, collide, radiusOf, spriteRadius, type BodyModel, type BodySize, type EnemyPush, type GiveWay, type Motion, type Sc2Idle } from './collide';
 
 /** At least the widest StarCraft II body radius (tiles; every sprite's ground circle fits inside): how far round a unit
  *  avoidance and personal space look for bodies. */
@@ -191,8 +191,18 @@ export interface DevSettings {
   /** How a group ordered together walks (owner, 2026-12-14: LAB row): each squad on its own path, squad-mates drawn
    *  closer while walking, or the whole group gathered into its packed ball and walking as one. */
   sc2GroupWalk: 'own' | 'closer' | 'ball';
-  /** Pathfinding (the flow model, bodies `lab2`; owner, 2026-12-16): version 1 as first approved, or version 2. */
+  /** Pathfinding (the flow model, bodies `lab2`; owner, 2026-12-16): version 1 as first approved, version 2, or
+   *  version 3 (owner, 2026-12-22: "a pathfinding system that doesn't interrupt each other"). */
   lab2Version: number;
+  /** Pathfinding version 3's trials (owner, 2026-12-22: each kind of interrupting as a Dev Mode row): inside a squad
+   *  (members' points sorted so their paths don't cross), between squads (walkers read each other's way ahead and take
+   *  lanes), big v small (collision tiers), nobody gives up (crowd cost and impatience), and how a squad walks (Swarm,
+   *  version 2's flow, or Keep shape). */
+  v3Squad: 'on' | 'off';
+  v3Squads: 'on' | 'off';
+  v3Tiers: 'on' | 'off';
+  v3Patience: 'on' | 'off';
+  v3Walk: 'swarm' | 'shape';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -201,15 +211,17 @@ export const defaultDevSettings = (): DevSettings => ({
   bodies: 'old', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
   sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 2,
+  v3Squad: 'on', v3Squads: 'on', v3Tiers: 'on', v3Patience: 'on', v3Walk: 'swarm',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
   sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
+  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Tiers: ['on', 'off'], v3Patience: ['on', 'off'], v3Walk: ['swarm', 'shape'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
-  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20], lab2Version: [1, 2],
+  sc2Rounds: [1, 2, 4], sc2Clear: [1, 1.5, 2], sc2Space: [0.9, 1, 1.15], sc2WalkSpace: [0.9, 1, 1.15], sc2Look: [0.5, 1, 1.5], sc2Box: [5, 6], sc2Blocked: [0, 1, 2], sc2Melee: [0.1, 0.5, 1], sc2GoRound: [0, 6, 12, 20], lab2Version: [1, 2, 3],
 };
 
 export interface Projectile {
@@ -414,7 +426,12 @@ export class World {
     if (this.sc2Family && sq.members.length) {
       const sl = sq.slots[slot] ?? { ox: 0, oy: 0 };
       const goals = this.members.filter((o) => o.goal).map((o) => [o.gx, o.gy, o.squad.species] as const);
-      const [gx, gy] = this.freeSpot(sq.species, sq.gx + sl.ox, sq.gy + sl.oy, goals);
+      let [gx, gy] = this.freeSpot(sq.species, sq.gx + sl.ox, sq.gy + sl.oy, goals);
+      // (Pathfinding version 3: a hard core's room from the map's edge, where it could never stand)
+      if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) {
+        const c = spriteRadius(sq.species) * E.lab2.core, n = this.map.n;
+        gx = Math.min(n - c, Math.max(c, gx)); gy = Math.min(n - c, Math.max(c, gy));
+      }
       if (locate(navMeshOf(this.map), gx, gy) >= 0) { m.gx = gx; m.gy = gy; m.goal = true; }
     }
     sq.members.push(m);
@@ -454,10 +471,10 @@ export class World {
   // ---------- orders (called by applyCommand only) ----------
 
   /** Path every squad to its own free tile near a point. */
-  private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void) {
+  private pathTo(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void, walkOnly = false) {
     // a new order: members drop any place they were pushed to (Step aside, stay)
     for (const sq of squads) { sq.group = 0; sq.pace = 0; for (const m of sq.members) { m.ox = 0; m.oy = 0; m.stopped = false; } }
-    if (this.sc2Family && (this.keepFormation(squads, x, y, set) || this.packGoals(squads, x, y, set))) {
+    if (this.sc2Family && (this.keepFormation(squads, x, y, set) || this.packGoals(squads, x, y, set, walkOnly))) {
       if (this.dev.bodies === 'lab2') this.lab2.order(squads);
       return;
     }
@@ -508,6 +525,19 @@ export class World {
     cx /= n; cy /= n;
     const ox = x - cx, oy = y - cy, mesh = navMeshOf(this.map);
     const paths = new Map<Squad, { x: number; y: number }[]>();
+    // (Pathfinding version 3: every member's own point must have room for its hard core, else the group packs round the
+    // click instead; a moved formation could put a point against the map's edge or a cliff, where nobody can stand)
+    if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) {
+      const map = this.map, [ki, kj] = map.tileAt(x, y), conn0 = map.conn(ki, kj);
+      const stands = (px: number, py: number) => { if (px < 0 || py < 0 || px >= map.n || py >= map.n) return false; const [i, j] = map.tileAt(px, py); return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0; };
+      for (const sq of squads) {
+        const c = spriteRadius(sq.species) * E.lab2.core;
+        for (const m of sq.members) {
+          const px = m.x + ox, py = m.y + oy;
+          if (!stands(px - c, py) || !stands(px + c, py) || !stands(px, py - c) || !stands(px, py + c)) return false;
+        }
+      }
+    }
     for (const sq of squads) {
       if (locate(mesh, sq.x + ox, sq.y + oy) < 0) return false;
       const p = this.sc2Path(sq, sq.x, sq.y, sq.x + ox, sq.y + oy);
@@ -533,15 +563,27 @@ export class World {
    * point on its own side, so paths don't cross. Each squad walks one path to the middle of its members' points.
    * False when the ground there can't take them all (then squads use free tiles).
    */
-  private packGoals(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void): boolean {
+  private packGoals(squads: Squad[], x: number, y: number, set: (sq: Squad, dest: { x: number; y: number }) => void, walkOnly = false): boolean {
     const units = squads.flatMap((sq) => sq.members);
     if (!units.length) return false;
     const mesh = navMeshOf(this.map), map = this.map, space = this.dev.bodies === 'lab2' ? E.lab2.space : this.dev.sc2Space;
     const [ki, kj] = map.tileAt(x, y);
     if (!map.walkable(ki, kj)) return false;
     const conn0 = map.conn(ki, kj);
+    // Pathfinding version 3: only points a short walk from the click (not just near it in a straight line), so nobody's
+    // point is on the far side of a wall from the click, behind a gap the rest of the group is coming through
+    const walkFrom = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 ? new FlowField(map, [[x, y]], 1 / this.dev.treeSpeed) : null;
+    // (and room for a body's hard core there: a point against the map's edge or a cliff can't be stood on)
+    let coreRoom = 0;
+    if (walkFrom) for (const u of units) coreRoom = Math.max(coreRoom, spriteRadius(u.squad.species) * E.lab2.core);
+    const stands = (px: number, py: number) => { if (px < 0 || py < 0 || px >= map.n || py >= map.n) return false; const [i, j] = map.tileAt(px, py); return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0; };
     const ok = (px: number, py: number) => {
       const [i, j] = map.tileAt(px, py);
+      if (walkFrom) {
+        const c = walkFrom.at(px, py);
+        if (c < 0 || c / 20 > E.lab3.walkShare * len(px - x, py - y) + 1) return false;
+        if (!stands(px - coreRoom, py) || !stands(px + coreRoom, py) || !stands(px, py - coreRoom) || !stands(px, py + coreRoom)) return false;
+      }
       return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0 && locate(mesh, px, py) >= 0;
     };
     // room each needs (radius × personal space), and the area they cover all together
@@ -622,6 +664,15 @@ export class World {
       // inside the squad: each member to the point on its own side (sizes kept: a point is swapped only between
       // members of the same room)
       const mid = [mine.reduce((s2, q) => s2 + cand[q].wx, 0) / mine.length, mine.reduce((s2, q) => s2 + cand[q].wy, 0) / mine.length];
+      // Pathfinding version 3, inside a squad (Kinetik 2026's fluid sort): members and points in the move's frame, both
+      // sorted front-to-back, cut into rows, each row left-to-right; member n takes point n, so no two paths cross
+      // (move orders only: on an attack-move the fight decides where they end up, and the sorted points there made
+      // fights wobble more: 40 v 40, 37 → 52 reversals a second)
+      if (walkOnly && this.v3('v3Squad')) {
+        const pts = mine.map((k) => [cand[k].wx, cand[k].wy] as [number, number]);
+        fluidSort(ms, pts, x - cx, y - cy).forEach(([mm, p]) => goal.set(mm.id, p));
+        continue;
+      }
       const pairs: [number, number, number][] = [];
       ms.forEach((mm, a) => mine.forEach((k, b) => {
         if (room.get(mm.id) !== room.get(ms[b].id)) return;
@@ -731,13 +782,13 @@ export class World {
   /** Move: walks to a point and fights enemies met on the way (owner, 2026-12-08). */
   orderMove(squads: Squad[], x: number, y: number) {
     for (const sq of squads) this.clearFight(sq);
-    this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'move', x: d.x, y: d.y }; });
+    this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'move', x: d.x, y: d.y }; }, true);
   }
 
   /** Move only: ignores enemies on the way (StarCraft's move; owner, 2026-12-08). */
   orderMoveOnly(squads: Squad[], x: number, y: number) {
     for (const sq of squads) this.clearFight(sq);
-    this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'moveOnly', x: d.x, y: d.y }; });
+    this.pathTo(squads, x, y, (sq, d) => { sq.order = { type: 'moveOnly', x: d.x, y: d.y }; }, true);
   }
 
   /** Attack-move: walk to a point, fighting every enemy met on the way (StarCraft A + ground). */
@@ -1080,6 +1131,8 @@ export class World {
   /** What each member did this tick, for the collision pass (worked out again every tick; not game state). */
   private motion = new Map<number, Motion>();
   /** The StarCraft II model or LAB2 (which shares its orders, own destinations, squads and targeting). */
+  /** Is this Pathfinding version 3 row on (the flow model, version 3)? */
+  v3(key: 'v3Squad' | 'v3Squads' | 'v3Tiers' | 'v3Patience'): boolean { return this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 && this.dev[key] === 'on'; }
   private get sc2Family() { return this.dev.bodies === 'sc2' || this.dev.bodies === 'lab2'; }
   /** LAB2's movement model (src/sim/lab2.ts). */
   readonly lab2: Lab2 = new Lab2({
@@ -1241,7 +1294,7 @@ export class World {
       if (before !== sq.engaged || this.tick >= sq.repathAt) this.repathToTarget(sq, target);
     } else if (before) {
       // the fight is over: attack-move and patrol carry on, others stand where they are
-      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {});
+      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {}, o.type === 'move');
       else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
       else { sq.path = []; if (this.sc2Family) this.goalsHere(sq); }
     }
@@ -2040,4 +2093,46 @@ export class World {
     if (ok(m.x, m.y + dy)) { m.y += dy; return { x: 0, y: dy }; }
     return { x: 0, y: 0 };
   }
+}
+
+/**
+ * Kinetik 2026's fluid-based allocation (Pathfinding version 3): who goes to which point so their paths don't cross.
+ * Members and points are turned into the move's frame (forward along (fx, fy)), sorted front-to-back and cut into rows
+ * as wide as the block (about √n), each row sorted left-to-right; the n-th member takes the n-th point. Ties by id and
+ * position, so it is the same in every browser.
+ */
+export function fluidSort<M extends { id: number; x: number; y: number }>(ms: readonly M[], pts: readonly [number, number][], fx: number, fy: number): [M, [number, number]][] {
+  const n = Math.min(ms.length, pts.length);
+  if (!n) return [];
+  let l = len(fx, fy);
+  if (l < 1e-9) { fx = 0; fy = 1; l = 1; }
+  fx /= l; fy /= l;
+  const fwd = (x: number, y: number) => x * fx + y * fy, side = (x: number, y: number) => x * -fy + y * fx;
+  const cols = Math.max(1, Math.round(Math.sqrt(n)));
+  const rowsOf = <T>(xs: T[], at: (t: T) => [number, number], tie: (t: T) => number) => {
+    const s = [...xs].sort((a, b) => { const [ax, ay] = at(a), [bx, by] = at(b); return fwd(bx, by) - fwd(ax, ay) || tie(a) - tie(b); });
+    const out: T[] = [];
+    for (let k = 0; k < s.length; k += cols) {
+      const row = s.slice(k, k + cols);
+      row.sort((a, b) => { const [ax, ay] = at(a), [bx, by] = at(b); return side(ax, ay) - side(bx, by) || tie(a) - tie(b); });
+      out.push(...row);
+    }
+    return out;
+  };
+  const sm = rowsOf([...ms].slice(0, n), (m) => [m.x, m.y], (m) => m.id);
+  const sp = rowsOf(pts.map((p, k) => [p[0], p[1], k] as [number, number, number]).slice(0, n), (p) => [p[0], p[1]], (p) => p[2]);
+  // the rows only match when the group and its points have the same shape; any two whose lines still cross swap
+  // points (each swap makes the walks shorter in total, so it ends), in a fixed order
+  const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  const crosses = (i: number, j: number) => {
+    const a = sm[i], b = sm[j], p = sp[i], q = sp[j];
+    return turn(a.x, a.y, p[0], p[1], b.x, b.y) * turn(a.x, a.y, p[0], p[1], q[0], q[1]) < 0 && turn(b.x, b.y, q[0], q[1], a.x, a.y) * turn(b.x, b.y, q[0], q[1], p[0], p[1]) < 0;
+  };
+  for (let pass = 0, swapped = true; swapped && pass < 4 * n; pass++) {
+    swapped = false;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++)
+        if (crosses(i, j)) { const t = sp[i]; sp[i] = sp[j]; sp[j] = t; swapped = true; }
+  }
+  return sm.map((m, k) => [m, [sp[k][0], sp[k][1]]]);
 }

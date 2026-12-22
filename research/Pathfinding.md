@@ -428,3 +428,6 @@ The owner chose (2026-12-22) to try these as Dev Mode rows in Pathfinding versio
 
 Plus, fixed: **melee walks round ranged allies who are shooting** (SC2), instead of pushing them into the enemy
 (AoE4).
+
+What was built from these, what helped and what didn't (with measurements), is in `REPORT.md` under "Pathfinding
+version 3".

@@ -4,7 +4,8 @@
 // it plays the same way every time it runs or restarts.
 
 export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late'
-  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround' | 'order';
+  | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround' | 'order'
+  | 'headon' | 'gaps' | 'past' | 'behind' | 'turn';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
@@ -200,6 +201,56 @@ export const LAB_SCENES: LabScene[] = [
     tough: true,
     orders: [{ team: 0, t: 'attack', target: 3, x: 0, y: 0 }],
     cam: { x: 37, y: 14, zoom: 1.2 },
+  },
+  // Pathfinding version 3 (owner, 2026-12-22: "a pathfinding system that doesn't interrupt each other"):
+  // two groups meeting head-on in a corridor three tiles wide: do they take lanes, or shove and jam?
+  {
+    id: 'headon',
+    squads: [
+      ...[57.5, 60, 62.5].map((x, k) => ({ sp: SMALL[k], team: 0, x, y: 2.5 })),
+      ...[57.5, 60, 62.5].map((x, k) => ({ sp: SMALL[(k + 1) % 3], team: 0, x, y: 22.5 })),
+    ],
+    orders: [{ team: 0, who: [0, 1, 2], t: 'move', x: 60, y: 23 }, { team: 0, who: [3, 4, 5], t: 'move', x: 60, y: 2 }],
+    cam: { x: 60, y: 12.5, zoom: 1.6 },
+  },
+  // a crowd through a wall with five one-tile gaps (ZeroSpace's pylon choke, where a third of SC2's marines gave up):
+  // does it spread over the gaps, or queue at the middle one?
+  {
+    id: 'gaps',
+    squads: Array.from({ length: 12 }, (_, k) => ({ sp: SMALL[k % 3], team: 0, x: 53.5 + (k % 4) * 2.6, y: 26 + Math.floor(k / 4) * 2.6 })),
+    orders: [{ team: 0, t: 'move', x: 60.5, y: 42 }],
+    cam: { x: 58.5, y: 36, zoom: 1.2 },
+  },
+  // small Pokémon walking past big idle allies (ZeroSpace's hydras round an ultralisk): do the big ones stay put?
+  {
+    id: 'past',
+    squads: [
+      ...[[15, 11], [18, 13], [21, 11], [18, 9.6]].map(([x, y], k) => ({ sp: k % 2 ? 'kangaskhan' : 'snorlax', team: 0, x, y })),
+      ...Array.from({ length: 6 }, (_, k) => ({ sp: SMALL[k % 3], team: 0, x: 5 + (k % 2) * 2.6, y: 9.8 + Math.floor(k / 2) * 2 })),
+    ],
+    orders: [{ team: 0, who: [4, 5, 6, 7, 8, 9], t: 'move', x: 31, y: 11.5 }],
+    cam: { x: 18, y: 12, zoom: 1.5 },
+  },
+  // ranged Porygon already shooting a held enemy line, and melee squads arriving behind them (SC2: the melee go round
+  // the ranged; AoE4: they push the front ones forward, into the enemy)
+  {
+    id: 'behind',
+    squads: [
+      ...[12, 16, 20].map((x) => ({ sp: 'porygon', team: 0, x, y: 50 })),
+      ...[11, 14, 17, 20, 23].map((x) => ({ sp: 'rattata', team: 1, x, y: 56 })),
+      ...[13, 16, 19].map((x, k) => ({ sp: SMALL[k], team: 0, x, y: 42 })),
+    ],
+    tough: true,
+    orders: [{ team: 1, t: 'hold', x: 0, y: 0 }, { team: 0, who: [0, 1, 2], t: 'attackMove', x: 16, y: 58 }, { team: 0, who: [8, 9, 10], t: 'attackMove', x: 16, y: 58, at: 80 }],
+    cam: { x: 16, y: 50, zoom: 1.6 },
+  },
+  // a big group round the end of the rock wall to the far side (jdxdev: a flow-field crowd round a corner becomes "a
+  // line of ants"): does it turn as one?
+  {
+    id: 'turn',
+    squads: Array.from({ length: 12 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 29 + (k % 4) * 2.6, y: 22 + Math.floor(k / 4) * 2.6 })),
+    orders: [{ team: 0, t: 'move', x: 47, y: 15 }],
+    cam: { x: 40, y: 20, zoom: 1.1 },
   },
 ];
 

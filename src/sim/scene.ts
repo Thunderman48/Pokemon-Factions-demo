@@ -329,5 +329,10 @@ export function buildLab(): SceneDef {
   // the plateau and its ramp
   setLevel(m, [[46, 42, 57, 55]], 1);
   m.addRamp({ x0: 44, x1: 45, y0: 48, y1: 49, dir: 'W', high: 1, low: 0, stairs: false });
+  // Pathfinding version 3's scenes (owner, 2026-12-22), in a corner the other scenes don't walk through: a corridor
+  // three tiles wide (Head-on), and a wall with five one-tile gaps (Five gaps, after ZeroSpace's pylon choke)
+  const rock = (i: number, j: number) => { const k = m.idx(i, j); m.prop[k] = Prop.Rock; m.sub[k] = 1; m.variant[k] = i + j; };
+  for (let j = 5; j <= 19; j++) { rock(58, j); rock(62, j); }
+  for (let i = 46; i <= 63; i++) if (![48, 51, 54, 57, 60].includes(i)) rock(i, 36);
   return { name: 'lab', map: m, squads: [], start: { x: 24, y: 32 } };
 }

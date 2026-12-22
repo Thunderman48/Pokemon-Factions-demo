@@ -24,7 +24,7 @@ const runTo = (tick) => pf(async (t) => {
 
 await p.click('.sb-panel .tab:text-is("LAB")');
 const scenes = await p.$$eval('.lab-scenes .opt', (bs) => bs.map((x) => x.textContent));
-if (scenes.length !== 22) fails.push(`scenes: ${scenes.length}`);
+if (scenes.length !== 27) fails.push(`scenes: ${scenes.length}`);
 if (await p.isVisible('.lab-bar')) fails.push('bar shows before the lab is used');
 await p.click('.lab-overlay .opt >> nth=0');
 
@@ -110,21 +110,29 @@ await p.screenshot({ path: `${out}/bar.png`, clip: { x: 340, y: 50, width: 340, 
 // layers (Core, Flow) draw
 await p.click('.sb-panel .tab:text-is("PATHFINDING")');
 const scenes2 = await p.$$eval('.lab2-scenes .opt', (bs) => bs.length);
-if (scenes2 !== 22) fails.push(`LAB2 scenes: ${scenes2}`);
+if (scenes2 !== 27) fails.push(`LAB2 scenes: ${scenes2}`);
 for (let k = 0; k < scenes2; k++) {
   await p.click(`.lab2-scenes .opt >> nth=${k}`);
   await p.waitForTimeout(150);
   const s = await pf(() => ({ bodies: window['pokemon-factions'].world.dev.bodies, lab2: window['pokemon-factions'].lab.lab2 }));
   if (s.bodies !== 'lab2' || !s.lab2) fails.push(`LAB2 scene ${k}: ${JSON.stringify(s)}`);
 }
-// the version row: version 1, then back to 2
-await p.click('.lab2-row-lab2Version .opt >> nth=1');
-await p.waitForTimeout(400);
-r.version1 = await pf(() => window['pokemon-factions'].world.dev.lab2Version);
-await p.click('.lab2-row-lab2Version .opt >> nth=0');
-await p.waitForTimeout(400);
-r.version2 = await pf(() => window['pokemon-factions'].world.dev.lab2Version);
-if (r.version1 !== 1 || r.version2 !== 2) fails.push(`version row: ${r.version1} ${r.version2}`);
+// the version row: version 1, version 3, then back to 2
+const ver = async (k) => { await p.click(`.lab2-row-lab2Version .opt >> nth=${k}`); await p.waitForTimeout(400); return pf(() => window['pokemon-factions'].world.dev.lab2Version); };
+r.version1 = await ver(0);
+r.version3 = await ver(2);
+// version 3's rows (owner, 2026-12-22): each one's second option reaches the simulation, then back
+r.v3rows = {};
+for (const id of ['v3Squad', 'v3Squads', 'v3Tiers', 'v3Patience', 'v3Walk']) {
+  if (!(await p.isVisible(`.lab2-row-${id}`))) { fails.push(`row ${id} missing`); continue; }
+  await p.click(`.lab2-row-${id} .opt >> nth=1`);
+  await p.waitForTimeout(250);
+  r.v3rows[id] = await pf((k) => window['pokemon-factions'].world.dev[k], id);
+  await p.click(`.lab2-row-${id} .opt >> nth=0`);
+}
+if (JSON.stringify(r.v3rows) !== JSON.stringify({ v3Squad: 'off', v3Squads: 'off', v3Tiers: 'off', v3Patience: 'off', v3Walk: 'shape' })) fails.push(`v3 rows: ${JSON.stringify(r.v3rows)}`);
+r.version2 = await ver(1);
+if (r.version1 !== 1 || r.version2 !== 2 || r.version3 !== 3) fails.push(`version row: ${r.version1} ${r.version2} ${r.version3}`);
 await p.click('.lab2-scenes .opt >> nth=19'); // Cross
 await p.click('.lab2-overlay .opt >> nth=0');
 const layers2 = await p.$$eval('.lab2-layers .opt', (bs) => bs.length);

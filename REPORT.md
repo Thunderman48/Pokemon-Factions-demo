@@ -1,5 +1,102 @@
 # View style comparison
 
+## Pathfinding version 3: Pokémon that don't interrupt each other (2026-12-22)
+
+The owner's asks:
+- send more research to read and understand afresh, and search for similar sources;
+- save what was learned in the repo, marked as "a save, don't depend on it";
+- upgrade the movement, with the goal of **a pathfinding system where units don't interrupt each other**;
+- keep the big changes in a separate version, to test and choose.
+
+**The research** is saved in `research/Pathfinding.md`, marked as notes, not a design. It covers:
+- the owner's sources: Kinetik 2026, the Maestros article, jdxdev, howtorts, StackExchange 176853, the ZeroSpace
+  video and Hagelbäck 2016;
+- sources found while searching: Silver 2005's cooperative pathfinding, Biased Cost Pathfinding 2006, the SC2
+  forum threads and the Neon Marble devlog;
+- not opened by either of us: the Springer chapter (paywalled) and the GDC 2011 talk (members only).
+
+**Where it is.** Dev Mode → PATHFINDING → Version → **Version 3**, with five rows that only change version 3. The
+owner chose (2026-12-22) to try each kind of interrupting as a row:
+
+| Row | What it does | Source |
+| --- | --- | --- |
+| In a squad (default on) | Each member's own point is picked so squad-mates' lines don't cross: members and points are sorted front-to-back and left-to-right in the move's direction, then any two lines that still cross swap points. | Kinetik 2026's fluid sort (its rows alone left crossings when the group and its points differ in shape, hence the swap pass) |
+| Between squads (default on) | Every walker marks where it will be over the next second. A walker about to meet walkers of another order coming the other way takes a lane beside them: it tries headings turned up to 40°, right first, so two groups meeting both keep right. Walkers crossing side-on, or going its way, don't count. Enemies don't count either: they are to be met. | Silver 2005's reservations (lightened), Continuum Crowds, the SC2 talk notes ("read the intent, turn the same way") |
+| Big v small (default on) | A smaller Pokémon can't push a bigger ally of another order: it takes the whole push and walks round. Inside one order arriving together, they settle as before. | ZeroSpace's collision tiers |
+| Never give up (default on) | A walker counts as stuck when it hasn't got nearer its point for a while (circling counts). Where stuck Pokémon stand costs more on the order's field, rebuilt every second, so a crowd spreads over other gaps. One stuck 2 s follows that field instead of its straight line, and stops beside its arrived group from further out. One stuck 6 s, near its point, stops there. | Pentheny's congestion maps, Continuum Crowds, ZeroSpace (a third of SC2's marines gave up at a 5-route choke), Neon Marble's impatience |
+| Walk: Swarm / Keep shape (default Swarm) | Swarm flows as in version 2. Keep shape walks each move order as one block round an invisible anchor: the anchor walks the order's field at the slowest squad's pace, turns at most 1.5 rad/s, and slows while over a fifth of the group lags. Members squeeze through gaps on the field and close up after. | Kinetik's virtual anchor, jdxdev's offsets round a centre |
+
+**Also fixed in version 3** (not rows):
+- **Goal points only where the walk from the click is short.** No point lies behind a wall from the click, and each
+  point has room for a body's hard core. This covers packed points, a small group keeping its formation, and a
+  Pokémon sent out to join its squad mid-walk. Version 2 put points 0.04 tiles from the map's edge or against a
+  cliff, where nobody can stand, so a few Pokémon circled for ever.
+- **Melee behind ranged** (the owner picked SC2's "go round"). In the new scene, version 2 already goes round: the
+  Porygon were moved 0 tiles toward the enemy. Version 3 keeps that.
+- **Move orders only.** The sort and Keep shape apply only to Move and Move only. On an attack-move the fight decides
+  where Pokémon end up, and the sorted points made fights wobble more (40 v 40: 37 → 52 reversals a second).
+  Keep shape there made the swarm wrap round big enemies less (Surround 98 % → 77 %).
+
+**New LAB scenes.** The terrain for them is in a corner of the Lab map no other scene walks through:
+- **Head-on:** a corridor three tiles wide.
+- **Five gaps:** a wall with five one-tile gaps.
+- **Past big ones.**
+- **Melee behind ranged.**
+- **Turn:** a big group round the rock wall's end.
+
+**New measures** (`scripts/lab/compare.ts`): crossing pairs, jam share, Pokémon left behind, Pokémon through each
+gap, big allies moved, Porygon pushed, and spread.
+
+**Version 2 v version 3** (900 ticks; normal squads):
+
+| Scene | Measure | Version 2 | Version 3 (Swarm) | Version 3 (Keep shape) |
+| --- | --- | --- | --- | --- |
+| Head-on | arrival, time jammed against the other group | 11.9 s, 16 % | 10.9 s, 10 % | 17.7 s, 21 % |
+| Five gaps | arrival, Pokémon left behind, gaps used | never, 3, 2 of 5 | 13.9 s, 0, 4 of 5 | 10.6 s, 0, 4 of 5 |
+| Past big ones | how far big idle allies were pushed | 40.8 tiles | 0 | 0 |
+| Push (one squad through Snorlax) | the same | 6.8 tiles | 0 | 0 |
+| Cross | arrival, jammed | 13.5 s, 5 % | 11.9 s, 2 % | 17.8 s, 11 % |
+| Choke (one gap) | arrival, through a second | 16.4 s, 5.76 | 15.7 s, 4.92 | 17.2 s, 4.54 |
+| Army / Crowd move | arrival | 8.9 s | 8.8 s | 10.7 s |
+| Squad-mates' crossing paths (Army) | pairs | 34 | 0 | 0 to 2 |
+| Turn | arrival, spread | 8.2 s, 0.99 | 8.3 s, 0.99 | 10.1 s, 0.98 |
+| 20 v 20 | reversals a second, walking away | 16.7, 16 | 12.9, 18 | the same as Swarm |
+| 40 v 40 | reversals a second, walking away | 26.7, 12 | 24.1, 24 | the same as Swarm |
+| Surround | wrapped | 98 % | 98 % | the same as Swarm |
+
+With bigger squads (5-3-1-1):
+- **Five gaps:** version 2 leaves 6 behind; version 3 gets everyone there (12.5 s).
+- **Head-on:** version 2 leaves 1 behind; version 3 gets everyone there (18.1 s).
+- **Cross:** version 3 is slower (18.8 s against 15.1 s).
+
+**Cost** at 1,600 Pokémon (40 v 40, All 20), per tick:
+
+| Version | ms |
+| --- | --- |
+| Version 2 | 52 |
+| Version 3, Swarm | 48 |
+| Version 3, Keep shape | 54 |
+
+At 800 Pokémon (Crowd move) the same three are 20 / 21 / 24 ms.
+
+**Tried and dropped:**
+- **Silver's priority** (the order with the turn goes first, the others ease off) and **swerving for walkers crossing
+  side-on**: both only made crossing groups slower.
+- **A separate anchor per squad** for Keep shape: 75 % slower, and it didn't keep the group's shape.
+- **Sorting again near the end** (Kinetik's Finalize state): no gain, a slower Choke (17.9 s against 15.7 s), and
+  more recalls in the All 20 army (5 against 3).
+
+**Still open:**
+- **Never give up slows the flow through a single gap.** Choke passes 4.9 a second against 5.8, although the whole
+  crowd still arrives sooner (15.7 s against 16.4 s). Its crowd cost loosens the queue (fewer crushed cores, 2 %
+  against 4 %), and a smaller cost spreads Five gaps less. It's a trade-off for the owner to judge with the row.
+- **With bigger squads, groups crossing are slower** (18.8 s against 15.1 s).
+- **More Pokémon briefly walk away from their target in 40 v 40** (24 against 12, of about 240). Most of it is the
+  tiers: small Pokémon now go round big allies instead of pushing them.
+- **Keep shape is slower** where groups cross or meet head-on, since blocks don't flow through each other. It is a
+  preference to judge by eye.
+- **Turn didn't show the "line of ants"** in version 2 either (spread 0.99), so that scene shows no difference.
+
 ## Pathfinding version 1 saved, and Pathfinding version 2 (2026-12-16)
 
 The owner loved LAB2's flow. The asks:
