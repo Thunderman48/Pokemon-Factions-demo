@@ -42,6 +42,29 @@ function straight(x0: number, y0: number, x1: number, y1: number) {
   return true;
 }
 
+/** A legal move between two tiles in one tick: a single legal step, or (the Pathfinding model moves a Pokémon more
+ *  than once a tick: its own step, then pushes) two legal steps through a tile beside both. */
+const legal = (ai: number, aj: number, bi: number, bj: number) => {
+  if (map.canStep(ai, aj, bi, bj)) return true;
+  if (Math.abs(ai - bi) > 1 || Math.abs(aj - bj) > 1) return false;
+  // up to three legal steps among the tiles round both (passing a cliff corner's point in one tick)
+  const i0 = Math.min(ai, bi) - 1, j0 = Math.min(aj, bj) - 1, seen = new Set([ai * 1000 + aj]);
+  let front = [[ai, aj]];
+  for (let step = 0; step < 3; step++) {
+    const next: number[][] = [];
+    for (const [i, j] of front)
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          const ni = i + di, nj = j + dj;
+          if (ni < i0 || nj < j0 || ni > i0 + 3 || nj > j0 + 3 || seen.has(ni * 1000 + nj) || !map.canStep(i, j, ni, nj)) continue;
+          if (ni === bi && nj === bj) return true;
+          seen.add(ni * 1000 + nj); next.push([ni, nj]);
+        }
+    front = next;
+  }
+  return false;
+};
+
 const pathLen = (pts: { x: number; y: number }[], x: number, y: number) => {
   let l = 0, px = x, py = y;
   for (const p of pts) { l += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
@@ -61,6 +84,7 @@ describe('moving around hills', () => {
       const m = new Match(scene, 100 + k);
       const w = m.world;
       const sq = w.addSquad('eevee', 0, x0, y0);
+      const flow = w.dev.bodies === 'lab2';
       const best = findPath(map, Math.floor(x0), Math.floor(y0), Math.floor(x1), Math.floor(y1))!;
       const shortest = pathLen(best, x0, y0);
       m.schedule({ tick: m.tick, player: 0, seq: 0, c: { t: 'moveOnly', squads: [sq.id], x: x1, y: y1 } });
@@ -74,7 +98,7 @@ describe('moving around hills', () => {
           const p = prev.get(q.id);
           // tiles as the rules see them: a raised tile's cut-off corner is low ground (drawn that way)
           const [i, j] = map.tileAt(q.x, q.y);
-          if (p && (p[0] !== i || p[1] !== j) && !map.canStep(p[0], p[1], i, j))
+          if (p && (p[0] !== i || p[1] !== j) && !legal(p[0], p[1], i, j))
             problems.push(`pair ${k}: member ${q.id} stepped ${p[0]},${p[1]} → ${i},${j} (levels ${map.level[p[1] * map.n + p[0]]} → ${map.level[j * map.n + i]})`);
           prev.set(q.id, [i, j]);
           // direction changes while far from the goal (jitter)
@@ -85,8 +109,11 @@ describe('moving around hills', () => {
             dirs.set(q.id, d);
           }
         }
-        travelled += Math.hypot(sq.x - lx, sq.y - ly); lx = sq.x; ly = sq.y;
-        const home = sq.members.every((q) => Math.hypot(q.x - x1, q.y - y1) < 1.6);
+        // (the Pathfinding model, the game's movement since 2026-12-22: every Pokémon has its own point round the click
+        // and stops there, and the squad's centre is its members' middle, so a squad's walk is its members' average walk)
+        if (flow) travelled += sq.members.reduce((a, q) => a + Math.hypot(q.x - q.px, q.y - q.py), 0) / sq.members.length;
+        else { travelled += Math.hypot(sq.x - lx, sq.y - ly); lx = sq.x; ly = sq.y; }
+        const home = flow ? sq.members.every((q) => q.stopped && Math.hypot(q.x - x1, q.y - y1) < 3) : sq.members.every((q) => Math.hypot(q.x - x1, q.y - y1) < 1.6);
         if (home && arrived < 0) { arrived = t; break; }
       }
       if (arrived < 0) {
@@ -121,10 +148,12 @@ describe('moving around hills', () => {
         m.step();
         for (const sq of squads) for (const q of sq.members) {
           const p = prev.get(q.id), [i, j] = map.tileAt(q.x, q.y);
-          if (p && (p[0] !== i || p[1] !== j) && !map.canStep(p[0], p[1], i, j)) problems.push(`group ${k}: member ${q.id} broke a level ${p} → ${i},${j}`);
+          if (p && (p[0] !== i || p[1] !== j) && !legal(p[0], p[1], i, j)) problems.push(`group ${k}: member ${q.id} broke a level ${p} → ${i},${j}`);
           prev.set(q.id, [i, j]);
         }
-        done = squads.every((sq) => !sq.path.length && sq.members.every((q) => Math.hypot(q.x - sq.x, q.y - sq.y) < 1.6));
+        done = w.dev.bodies === 'lab2'
+          ? squads.every((sq) => sq.members.every((q) => q.stopped))
+          : squads.every((sq) => !sq.path.length && sq.members.every((q) => Math.hypot(q.x - sq.x, q.y - sq.y) < 1.6));
       }
       if (!done) problems.push(`group ${k}: not all there in ${(limit * DT).toFixed(1)} s`);
     });

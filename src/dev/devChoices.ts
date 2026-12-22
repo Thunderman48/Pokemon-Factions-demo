@@ -27,7 +27,8 @@ const CHOICES: DevChoice[] = [
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
   // movement step 2, unit collision and spacing (owner, 2026-12-13): Old is round 4's; StarCraft II is a separate
   // full version (its idle-ally rule couldn't be confirmed, so it is a switch too)
-  { id: 'bodies', options: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], value: 'old', sim: { key: 'bodies' }, lab: true },
+  // (owner, 2026-12-22: Pathfinding version 3 is the game's movement; the others stay to compare)
+  { id: 'bodies', options: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], value: 'lab2', sim: { key: 'bodies' }, lab: true },
   { id: 'giveWay', options: ['old', 'return', 'stay', 'round'], value: 'old', sim: { key: 'giveWay' }, lab: true },
   { id: 'enemies', options: ['old', 'block', 'equal', 'bigger'], value: 'old', sim: { key: 'enemies' }, lab: true },
   { id: 'bodySize', options: ['same', 'shadow', 'measured'], value: 'same', sim: { key: 'bodySize' }, lab: true },
@@ -51,14 +52,12 @@ const CHOICES: DevChoice[] = [
   // how a group ordered together walks (owner, 2026-12-14: "too loose, doesn't group up")
   { id: 'sc2GroupWalk', options: ['own', 'closer', 'ball'], value: 'own', sim: { key: 'sc2GroupWalk' }, lab: true },
   // Pathfinding (owner, 2026-12-16): version 1 as first approved, version 2 with the changes since
-  { id: 'lab2Version', options: ['1', '2', '3'], value: '2', sim: { key: 'lab2Version', num: true }, lab2: true },
+  { id: 'lab2Version', options: ['1', '2', '3'], value: '3', sim: { key: 'lab2Version', num: true }, lab2: true },
   // Pathfinding version 3 (owner, 2026-12-22: "try them in dev mode"): each kind of interrupting on or off, and the
-  // walk style (Swarm or Keep shape); they only change version 3
+  // (the owner's picks, 2026-12-22: Swarm walking and small-can't-push-big are part of version 3; their rows went)
   { id: 'v3Squad', options: ['on', 'off'], value: 'on', sim: { key: 'v3Squad' }, lab2: true },
   { id: 'v3Squads', options: ['on', 'off'], value: 'on', sim: { key: 'v3Squads' }, lab2: true },
-  { id: 'v3Tiers', options: ['on', 'off'], value: 'on', sim: { key: 'v3Tiers' }, lab2: true },
   { id: 'v3Patience', options: ['on', 'off'], value: 'on', sim: { key: 'v3Patience' }, lab2: true },
-  { id: 'v3Walk', options: ['swarm', 'shape'], value: 'swarm', sim: { key: 'v3Walk' }, lab2: true },
 ];
 
 export const devChoices = () => CHOICES;

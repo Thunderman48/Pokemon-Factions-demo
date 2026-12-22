@@ -123,14 +123,14 @@ r.version1 = await ver(0);
 r.version3 = await ver(2);
 // version 3's rows (owner, 2026-12-22): each one's second option reaches the simulation, then back
 r.v3rows = {};
-for (const id of ['v3Squad', 'v3Squads', 'v3Tiers', 'v3Patience', 'v3Walk']) {
+for (const id of ['v3Squad', 'v3Squads', 'v3Patience']) {
   if (!(await p.isVisible(`.lab2-row-${id}`))) { fails.push(`row ${id} missing`); continue; }
   await p.click(`.lab2-row-${id} .opt >> nth=1`);
   await p.waitForTimeout(250);
   r.v3rows[id] = await pf((k) => window['pokemon-factions'].world.dev[k], id);
   await p.click(`.lab2-row-${id} .opt >> nth=0`);
 }
-if (JSON.stringify(r.v3rows) !== JSON.stringify({ v3Squad: 'off', v3Squads: 'off', v3Tiers: 'off', v3Patience: 'off', v3Walk: 'shape' })) fails.push(`v3 rows: ${JSON.stringify(r.v3rows)}`);
+if (JSON.stringify(r.v3rows) !== JSON.stringify({ v3Squad: 'off', v3Squads: 'off', v3Patience: 'off' })) fails.push(`v3 rows: ${JSON.stringify(r.v3rows)}`);
 r.version2 = await ver(1);
 if (r.version1 !== 1 || r.version2 !== 2 || r.version3 !== 3) fails.push(`version row: ${r.version1} ${r.version2} ${r.version3}`);
 await p.click('.lab2-scenes .opt >> nth=19'); // Cross

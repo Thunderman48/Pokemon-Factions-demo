@@ -67,8 +67,14 @@ describe('fights', () => {
     expect(s.members.length).toBe(3);
     const back = s.members[s.members.length - 1];
     const slot = s.slots[back.slot];
-    expect(back.x).toBeCloseTo(s.x + slot.ox, 9);
-    expect(back.y).toBeCloseTo(s.y + slot.oy, 9);
+    if (m.world.dev.bodies === 'lab2') {
+      // (the Pathfinding model, the game's movement since 2026-12-22: it appears at the nearest free spot to its place,
+      // as StarCraft II places a unit sent out, never inside another)
+      expect(Math.hypot(back.x - (s.x + slot.ox), back.y - (s.y + slot.oy))).toBeLessThan(1.2);
+    } else {
+      expect(back.x).toBeCloseTo(s.x + slot.ox, 9);
+      expect(back.y).toBeCloseTo(s.y + slot.oy, 9);
+    }
     expect(m.world.events.some((e) => e.t === 'sendOut')).toBe(true);
   });
 
@@ -134,6 +140,7 @@ describe('fights', () => {
   test('a small random wait after each attack (±0.1 s, same average), from the match generator', () => {
     const m = new Match(field(), 10);
     const a = spawn(m.world, 'eevee', 0, 10, 10);
+    a.hp = 1e9; // (lasting the whole minute, so the average is over enough waits)
     spawn(m.world, 'kangaskhan', 1, 11, 10).hp = 1e9; // a target that doesn't faint
     const waits: number[] = [];
     const last = new Map<number, number>();

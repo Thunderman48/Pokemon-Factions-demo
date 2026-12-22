@@ -474,11 +474,9 @@ export const en = {
       lab2Version: 'Which pathfinding version plays',
       v3Squad: 'v3: squad-mates never cross paths',
       v3Squads: 'v3: squads see each other coming',
-      v3Tiers: 'v3: small can\'t push big',
       v3Patience: 'v3: nobody gives up',
-      v3Walk: 'v3: how a squad walks',
     } as Record<string, string>,
-    abNote: 'Each switch applies at once; restart (↺) to watch the scene from the start with it. Old is round 4\'s.',
+    abNote: 'Each switch applies at once; restart (↺) to watch the scene from the start with it. Pathfinding is the game\'s movement; Old is round 4\'s.',
     switchLong: {
       bodies: 'How solid Pokémon bodies are',
       giveWay: 'What a standing ally does when a Pokémon walks into it',
@@ -501,9 +499,7 @@ export const en = {
       lab2Version: 'Pathfinding version 1 is the first flow model as the owner approved it (2026-12-16); version 2 adds direct attack orders that go round from any distance, and the fixes since; version 3 (2026-12-22) is version 2 with the rows below, so Pokémon don\'t interrupt each other',
       v3Squad: 'Version 3, inside a squad (Kinetik 2026\'s fluid sort): each member\'s own point is picked front-to-back and left-to-right like its place now, so squad-mates\' paths don\'t cross',
       v3Squads: 'Version 3, between squads (Silver\'s cooperative pathfinding, lightened): walkers mark where they will be in the next second; one about to meet another squad\'s walkers takes a lane beside them, turning the same side, or eases off to let the squad with the turn go first',
-      v3Tiers: 'Version 3, big v small (ZeroSpace\'s collision tiers): a smaller Pokémon can\'t push a bigger ally out of its place; it walks round it',
       v3Patience: 'Version 3, nobody gives up: where Pokémon stand stuck costs more on the way, so a crowd spreads over every gap; one stuck a while takes another way instead of standing',
-      v3Walk: 'Version 3: Swarm flows like version 2; Keep shape walks each squad as one block round an invisible leader point, squeezing through gaps and closing up again after (Kinetik 2026, jdxdev)',
       sc2GroupWalk: 'How Pokémon ordered together walk: each squad on its own path from where it is; squad-mates drawn closer while walking; or the whole group walking as one packed ball, the shape it stands in at the end',
     } as Record<string, string>,
     optionLong: {
@@ -544,7 +540,7 @@ export const en = {
   },
   // Pathfinding (Dev Mode → PATHFINDING; owner, 2026-12-16; was LAB2): the flow movement model's own tab
   lab2: {
-    note: 'Pathfinding: the flow movement model (small hard cores, pushing, flow fields, a group stop, a team attack field). The scenes are LAB\'s, played with it.',
+    note: 'Pathfinding: the game\'s movement (version 3). Versions 1 and 2 stay in the Version row to compare or fall back to. The scenes are LAB\'s, played with it.',
     options: 'PATHFINDING',
     bar: (v: number) => `Pathfinding v${v} · `,
   },
@@ -593,7 +589,7 @@ export const en = {
       bodies: 'Bodies', giveWay: 'Give way', enemies: 'Enemies', bodySize: 'Body size', sc2Idle: 'SC2 idle allies',
       sc2Rounds: 'SC2 push rounds', sc2Faster: 'SC2 faster unit\'s share', sc2Clear: 'SC2 avoid clearance', sc2Look: 'SC2 look-ahead',
       sc2Space: 'SC2 standing space', sc2WalkSpace: 'SC2 walking space', sc2Flock: 'SC2 flocking', sc2Box: 'SC2 magic box', sc2Blocked: 'SC2 blocked arrival',
-      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Tiers: 'Big v small', v3Patience: 'Never give up', v3Walk: 'Walk',
+      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
@@ -623,8 +619,8 @@ export const en = {
       'sc2RoundPast.edge': 'Waiting allies are walls', 'sc2RoundPast.push': 'Push through waiting allies',
       'bodies.lab2': 'Pathfinding',
       'lab2Version.1': 'Version 1', 'lab2Version.2': 'Version 2', 'lab2Version.3': 'Version 3',
-      'v3Squad.on': 'On', 'v3Squad.off': 'Off', 'v3Squads.on': 'On', 'v3Squads.off': 'Off', 'v3Tiers.on': 'On', 'v3Tiers.off': 'Off',
-      'v3Patience.on': 'On', 'v3Patience.off': 'Off', 'v3Walk.swarm': 'Swarm', 'v3Walk.shape': 'Keep shape',
+      'v3Squad.on': 'On', 'v3Squad.off': 'Off', 'v3Squads.on': 'On', 'v3Squads.off': 'Off',
+      'v3Patience.on': 'On', 'v3Patience.off': 'Off',
       'sc2GroupWalk.own': 'Own paths', 'sc2GroupWalk.closer': 'Squads closer', 'sc2GroupWalk.ball': 'One ball',
     } as Record<string, string>,
   },

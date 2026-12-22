@@ -14,6 +14,9 @@
 //   gaps      Five gaps: Pokémon through each gap, west to east           bigmove  Past/Push: how far big allies were moved (tiles)
 //   pushed    Melee behind ranged: how far the Porygon were moved toward the enemy after the melee arrived (tiles)
 //   spread    Turn: the group's widest spread while walking over its spread at the start (a line of ants is high)
+//   side@     Five gaps: when the first Pokémon went through a gap other than the busiest one
+//   idle      Five gaps: seconds the busiest gap stood empty while Pokémon still waited north of the wall
+//   persec    Five gaps: Pokémon through the busiest gap / through the others, each second (with seconds=1)
 // Run: npx vite-node scripts/lab/compare.ts [bodies=sc2|lab2] [scenes=army,crowd,…] [key=value …]
 import { DATA } from '../../src/data';
 import { startLabScene } from '../../src/dev/labRun';
@@ -27,7 +30,7 @@ import type { DevKey, Member, World } from '../../src/sim/world';
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 for (const f of ['__noImp', '__noCrowd', '__noStop']) if (args[f]) { (globalThis as any)[f] = true; delete args[f]; }
 const scenes = (args.scenes ?? 'army,crowd,choke,cross,v20,v40,surround,headon,gaps,past,behind,turn').split(',');
-const fixed = Object.entries(args).filter(([k]) => !['scenes', 'ticks'].includes(k));
+const fixed = Object.entries(args).filter(([k]) => !['scenes', 'ticks', 'seconds'].includes(k));
 if (!fixed.some(([k]) => k === 'bodies')) fixed.unshift(['bodies', 'sc2']);
 const dev = fixed.map(([key, value]) => ({ key: key as DevKey, value: isNaN(Number(value)) ? value : Number(value) }));
 const def = buildLab();
@@ -55,6 +58,8 @@ for (const id of scenes) {
   // version 3's measures
   let crossPairs = -1, jamT = 0, spread0 = -1, spreadMax = 0;
   const GAPS = [48, 51, 54, 57, 60], gapN = GAPS.map(() => 0);
+  const gapAt: [number, number][] = []; // (tick, gap) of each Pokémon through
+  const northAt: number[] = []; // Pokémon still north of the wall, each tick
   const start = new Map<number, [number, number]>(), atMelee = new Map<number, number>();
   const BIG = new Set(['snorlax', 'kangaskhan']);
   const rms = (ps: Member[]) => { if (!ps.length) return 0; let cx = 0, cy = 0; for (const p of ps) { cx += p.x; cy += p.y; } cx /= ps.length; cy /= ps.length; let s2 = 0; for (const p of ps) s2 += (p.x - cx) ** 2 + (p.y - cy) ** 2; return Math.sqrt(s2 / ps.length); };
@@ -75,6 +80,7 @@ for (const id of scenes) {
       crossPairs = 0;
       for (const sq of w.squads) for (let a = 0; a < sq.members.length; a++) for (let b = a + 1; b < sq.members.length; b++) if (sq.members[a].goal && sq.members[b].goal && segCross(sq.members[a], sq.members[b])) crossPairs++;
     }
+    if (id === 'gaps') northAt.push(ms.filter((p) => p.y < 36).length);
     if (id === 'turn') { const r0 = rms(ms); if (t === 1) spread0 = r0; else if (ms.some((p) => p.goal && !p.stopped)) spreadMax = Math.max(spreadMax, r0); }
     if (id === 'behind' && t === 80) for (const p of ms) if (p.squad.species === 'porygon') atMelee.set(p.id, p.y);
     let anyMoving = false, atkNow = 0;
@@ -118,7 +124,7 @@ for (const id of scenes) {
       }
       if (p.atk) atkNow++;
       if (id === 'choke' && p.x > 41) through.add(p.id);
-      if (id === 'gaps' && p.py < 36 && p.y >= 36) { let best = 0; for (let g = 1; g < GAPS.length; g++) if (Math.abs(p.x - GAPS[g] - 0.5) < Math.abs(p.x - GAPS[best] - 0.5)) best = g; gapN[best]++; }
+      if (id === 'gaps' && p.py < 36 && p.y >= 36) { let best = 0; for (let g = 1; g < GAPS.length; g++) if (Math.abs(p.x - GAPS[g] - 0.5) < Math.abs(p.x - GAPS[best] - 0.5)) best = g; gapN[best]++; gapAt.push([t, best]); }
     }
     if (atkNow && contact < 0) contact = t;
     if (contact > 0 && t > contact + 60) { atkSum += atkNow / ms.length; atkN++; }
@@ -148,7 +154,21 @@ for (const id of scenes) {
   if (crossPairs >= 0) out.push(`cross ${crossPairs}`);
   if (walkT) out.push(`jam ${pct(jamT / walkT)}`);
   if (!fightScene) out.push(`left ${w.members.filter((p) => p.goal && !p.stopped && Math.hypot(p.gx - p.x, p.gy - p.y) > 2).length}`);
-  if (id === 'gaps') out.push(`gaps ${gapN.join('/')}`);
+  if (id === 'gaps') {
+    out.push(`gaps ${gapN.join('/')}`);
+    const main = gapN.indexOf(Math.max(...gapN));
+    const side = gapAt.find(([, g]) => g !== main);
+    out.push(`side@ ${side ? (side[0] / 20).toFixed(1) + 's' : 'never'}`);
+    // seconds (whole) after the first Pokémon went through, while some still wait north, with nobody through the busiest gap
+    const first = gapAt.length ? gapAt[0][0] : ticks;
+    let idle = 0;
+    for (let sec = Math.floor(first / 20); sec * 20 < ticks; sec++) {
+      const waiting = northAt[Math.min(northAt.length - 1, sec * 20 + 19)] > 0;
+      if (waiting && !gapAt.some(([tt, g]) => g === main && tt >= sec * 20 && tt < sec * 20 + 20)) idle++;
+    }
+    out.push(`idle ${idle}s`);
+    if (args.seconds) { const last = Math.ceil((gapAt.at(-1)?.[0] ?? 0) / 20); const ps: string[] = []; for (let sec = 0; sec <= last; sec++) { const inS = gapAt.filter(([tt]) => tt >= sec * 20 && tt < sec * 20 + 20); ps.push(`${inS.filter(([, g]) => g === main).length}/${inS.filter(([, g]) => g !== main).length}`); } out.push(`persec ${ps.join(' ')}`); }
+  }
   if (id === 'past' || id === 'push') { let d = 0; for (const p of w.members) if (BIG.has(p.squad.species)) { const s0 = start.get(p.id); if (s0) d += Math.hypot(p.x - s0[0], p.y - s0[1]); } out.push(`bigmove ${d.toFixed(2)}`); }
   if (id === 'behind') { let d = 0; for (const p of w.members) { const y0 = atMelee.get(p.id); if (y0 !== undefined) d += Math.max(0, p.y - y0); } out.push(`pushed ${d.toFixed(2)}`); }
   if (id === 'turn') out.push(`spread ${(spreadMax / Math.max(1e-6, spread0)).toFixed(2)}`);

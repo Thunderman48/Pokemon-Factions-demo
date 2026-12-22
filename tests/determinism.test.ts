@@ -43,8 +43,9 @@ function run(seed: number, cmds: (m: Match) => Command[], ticks: number, checkpo
   return { m, hashes, most };
 }
 
-// these run long games of 100+ squads twice each (army movement, owner 2026-12-11), so they get more time
-describe('determinism', { timeout: 20000 }, () => {
+// these run long games of 100+ squads twice each (army movement, owner 2026-12-11; the Pathfinding model since
+// 2026-12-22, which costs more a tick), so they get more time
+describe('determinism', { timeout: 40000 }, () => {
   const points = [1, 50, 200, 400, 800, 1200];
 
   test('same seed and commands give the same state at every checkpoint', () => {

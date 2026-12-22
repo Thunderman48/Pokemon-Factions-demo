@@ -6,7 +6,7 @@ import { GameMap, Prop } from '../src/sim/map';
 import { findPath } from '../src/sim/path';
 import { Match } from '../src/sim/match';
 import type { SceneDef } from '../src/sim/scene';
-import { TICK_RATE } from '../src/sim/world';
+import { defaultDevSettings, TICK_RATE } from '../src/sim/world';
 
 /** 48 × 48 field with a forest band x 20..27, y 0..47 (with a gap at y 40..41 when `gap`). */
 function forest(gap = false): SceneDef {
@@ -57,7 +57,8 @@ describe('trees (owner, 2026-12-12)', () => {
       return { t, inTrunk, there: Math.hypot(sq.x - 32.5, sq.y - 10.5) };
     };
     const slow = go(true), fast = go(false);
-    expect(slow.there).toBeLessThan(0.1);
+    // (the Pathfinding model: the squad's centre is its members' middle, round the click)
+    expect(slow.there).toBeLessThan(defaultDevSettings().bodies === 'lab2' ? 0.8 : 0.1);
     expect(slow.inTrunk).toBe(0);
     expect(slow.t).toBeGreaterThan(fast.t * 1.2);
   });

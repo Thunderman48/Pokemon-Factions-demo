@@ -196,28 +196,27 @@ export interface DevSettings {
   lab2Version: number;
   /** Pathfinding version 3's trials (owner, 2026-12-22: each kind of interrupting as a Dev Mode row): inside a squad
    *  (members' points sorted so their paths don't cross), between squads (walkers read each other's way ahead and take
-   *  lanes), big v small (collision tiers), nobody gives up (crowd cost and impatience), and how a squad walks (Swarm,
-   *  version 2's flow, or Keep shape). */
+   *  lanes) and nobody gives up (crowd cost and impatience). The owner's picks (2026-12-22) are always on in version 3:
+   *  Swarm walking (Keep shape removed), and small can't push big (collision tiers). */
   v3Squad: 'on' | 'off';
   v3Squads: 'on' | 'off';
-  v3Tiers: 'on' | 'off';
   v3Patience: 'on' | 'off';
-  v3Walk: 'swarm' | 'shape';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
   squadSet: 'default', reviveCooldownSec: C.reviveCooldownSec,
   treeSpeed: E.treeSpeedShare, forestSight: E.forestSightTiles, trunkSize: E.trunkTiles,
-  bodies: 'old', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
+  // the game's movement (owner, 2026-12-22): Pathfinding version 3; the older models stay for Dev Mode comparisons
+  bodies: 'lab2', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
-  sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 2,
-  v3Squad: 'on', v3Squads: 'on', v3Tiers: 'on', v3Patience: 'on', v3Walk: 'swarm',
+  sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 3,
+  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
   sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
-  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Tiers: ['on', 'off'], v3Patience: ['on', 'off'], v3Walk: ['swarm', 'shape'],
+  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
@@ -572,10 +571,11 @@ export class World {
     const conn0 = map.conn(ki, kj);
     // Pathfinding version 3: only points a short walk from the click (not just near it in a straight line), so nobody's
     // point is on the far side of a wall from the click, behind a gap the rest of the group is coming through
-    const walkFrom = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 ? new FlowField(map, [[x, y]], 1 / this.dev.treeSpeed) : null;
+    // (only as far as the packing can reach: its candidates lie within `limit` below, worked out from the group)
+    let walkFrom: FlowField | null = null;
     // (and room for a body's hard core there: a point against the map's edge or a cliff can't be stood on)
     let coreRoom = 0;
-    if (walkFrom) for (const u of units) coreRoom = Math.max(coreRoom, spriteRadius(u.squad.species) * E.lab2.core);
+    if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) for (const u of units) coreRoom = Math.max(coreRoom, spriteRadius(u.squad.species) * E.lab2.core);
     const stands = (px: number, py: number) => { if (px < 0 || py < 0 || px >= map.n || py >= map.n) return false; const [i, j] = map.tileAt(px, py); return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0; };
     const ok = (px: number, py: number) => {
       const [i, j] = map.tileAt(px, py);
@@ -599,6 +599,7 @@ export class World {
     // candidate places: a fine hexagonal grid (half the smallest body) round the click, out to a disc a good deal
     // bigger than they need packed, on walkable ground
     const step = rmin, limit = Math.sqrt(area / 0.6) + 2 * rmax;
+    if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) walkFrom = new FlowField(map, [[x, y]], 1 / this.dev.treeSpeed, undefined, undefined, (E.lab3.walkShare * limit + 2) * 20, true);
     const cand: { bx: number; by: number; wx: number; wy: number }[] = [];
     const rows = Math.ceil(limit / (step * 0.866));
     for (let jr = -rows; jr <= rows; jr++)
@@ -623,12 +624,32 @@ export class World {
       if (!placed.has(k)) placed.set(k, []);
       placed.get(k)!.push([bx, by, ru]);
     };
-    /** The free candidate nearest (qx, qy) (from the click) where a body of room ru fits; -1 if none. */
+    /** The free candidate nearest (qx, qy) (from the click) where a body of room ru fits; -1 if none (ties: the
+     *  lowest index). Searched ring by ring over a grid of the candidates, nearest rings first, so a big order doesn't
+     *  sort every candidate for every Pokémon (the same answer as sorting them all; 2026-12-22: a 200 ms hitch on an
+     *  iPad-sized order before). */
+    const G = Math.max(step * 4, 1e-3), cgrid = new Map<string, number[]>();
+    cand.forEach((c, k) => { const kk = key(Math.floor(c.bx / G), Math.floor(c.by / G)); let l = cgrid.get(kk); if (!l) cgrid.set(kk, (l = [])); l.push(k); });
+    const rings = Math.ceil((2 * limit) / G) + 2;
     const nearest = (qx: number, qy: number, ru: number) => {
-      const order = cand.map((c, k) => [(c.bx - qx) * (c.bx - qx) + (c.by - qy) * (c.by - qy), k] as [number, number]);
-      order.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-      for (const [, k] of order) if (fits(cand[k].bx, cand[k].by, ru)) return k;
-      return -1;
+      const qi = Math.floor(qx / G), qj = Math.floor(qy / G);
+      let bestD = Infinity, bestK = -1;
+      for (let r = 0; r <= rings; r++) {
+        const ring: [number, number][] = [];
+        for (let j = qj - r; j <= qj + r; j++)
+          for (let i = qi - r; i <= qi + r; i++) {
+            if (Math.max(Math.abs(i - qi), Math.abs(j - qj)) !== r) continue;
+            for (const k of cgrid.get(key(i, j)) ?? []) ring.push([(cand[k].bx - qx) * (cand[k].bx - qx) + (cand[k].by - qy) * (cand[k].by - qy), k]);
+          }
+        ring.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        for (const [d, k] of ring) {
+          if (d > bestD || (d === bestD && k > bestK)) break;
+          if (fits(cand[k].bx, cand[k].by, ru)) { bestD = d; bestK = k; break; }
+        }
+        // (anything in a farther ring is at least r cells away along one axis)
+        if (bestK >= 0 && bestD < (r * G) * (r * G)) break;
+      }
+      return bestK;
     };
     // the group's spread, scaled to the packed spread (a disc of the area they need)
     let su = 0;
@@ -1132,7 +1153,9 @@ export class World {
   private motion = new Map<number, Motion>();
   /** The StarCraft II model or LAB2 (which shares its orders, own destinations, squads and targeting). */
   /** Is this Pathfinding version 3 row on (the flow model, version 3)? */
-  v3(key: 'v3Squad' | 'v3Squads' | 'v3Tiers' | 'v3Patience'): boolean { return this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 && this.dev[key] === 'on'; }
+  /** Pathfinding version 3's collision tiers (owner's pick, 2026-12-22: small doesn't push big): always on in it. */
+  v3Tiers(): boolean { return this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3; }
+  v3(key: 'v3Squad' | 'v3Squads' | 'v3Patience'): boolean { return this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 && this.dev[key] === 'on'; }
   private get sc2Family() { return this.dev.bodies === 'sc2' || this.dev.bodies === 'lab2'; }
   /** LAB2's movement model (src/sim/lab2.ts). */
   readonly lab2: Lab2 = new Lab2({
@@ -1146,6 +1169,20 @@ export class World {
     swingTicks: (m) => this.swingTicks(m),
     tryMove: (m, dx, dy) => this.tryMove(m, dx, dy),
     ground: (x, y) => this.ground(x, y),
+    homeWay: (m) => {
+      // downhill on the squad's walking-distance field (the one the recall rule measures), to the next tile nearer
+      const f = this.sightOf(m.squad), map = this.map, [i, j] = map.tileAt(m.x, m.y);
+      let best = f.walk(i, j), bi = -1, bj = -1;
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if ((!di && !dj) || !map.canStep(i, j, i + di, j + dj)) continue;
+          const c = f.walk(i + di, j + dj);
+          if (c < best) { best = c; bi = i + di; bj = j + dj; }
+        }
+      if (bi < 0) return null;
+      const dx = bi + 0.5 - m.x, dy = bj + 0.5 - m.y, l = len(dx, dy);
+      return l > 1e-6 ? [dx / l, dy / l] : null;
+    },
   });
   private collideHost = {
     world: this as World,
@@ -1161,6 +1198,8 @@ export class World {
       return [m.squad.x + sl.ox + m.ox, m.squad.y + sl.oy + m.oy];
     },
   };
+  /** Pathfinding version 3: squads whose fight ended this tick, by their order (type and point), to carry on together. */
+  private resume = new Map<string, Squad[]>();
   /** Member paths that may still be worked out this tick. */
   private navBudget = 0;
   private roundBudget = 0;
@@ -1181,6 +1220,14 @@ export class World {
     if (this.debug.size) this.debug.clear();
     this.stepGroups();
     for (const sq of this.squads) this.stepSquad(sq);
+    for (const [key, g] of this.resume) {
+      const live = g.filter((q) => this.squadById.has(q.id) && q.order && (q.order.type === 'move' || q.order.type === 'attackMove'));
+      if (!live.length) continue;
+      let x = 0, y = 0;
+      for (const q of live) { const o = q.order as { x: number; y: number }; x += o.x; y += o.y; }
+      this.pathTo(live, x / live.length, y / live.length, () => {}, key.startsWith('move:'));
+    }
+    this.resume.clear();
     this.navBudget = DATA.engine.navPathsPerTick;
     this.roundBudget = E.sc2.goRoundPerTick;
     this.motion.clear();
@@ -1294,7 +1341,16 @@ export class World {
       if (before !== sq.engaged || this.tick >= sq.repathAt) this.repathToTarget(sq, target);
     } else if (before) {
       // the fight is over: attack-move and patrol carry on, others stand where they are
-      if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {}, o.type === 'move');
+      if ((o?.type === 'attackMove' || o?.type === 'move') && this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) {
+        // (Pathfinding version 3: the squads whose fight ends on this tick, with the same order point, carry on together
+        // after every squad's step, one walk for them all: thirty squads ending a fight at once each worked out their
+        // own way, a 300 ms tick)
+        // (each squad keeps its own point of the order; those of one order carry on round the middle of theirs)
+        const key = `${o.type}:${this.lab2.orderOf(sq)}`;
+        let g = this.resume.get(key);
+        if (!g) this.resume.set(key, (g = []));
+        g.push(sq);
+      } else if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {}, o.type === 'move');
       else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
       else { sq.path = []; if (this.sc2Family) this.goalsHere(sq); }
     }

@@ -475,11 +475,9 @@ export const ko: Strings = {
       lab2Version: '어떤 길찾기 버전으로 움직이나',
       v3Squad: 'v3: 분대원끼리 길이 엇갈리지 않음',
       v3Squads: 'v3: 분대끼리 서로 오는 것을 봄',
-      v3Tiers: 'v3: 작은 포켓몬은 큰 포켓몬을 못 밂',
       v3Patience: 'v3: 아무도 포기하지 않음',
-      v3Walk: 'v3: 분대가 걷는 방식',
     } as Record<string, string>,
-    abNote: '각 전환은 바로 적용됩니다. 장면을 처음부터 보려면 다시 시작(↺)하세요. 이전은 4라운드 방식입니다.',
+    abNote: '각 전환은 바로 적용됩니다. 장면을 처음부터 보려면 다시 시작(↺)하세요. 길찾기가 게임의 이동 방식이고, 이전은 4라운드 방식입니다.',
     switchLong: {
       bodies: '포켓몬 몸이 얼마나 단단한지',
       giveWay: '포켓몬이 걸어 들어올 때 서 있는 아군이 하는 일',
@@ -502,9 +500,7 @@ export const ko: Strings = {
       lab2Version: '길찾기 버전 1은 주인이 승인한 첫 흐름 방식 (2026-12-16); 버전 2는 직접 공격 명령이 어느 거리에서든 돌아가고, 그 뒤의 수정을 더함; 버전 3 (2026-12-22)은 버전 2에 아래 줄들을 더해 포켓몬끼리 서로 방해하지 않게 함',
       v3Squad: '버전 3, 분대 안 (Kinetik 2026의 흐름 정렬): 각 분대원의 목적지를 지금 자리처럼 앞뒤, 좌우 순서로 정해 분대원끼리 길이 엇갈리지 않음',
       v3Squads: '버전 3, 분대 사이 (Silver의 협력 길찾기를 가볍게): 걷는 포켓몬이 다음 1초 동안 갈 곳을 표시함; 다른 분대와 마주칠 것 같으면 같은 쪽으로 돌아 옆 줄로 가거나, 차례인 분대가 먼저 가게 천천히 감',
-      v3Tiers: '버전 3, 큰 포켓몬과 작은 포켓몬 (ZeroSpace의 충돌 등급): 작은 포켓몬은 더 큰 아군을 제자리에서 밀어내지 못하고 돌아감',
       v3Patience: '버전 3, 아무도 포기하지 않음: 포켓몬이 막혀 서 있는 곳은 지나가는 비용이 커져서 무리가 모든 틈으로 퍼짐; 한동안 막힌 포켓몬은 서 있지 않고 다른 길로 감',
-      v3Walk: '버전 3: 무리는 버전 2처럼 흐름; 모양 유지는 각 분대가 보이지 않는 기준점을 따라 한 덩어리로 걷고, 틈을 비집고 지나간 뒤 다시 모임 (Kinetik 2026, jdxdev)',
       sc2GroupWalk: '함께 명령받은 포켓몬이 걷는 방식: 각 부대가 지금 자리에서 자기 길로; 걷는 동안 부대원끼리 더 가깝게; 또는 무리 전체가 도착해서 설 모양의 뭉친 공 하나로 함께 걸음',
     } as Record<string, string>,
     optionLong: {
@@ -545,7 +541,7 @@ export const ko: Strings = {
   },
   // 길찾기 (개발 모드 → 길찾기; 2026-12-16; 이전 이름 실험2)
   lab2: {
-    note: '길찾기: 흐름 이동 방식 (작고 단단한 핵, 밀기, 흐름장, 무리 멈춤, 팀 공격 흐름장). 장면은 실험 탭과 같고 이 방식으로 움직입니다.',
+    note: '길찾기: 게임의 이동 방식 (버전 3). 버전 1과 2는 비교하거나 되돌릴 수 있게 버전 줄에 남아 있습니다. 장면은 실험 탭과 같고 이 방식으로 움직입니다.',
     options: '길찾기',
     bar: (v: number) => `길찾기 v${v} · `,
   },
@@ -594,7 +590,7 @@ export const ko: Strings = {
       bodies: '몸', giveWay: '길 비키기', enemies: '적', bodySize: '몸 크기', sc2Idle: 'SC2 쉬는 아군',
       sc2Rounds: 'SC2 밀기 횟수', sc2Faster: 'SC2 빠른 쪽 몫', sc2Clear: 'SC2 회피 여유', sc2Look: 'SC2 앞보기',
       sc2Space: 'SC2 서 있는 간격', sc2WalkSpace: 'SC2 걷는 간격', sc2Flock: 'SC2 무리 짓기', sc2Box: 'SC2 매직 박스', sc2Blocked: 'SC2 막힌 도착',
-      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Tiers: '큰/작은', v3Patience: '포기 없음', v3Walk: '걷기',
+      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
@@ -624,8 +620,8 @@ export const ko: Strings = {
       'sc2RoundPast.edge': '기다리는 아군은 벽', 'sc2RoundPast.push': '기다리는 아군을 밀고 지나감',
       'bodies.lab2': '길찾기',
       'lab2Version.1': '버전 1', 'lab2Version.2': '버전 2', 'lab2Version.3': '버전 3',
-      'v3Squad.on': '켜기', 'v3Squad.off': '끄기', 'v3Squads.on': '켜기', 'v3Squads.off': '끄기', 'v3Tiers.on': '켜기', 'v3Tiers.off': '끄기',
-      'v3Patience.on': '켜기', 'v3Patience.off': '끄기', 'v3Walk.swarm': '무리', 'v3Walk.shape': '모양 유지',
+      'v3Squad.on': '켜기', 'v3Squad.off': '끄기', 'v3Squads.on': '켜기', 'v3Squads.off': '끄기',
+      'v3Patience.on': '켜기', 'v3Patience.off': '끄기',
       'sc2GroupWalk.own': '각자 길', 'sc2GroupWalk.closer': '부대 더 가깝게', 'sc2GroupWalk.ball': '공 하나',
     } as Record<string, string>,
   },

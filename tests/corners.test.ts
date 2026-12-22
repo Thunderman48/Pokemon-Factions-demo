@@ -39,7 +39,10 @@ describe('cliff corners (owner, 2026-12-12)', () => {
     const sq = m.world.addSquad('zigzagoon', 0, 5.5, 5.5);
     m.schedule({ tick: 0, player: 0, seq: 0, c: { t: 'move', squads: [sq.id], x: 10.15, y: 10.15 } });
     for (let k = 0; k < 10 * TICK_RATE; k++) m.step();
-    expect(Math.hypot(sq.x - 10.15, sq.y - 10.15)).toBeLessThan(0.05);
+    // (the Pathfinding model, the game's movement since 2026-12-22: each Pokémon stops at its own point round the
+    // click, those next to the cliff a little further out on the low side; the old model put the squad's leader on it)
+    if (m.world.dev.bodies === 'lab2') for (const mem of sq.members) expect(Math.hypot(mem.x - 10.15, mem.y - 10.15)).toBeLessThan(2.5);
+    else expect(Math.hypot(sq.x - 10.15, sq.y - 10.15)).toBeLessThan(0.05);
     for (const mem of sq.members) expect(mem.z).toBe(0);
   });
 

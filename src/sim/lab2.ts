@@ -20,7 +20,7 @@
 //   that still has room, round the fighting line or round a pile, instead of standing behind their allies.
 // Everything here is lockstep-safe: integer field costs, fmath only, fixed iteration orders.
 import { DATA } from '../data';
-import { atan2, cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
+import { cos, dist2, len, PI, sin, SQRT2, TAU } from './fmath';
 import type { GameMap } from './map';
 import { Heap, lineWalkable } from './path';
 import { avoid, type Obstacle } from './steer';
@@ -31,8 +31,6 @@ const E = DATA.engine;
 const L = E.lab2;
 /** Pathfinding version 3's numbers (owner, 2026-12-22). */
 const L3 = E.lab3;
-/** Is the squad on a move order (Move or Move only)? Version 3's sort and Keep shape are for those. */
-const moveOrder = (sq: Squad) => sq.order?.type === 'move' || sq.order?.type === 'moveOnly';
 /** Collision tier by body size (version 3, ZeroSpace's tiers): 0 small, 1 middle, 2 big. */
 const tierOf = (species: string) => { const r = spriteRadius(species); let t = 0; for (const c of L3.tierCuts) if (r >= c) t++; return t; };
 const DT = 1 / E.tickRate;
@@ -59,6 +57,8 @@ export interface Lab2Host {
   swingTicks(m: Member): number;
   tryMove(m: Member, dx: number, dy: number): { x: number; y: number };
   ground(x: number, y: number): number;
+  /** The way back toward its squad's centre, by walking distance (version 3's safety recall walk). */
+  homeWay(m: Member): [number, number] | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -93,21 +93,47 @@ function clearance(map: GameMap): Uint8Array {
   return c;
 }
 
+/** The tile a cell is on: by plain coordinates (versions 1 and 2), or (`exact`, version 3) as the movement rules see its
+ *  centre, where a raised tile's cut-off corner counts as the low tile beside it (2026-12-22: on hills, a field by plain
+ *  coordinates led Pokémon in a cut corner into a cliff the rules wouldn't let them step down, and they stood for
+ *  good). */
+function cellTile(map: GameMap, i: number, j: number, exact: boolean): [number, number] {
+  if (!exact) return [Math.floor(i / H), Math.floor(j / H)];
+  const N = map.n * H;
+  if (i < 0 || j < 0 || i >= N || j >= N) return [Math.floor(i / H), Math.floor(j / H)];
+  const t = cellTiles(map)[j * N + i];
+  return [t % map.n, (t - (t % map.n)) / map.n];
+}
+/** Per map: the tile each cell's centre is on as the rules see it (worked out once; the map's cut corners don't change
+ *  during a match). */
+const cellTileCache = new WeakMap<GameMap, Int32Array>();
+function cellTiles(map: GameMap): Int32Array {
+  let c = cellTileCache.get(map);
+  if (c) return c;
+  const N = map.n * H;
+  c = new Int32Array(N * N);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) { const [ti, tj] = map.tileAt((i + 0.5) / H, (j + 0.5) / H); c[j * N + i] = tj * map.n + ti; }
+  cellTileCache.set(map, c);
+  return c;
+}
+
 /** Can a Pokémon step from cell a to the neighbouring cell b (the map's walking rules, no corner cutting)? */
-function cellStep(map: GameMap, ai: number, aj: number, bi: number, bj: number): boolean {
-  const ta = Math.floor(ai / H), tb = Math.floor(aj / H), tc = Math.floor(bi / H), td = Math.floor(bj / H);
+function cellStep(map: GameMap, ai: number, aj: number, bi: number, bj: number, exact = false): boolean {
+  const [ta, tb] = cellTile(map, ai, aj, exact), [tc, td] = cellTile(map, bi, bj, exact);
   if (!map.inside(tc, td) || !map.walkable(tc, td)) return false;
   if (ta !== tc || tb !== td) {
+    if (Math.abs(ta - tc) > 1 || Math.abs(tb - td) > 1) return false;
     if (!map.canStep(ta, tb, tc, td)) return false;
   }
   if (ai !== bi && aj !== bj) {
     // a diagonal step needs both side cells open too
-    if (!cellOpen(map, bi, aj) || !cellOpen(map, ai, bj)) return false;
+    if (!cellOpen(map, bi, aj, exact) || !cellOpen(map, ai, bj, exact)) return false;
   }
   return true;
 }
-const cellOpen = (map: GameMap, i: number, j: number) => {
-  const ti = Math.floor(i / H), tj = Math.floor(j / H);
+const cellOpen = (map: GameMap, i: number, j: number, exact = false) => {
+  const [ti, tj] = cellTile(map, i, j, exact);
   return map.inside(ti, tj) && map.walkable(ti, tj);
 };
 
@@ -118,7 +144,7 @@ export class FlowField {
   /** With sources that carry an id (the attack field: the enemy each free place is beside), the id of the source
    *  each cell leads to. */
   readonly owner: Int32Array | null;
-  constructor(readonly map: GameMap, sources: readonly (readonly [number, number, number?])[], treeCost: number, extra?: Int32Array, walls?: Uint8Array, maxCost = Infinity) {
+  constructor(readonly map: GameMap, sources: readonly (readonly [number, number, number?])[], treeCost: number, extra?: Int32Array, walls?: Uint8Array, maxCost = Infinity, readonly exact = false) {
     const N = (this.N = map.n * H);
     const cost = (this.cost = new Int32Array(N * N).fill(-1));
     const owner = (this.owner = sources.some((p) => p[2] !== undefined) ? new Int32Array(N * N) : null);
@@ -126,7 +152,7 @@ export class FlowField {
     const heap = new Heap();
     for (const [x, y, id] of sources) {
       const i = Math.floor(x * H), j = Math.floor(y * H);
-      if (i < 0 || j < 0 || i >= N || j >= N || !cellOpen(map, i, j)) continue;
+      if (i < 0 || j < 0 || i >= N || j >= N || !cellOpen(map, i, j, exact)) continue;
       const k = j * N + i;
       if (cost[k] === 0) continue;
       cost[k] = 0;
@@ -147,7 +173,7 @@ export class FlowField {
         if (map.isTree(ti, tj)) s = Math.round(s * treeCost);
         const nc = c + s;
         if (cost[nk] >= 0 && cost[nk] <= nc) continue;
-        if (!cellStep(map, i, j, ni, nj)) continue;
+        if (!cellStep(map, i, j, ni, nj, exact)) continue;
         cost[nk] = nc;
         if (owner) owner[nk] = owner[k];
         heap.push(nk, nc);
@@ -187,11 +213,14 @@ export class FlowField {
    *  (Version 1's `dir` aims at one neighbouring cell's centre, so its heading jumps as a Pokémon crosses cells.) */
   smoothDir(x: number, y: number): [number, number] | null {
     const N = this.N, fx = x * H - 0.5, fy = y * H - 0.5, i0 = Math.floor(fx), j0 = Math.floor(fy), tx = fx - i0, ty = fy - j0;
+    // (version 3: only the cells it could step to; a cell across a cliff edge pulled it into the cliff)
+    const [mi, mj] = this.exact ? this.map.tileAt(x, y) : [0, 0];
     let gx = 0, gy = 0;
     for (let dj = 0; dj <= 1; dj++)
       for (let di = 0; di <= 1; di++) {
         const i = i0 + di, j = j0 + dj;
         if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        if (this.exact) { const [ci, cj] = cellTile(this.map, i, j, true); if ((ci !== mi || cj !== mj) && (Math.abs(ci - mi) > 1 || Math.abs(cj - mj) > 1 || !this.map.canStep(mi, mj, ci, cj))) continue; }
         const here = this.cost[j * N + i];
         if (here <= 0) continue;
         const wgt = (di ? tx : 1 - tx) * (dj ? ty : 1 - ty);
@@ -201,7 +230,7 @@ export class FlowField {
           const ai = i + ni, aj = j + nj;
           if (ai < 0 || aj < 0 || ai >= N || aj >= N) continue;
           const c = this.cost[aj * N + ai];
-          if (c < 0 || c >= here || !cellStep(this.map, i, j, ai, aj)) continue;
+          if (c < 0 || c >= here || !cellStep(this.map, i, j, ai, aj, this.exact)) continue;
           const k = (here - c) / step, l = step === STRAIGHT ? 1 : SQRT2;
           cx += (ni / l) * k; cy += (nj / l) * k;
         }
@@ -225,7 +254,7 @@ export class FlowField {
       if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
       const c = this.cost[nj * N + ni];
       if (c < 0 || c >= best) continue;
-      if (!cellStep(this.map, i, j, ni, nj)) continue;
+      if (!cellStep(this.map, i, j, ni, nj, this.exact)) continue;
       best = c; bi = ni; bj = nj;
     }
     if (bi < 0) return null;
@@ -237,7 +266,15 @@ export class FlowField {
 /** One order's walking: its field, and the slowest pace of its squads (LAB2 row "group pace"). */
 interface FlowOrder { id: number; field: FlowField; pace: number; squads: number[]; arrived: number;
   /** Its destination points, and the tick its field was last worked out (version 3 rebuilds it with crowd costs). */
-  pts: [number, number][]; built: number }
+  pts: [number, number][]; built: number;
+  /** How far (field cost) its field reaches (version 3; Infinity before). */
+  reach: number;
+  /** Version 3 (Never give up): the field without crowd costs (progress is measured on it), the field walkers used
+   *  before the last rebuild (each takes up the new one at its own tick), and the smoothed count of slow walkers on
+   *  each cell. */
+  base: FlowField; prev: FlowField | null; dens: Float32Array | null;
+  /** The crowd costs of the last rebuild (null: none). */
+  extra: Int32Array | null }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The model
@@ -264,8 +301,16 @@ export class Lab2 {
     if (!pts.length) return;
     const w = this.w;
     const id = w.nextId++;
-    const field = new FlowField(w.map, pts, 1 / w.dev.treeSpeed);
-    this.orders.set(id, { id, field, pace, squads: squads.map((q) => q.id), arrived: 0, pts, built: w.tick });
+    // (version 3: the field only reaches as far as the walk could need, a few times the farthest Pokémon's straight
+    // distance plus some tiles round walls, not the whole map: a small order mid-fight costs a fraction)
+    let reach = Infinity;
+    if (w.dev.lab2Version >= 3) {
+      let far = 0;
+      for (const sq of squads) for (const m of sq.members) far = Math.max(far, len(m.gx - m.x, m.gy - m.y));
+      reach = (far * L3.fieldReach + L3.fieldSlack) * STRAIGHT * H;
+    }
+    const field = new FlowField(w.map, pts, 1 / w.dev.treeSpeed, undefined, undefined, reach, w.dev.lab2Version >= 3);
+    this.orders.set(id, { id, field, pace, squads: squads.map((q) => q.id), arrived: 0, pts, built: w.tick, reach, base: field, prev: null, dens: null, extra: null });
     for (const sq of squads) { sq.flow = id; this.lastOrder.set(sq.id, id); }
     // drop orders no squad follows any more (old ones first)
     if (this.orders.size > L.maxOrders)
@@ -281,89 +326,65 @@ export class Lab2 {
     const ms = sq.members;
     if (!ms.length) return;
     let x = 0, y = 0;
-    for (const m of ms) { x += m.x; y += m.y; }
-    x /= ms.length; y /= ms.length;
+    if (this.w.dev.lab2Version >= 3) {
+      // version 3: the members' median, so one Pokémon far away doesn't drag the squad's centre toward itself (the
+      // safety recall measures from it: with the average, a member 9 tiles out of 3 counted as 6)
+      const xs = ms.map((m) => m.x).sort((a, b) => a - b), ys = ms.map((m) => m.y).sort((a, b) => a - b), h = ms.length >> 1;
+      x = ms.length & 1 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
+      y = ms.length & 1 ? ys[h] : (ys[h - 1] + ys[h]) / 2;
+    } else {
+      for (const m of ms) { x += m.x; y += m.y; }
+      x /= ms.length; y /= ms.length;
+    }
     const map = this.w.map, [ni, nj] = map.tileAt(x, y), [oi, oj] = map.tileAt(sq.x, sq.y);
     if (map.walkable(ni, nj) && (map.conn(ni, nj) & map.conn(oi, oj)) !== 0) { sq.x = x; sq.y = y; }
-    if (sq.path.length && ms.every((m) => m.stopped || !m.goal)) { sq.path = []; sq.flow = 0; }
-    if (this.shapeOn()) this.stepShape(sq);
-  }
-
-  // ---- version 3, walk style Keep shape (Kinetik 2026's virtual anchor; jdxdev's offsets round a centre) ----
-
-  /** Each order's invisible anchor (one for the whole group ordered together, as Kinetik's virtual anchor): where it
-   *  is, its heading and velocity, each member's place round it (along the heading, and to its side), the last tick it
-   *  moved, and whether the walk has reached its end (members then go to their own points). */
-  private shapes = new Map<number, { x: number; y: number; hx: number; hy: number; vx: number; vy: number; slot: Map<number, [number, number]>; gx: number; gy: number; tick: number; done: boolean }>();
-
-  private shapeOn() { const d = this.w.dev; return d.bodies === 'lab2' && d.lab2Version >= 3 && d.v3Walk === 'shape'; }
-
-  /** Moves an order's anchor one tick (once a tick, from the first of its squads): along the order's field at its
-   *  slowest squad's pace, slowing while many of its members fall behind, turning only so fast (Kinetik's Steer state),
-   *  done near the end of the walk. */
-  private stepShape(sq: Squad) {
-    const w = this.w, order = sq.flow ? this.orders.get(sq.flow) : undefined;
-    if (!order) return;
-    let sh = this.shapes.get(order.id);
-    if (sh && sh.tick === w.tick) return;
-    const ms: Member[] = [];
-    for (const sid of order.squads) { const q = w.squadById.get(sid); if (q && q.flow === order.id && !q.engaged && moveOrder(q)) ms.push(...q.members); }
-    const walking = ms.filter((m) => m.goal && !m.stopped);
-    if (!walking.length) { this.shapes.delete(order.id); return; }
-    if (!sh) {
-      // set off from the group's middle, facing its destination; each member's place is where its own point is in the
-      // block it will stand in (its points were sorted from where they stand: their order matches)
-      let gx = 0, gy = 0, cx = 0, cy = 0;
-      for (const m of ms) { gx += m.gx; gy += m.gy; cx += m.x; cy += m.y; }
-      gx /= ms.length; gy /= ms.length; cx /= ms.length; cy /= ms.length;
-      let hx = gx - cx, hy = gy - cy;
-      const hl = len(hx, hy);
-      if (hl < 1e-6) { hx = 0; hy = 1; } else { hx /= hl; hy /= hl; }
-      const slot = new Map<number, [number, number]>();
-      for (const m of ms) { const ox = m.gx - gx, oy = m.gy - gy; slot.set(m.id, [ox * hx + oy * hy, -ox * hy + oy * hx]); }
-      sh = { x: cx, y: cy, hx, hy, vx: 0, vy: 0, slot, gx, gy, tick: w.tick, done: false };
-      this.shapes.set(order.id, sh);
+    else if (this.w.dev.lab2Version >= 3) {
+      // (version 3: the middle fell on a cliff or across one, as on a ramp or with the squad split round a hill; the
+      // member standing nearest the last centre is the centre instead, so it never stays behind while the squad walks
+      // on, and doesn't jump from one half of a split squad to the other)
+      let best = Infinity, bx = sq.x, by = sq.y;
+      for (const m of ms) { const d = dist2(m.x, m.y, sq.x, sq.y); if (d < best) { best = d; bx = m.x; by = m.y; } }
+      sq.x = bx; sq.y = by;
     }
-    sh.tick = w.tick;
-    if (sh.done) return;
-    if (len(sh.gx - sh.x, sh.gy - sh.y) <= L3.shapeEnd) { sh.done = true; sh.vx = 0; sh.vy = 0; return; }
-    // the way: straight at the destination's middle when it can walk there, else downhill on the order's field
-    let dir: [number, number] | null = null;
-    if (!lineWalkable(w.map, sh.x, sh.y, sh.gx, sh.gy, 0.3)) dir = order.field.smoothDir(sh.x, sh.y);
-    if (!dir) { const dl = len(sh.gx - sh.x, sh.gy - sh.y); dir = [(sh.gx - sh.x) / dl, (sh.gy - sh.y) / dl]; }
-    // the block turns only so fast
-    const most = L3.shapeTurn * DT, cur = atan2(sh.hy, sh.hx), want = atan2(dir[1], dir[0]);
-    let turn = want - cur;
-    while (turn > PI) turn -= TAU;
-    while (turn < -PI) turn += TAU;
-    const a = cur + Math.max(-most, Math.min(most, turn));
-    sh.hx = cos(a); sh.hy = sin(a);
-    // slowing while more than a share of the group is far behind its place
-    let behind = 0;
-    for (const m of walking) { const t = this.slotAt(sh, m); if (t && len(t[0] - m.x, t[1] - m.y) > L3.shapeLag) behind++; }
-    let speed = order.pace * this.h.ground(sh.x, sh.y);
-    if (behind > L3.shapeBehind * walking.length) speed *= L3.shapeWait;
-    // (it walks the way it wants to go; its heading, which turns the block, follows behind)
-    const nx = sh.x + dir[0] * speed * DT, ny = sh.y + dir[1] * speed * DT, [ti, tj] = w.map.tileAt(nx, ny);
-    if (w.map.walkable(ti, tj)) { sh.vx = (nx - sh.x) / DT; sh.vy = (ny - sh.y) / DT; sh.x = nx; sh.y = ny; } else { sh.vx = 0; sh.vy = 0; }
+    if (sq.path.length && ms.every((m) => m.stopped || !m.goal)) { sq.path = []; sq.flow = 0; }
   }
 
-  /** Can it walk straight to its place round the anchor? Checked every few ticks (staggered), kept in between. */
-  private slotSight = new Map<number, [number, boolean]>();
-  private seesSlot(m: Member, t: [number, number], r: number): boolean {
-    const w = this.w, got = this.slotSight.get(m.id);
-    if (got && w.tick - got[0] < L.sightTicks && (w.tick + m.id) % L.sightTicks !== 0) return got[1];
-    const ok = lineWalkable(w.map, m.x, m.y, t[0], t[1], r * L.core);
-    this.slotSight.set(m.id, [w.tick, ok]);
-    return ok;
+  /** Version 3: when each walker was last given a new place (it gets one at most every patience time). */
+  private replaced = new Map<number, number>();
+
+  /** Version 3: the nearest free place to a walker (rings outward, within settleTiles) on its own ground, that it can
+   *  walk straight to, beside an arrived ally of its order, where its body touches no one standing or arrived; null if
+   *  none. */
+  private freePlaceNear(m: Member): [number, number] | null {
+    const w = this.w, map = w.map, n = map.n, r = spriteRadius(m.squad.species), rc = r * L.core;
+    const [mi, mj] = map.tileAt(m.x, m.y), conn = map.conn(mi, mj);
+    const step = r * 0.5;
+    for (let ring = 1; ring * step <= L3.settleTiles; ring++) {
+      const count = 6 * ring;
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * TAU, px = m.x + cos(a) * step * ring, py = m.y + sin(a) * step * ring;
+        if (px < rc || py < rc || px >= n - rc || py >= n - rc) continue;
+        const [ti, tj] = map.tileAt(px, py);
+        if (!map.walkable(ti, tj) || (map.conn(ti, tj) & conn) === 0 || !lineWalkable(map, m.x, m.y, px, py, rc)) continue;
+        // (free, and beside an arrived ally of its order: at the edge of its group, never short of a wall or gap the
+        // group went through)
+        let free = true, beside = false;
+        for (let j = Math.floor(py) - 1; j <= Math.floor(py) + 1 && free; j++)
+          for (let i = Math.floor(px) - 1; i <= Math.floor(px) + 1 && free; i++)
+            for (const o of this.h.grid.get(j * n + i) ?? []) {
+              if (o === m || (!o.stopped && o.goal)) continue;
+              const ro = spriteRadius(o.squad.species), rr = (r + ro) * L.space, d2 = dist2(o.x, o.y, px, py);
+              if (d2 < rr * rr) { free = false; break; }
+              if (o.stopped && o.squad.flow === m.squad.flow && d2 <= rr * L.touch * rr * L.touch) beside = true;
+            }
+        if (free && beside) return [px, py];
+      }
+    }
+    return null;
   }
 
-  /** A member's place round its order's anchor now. */
-  private slotAt(sh: { x: number; y: number; hx: number; hy: number; slot: Map<number, [number, number]> }, m: Member): [number, number] | null {
-    const s = sh.slot.get(m.id);
-    if (!s) return null;
-    return [sh.x + s[0] * sh.hx - s[1] * sh.hy, sh.y + s[0] * sh.hy + s[1] * sh.hx];
-  }
+  /** The squad's last move order's id (0: none). */
+  orderOf(sq: Squad): number { return this.lastOrder.get(sq.id) ?? 0; }
 
   /** Were the two squads last ordered together (one move order)? Kept after they arrive. */
   private sameOrder(a: Squad, b: Squad): boolean {
@@ -387,10 +408,25 @@ export class Lab2 {
     const swinging = m.atkStart >= 0 && w.tick < m.atkStart + h.swingTicks(m);
     let attacking = false, chase: Member | null = null, wantX = 0, wantY = 0, want = false, walk = false, targetId = 0;
     let order: FlowOrder | undefined;
-    /** Keep shape: the share of its speed it needs to keep its place (1 when not keeping shape). */
-    let shapeShare = 1;
 
-    if (targetSquad && m.farTicks === 0) {
+    // version 3, the safety recall (owner, 2026-12-12): one too far from its squad stops fighting and walks back to it,
+    // the way the walking distance leads (it is recalled if still that far after 5 s)
+    // (while its squad walks an order its place is its own point there, which it is walking to already: a squad split
+    // round a hill doesn't turn back to find itself)
+    const onOrder = !!sq.flow && m.goal && !m.stopped;
+    if (w.dev.lab2Version >= 3 && m.farTicks > 0 && !onOrder) this.returning.add(m.id);
+    if (onOrder) this.returning.delete(m.id);
+    const back = this.returning.has(m.id);
+    if (back) {
+      const dx = sq.x - m.x, dy = sq.y - m.y, d = len(dx, dy);
+      // (back with its squad: it carries on with whatever it was doing, its own point on the squad's walk included)
+      if (d <= L3.returnTiles) this.returning.delete(m.id);
+      else {
+        let dir: [number, number] | null = lineWalkable(w.map, m.x, m.y, sq.x, sq.y, r * L.core) ? [dx / d, dy / d] : h.homeWay(m);
+        if (!dir) dir = [dx / d, dy / d];
+        wantX = dir[0]; wantY = dir[1]; want = true;
+      }
+    } else if (targetSquad && m.farTicks === 0) {
       let e = h.memberTarget(m, targetSquad);
       // a melee Pokémon not yet in reach follows its team's attack field to the nearest free place beside an enemy it
       // can walk to, and that enemy is its target ("closest by walk")
@@ -426,26 +462,14 @@ export class Lab2 {
         // (version 3, nobody gives up: one stuck a while follows the field, which leads round where the crowd is stuck,
         // instead of pressing on along its straight line)
         let dir: [number, number] | null = null;
-        // (version 3, Keep shape: to its place round its group's anchor, keeping up with the anchor; through a gap or
-        // round a corner where that place is behind a wall, on the field, closing up again after: Kinetik's Tunnel)
-        // (move orders only: an attack-move walks as Swarm, as the fight takes over; kept shape there made the swarm
-        // wrap round big enemies less: Surround 98 % → 77 %)
-        const sh = this.shapeOn() && order && moveOrder(sq) ? this.shapes.get(order.id) : undefined;
-        if (sh && !sh.done) {
-          const t = this.slotAt(sh, m);
-          if (t) {
-            const [ti, tj] = w.map.tileAt(t[0], t[1]);
-            if (w.map.walkable(ti, tj) && this.seesSlot(m, t, r)) {
-              const vx = sh.vx + (t[0] - m.x) * L3.shapeGain, vy = sh.vy + (t[1] - m.y) * L3.shapeGain, vl = len(vx, vy);
-              if (vl > 1e-6) { dir = [vx / vl, vy / vl]; shapeShare = Math.min(1, vl / sq.speed); }
-              else shapeShare = 0;
-            }
-          }
-        }
-        const impatient = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks;
-        if (!dir && (impatient || !this.seesGoal(m, r)) && order) dir = w.dev.lab2Version >= 2 ? order.field.smoothDir(m.x, m.y) : order.field.dir(m.x, m.y);
+        // (each at its own moment: the back of a queue doesn't all turn away together)
+        // (not near the end: there the field only leads to the nearest of the order's points, taken already, and an
+        // impatient one would circle the arrived group; the group stop takes care of it)
+        const impatient = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks + (m.id % L3.patienceSpread)
+          && !!order && order.base.at(m.x, m.y) >= L3.crowdNearGoal * STRAIGHT * H;
+        if ((impatient || !this.seesGoal(m, r)) && order) { const f = this.fieldFor(m, order); dir = w.dev.lab2Version >= 2 ? f.smoothDir(m.x, m.y) : f.dir(m.x, m.y); }
         if (!dir) dir = [gx / gl, gy / gl];
-        wantX = dir[0]; wantY = dir[1]; want = shapeShare > 0;
+        wantX = dir[0]; wantY = dir[1]; want = true;
       }
     }
 
@@ -462,7 +486,6 @@ export class Lab2 {
       if (walk && w.dev.lab2Version >= 2) { const pr = this.progress(m); if (m.pressure > L.stallPressure) speed *= pr; }
       // arrival: slowing within two bodies of its own point (Detour)
       if (walk) { const gl = len(m.gx - m.x, m.gy - m.y); speed *= Math.max(L.arriveMinSpeed, Math.min(1, gl / (2 * r))); }
-      if (walk) speed *= shapeShare;
       // version 3, between squads: a lane past the walkers of other orders coming its way
       if (walk && order && w.v3('v3Squads')) [wantX, wantY] = this.lane(m, wantX, wantY, speed, order.id);
       [vx, vy] = this.steer(m, r, wantX, wantY, speed, walk ? (order?.id ?? 0) : 0, targetId);
@@ -564,24 +587,92 @@ export class Lab2 {
 
   // ---- version 3, nobody gives up: crowd costs on the way ----
 
-  /** Every `crowdTicks`: the order's field again, with an extra cost where Pokémon stand stuck (Pentheny's congestion
-   *  map, Continuum Crowds' discomfort), so walkers behind them spread to other gaps instead of queuing. */
+  /**
+   * Every `crowdTicks`, for an order of at least `crowdMin` walkers: the order's field again, with an extra cost on the
+   * cells where its walkers are slow (Continuum Crowds' density, Pentheny's congestion map), smoothed over time, so as
+   * a queue forms at a gap the ones behind spread to other gaps early, a few at a time, and as it clears the gap is
+   * cheap again. (2026-12-22, owner: counting only Pokémon already stuck started too late, and with the whole queue
+   * switching at once the middle gap emptied.) A small order keeps its plain field: a squad slowing itself on a ramp
+   * mustn't steer itself off its way.
+   */
   private crowdField(order: FlowOrder) {
     const w = this.w;
-    if (w.tick - order.built < L3.crowdTicks) return;
+    // (each order on its own ticks, so two big orders don't rebuild on the same one)
+    if (w.tick - order.built < L3.crowdTicks || (w.tick + order.id) % L3.crowdTicks !== 0) return;
     order.built = w.tick;
-    const N = w.map.n * H, extra = new Int32Array(N * N);
-    let any = false;
-    for (const o of w.members) {
-      if (o.squad.team !== w.squadById.get(order.squads[0])?.team) continue;
-      if (this.stuckTicks(o) <= L3.stallTicks || o.stopped || !o.goal) continue;
-      any = true;
-      const rad = spriteRadius(o.squad.species);
+    const walkers = w.members.filter((o) => o.squad.flow === order.id && o.goal && !o.stopped);
+    if (walkers.length < L3.crowdMin) {
+      if (order.field !== order.base) { order.prev = order.field; order.field = order.base; order.extra = null; }
+      return;
+    }
+    const N = w.map.n * H;
+    const dens = order.dens ?? (order.dens = new Float32Array(N * N));
+    let most = 0;
+    for (let k = 0; k < dens.length; k++) { dens[k] *= L3.crowdDecay; if (dens[k] < 1e-3) dens[k] = 0; }
+    for (const o of walkers) {
+      // (slow only because it is arriving, at the edge of its arrived group: not a queue; the plain field measures the
+      // walk to the nearest of the order's points)
+      if (len(o.vx, o.vy) >= L3.crowdSlow * o.squad.speed) continue;
+      const toEnd = order.base.at(o.x, o.y);
+      if (toEnd >= 0 && toEnd < L3.crowdNearGoal * STRAIGHT * H) continue;
+      const rad = spriteRadius(o.squad.species) * L.core;
       const i0 = Math.max(0, Math.floor((o.x - rad) * H)), i1 = Math.min(N - 1, Math.floor((o.x + rad) * H));
       const j0 = Math.max(0, Math.floor((o.y - rad) * H)), j1 = Math.min(N - 1, Math.floor((o.y + rad) * H));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) extra[j * N + i] += L3.crowdCost;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) dens[j * N + i] += 1 - L3.crowdDecay;
     }
-    order.field = new FlowField(w.map, order.pts, 1 / w.dev.treeSpeed, any ? extra : undefined);
+    for (let k = 0; k < dens.length; k++) if (dens[k] > most) most = dens[k];
+    if (most < L3.crowdMinDens) {
+      if (order.field !== order.base) { order.prev = order.field; order.field = order.base; order.extra = null; }
+      return;
+    }
+    const extra = new Int32Array(N * N);
+    for (let k = 0; k < dens.length; k++) if (dens[k] >= L3.crowdMinDens) extra[k] = Math.round(L3.crowdCost * dens[k]);
+    order.prev = order.field;
+    order.extra = extra;
+    order.field = new FlowField(w.map, order.pts, 1 / w.dev.treeSpeed, extra, undefined, order.reach, true);
+    this.routes.clear();
+  }
+
+  /** Each walker's choice on its order's latest crowd field: [the field it decided for, whether to take its way]. */
+  private routes = new Map<number, [FlowField, boolean]>();
+
+  /** Does the crowd field's way save a walker real walking compared with keeping to the plain way through the crowd?
+   *  (With only one gap there is no other way: the crowd field would only spread the queue along the wall.) Worked out
+   *  once per walker per rebuild: the crowd costs met along the plain way, against what the crowd way costs. */
+  private takesCrowdWay(m: Member, order: FlowOrder): boolean {
+    const f = order.field, got = this.routes.get(m.id);
+    if (got && got[0] === f) return got[1];
+    let yes = true;
+    const extra = order.extra;
+    if (extra) {
+      const N = f.N, base = order.base;
+      let [c, k] = base.near(m.x, m.y), met = 0;
+      for (let steps = 0; k >= 0 && c > 0 && steps < 4 * N; steps++) {
+        met += extra[k];
+        const i = k % N, j = (k - i) / N;
+        let bk = -1, bc = c;
+        for (const [di, dj] of NB) {
+          const ni = i + di, nj = j + dj;
+          if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+          const nc = base.cost[nj * N + ni];
+          if (nc >= 0 && nc < bc) { bc = nc; bk = nj * N + ni; }
+        }
+        k = bk; c = bc;
+      }
+      const [plain] = base.near(m.x, m.y), [crowd] = f.near(m.x, m.y);
+      yes = crowd >= 0 && plain >= 0 && crowd + L3.crowdSave < plain + met;
+    }
+    this.routes.set(m.id, [f, yes]);
+    return yes;
+  }
+
+
+  /** The field a walker follows: a new crowd field is taken up at the walker's own tick after it is made, so a queue
+   *  peels off a few at a time instead of all at once. */
+  private fieldFor(m: Member, order: FlowOrder): FlowField {
+    if (order.field === order.base) return order.base;
+    if (order.prev && this.w.tick - order.built < m.id % L3.crowdTicks) return order.prev === order.base || this.routes.get(m.id)?.[1] !== false ? order.prev : order.base;
+    return this.takesCrowdWay(m, order) ? order.field : order.base;
   }
 
   /** How a walker is getting on (version 2): a running average of how much nearer its destination it gets each tick,
@@ -594,7 +685,7 @@ export class Lab2 {
   private stuckTicks(m: Member): number { const b = this.best.get(m.id); return b && b[0] === m.squad.flow ? this.w.tick - b[2] : 0; }
   private progress(m: Member): number {
     // (the walking distance left: its order's field where there is one, so a walk sideways to a gap still counts)
-    const w = this.w, step = m.squad.speed * DT, f = m.squad.flow ? this.orders.get(m.squad.flow)?.field : undefined;
+    const w = this.w, step = m.squad.speed * DT, f = m.squad.flow ? this.orders.get(m.squad.flow)?.base : undefined;
     // (the field measures to the nearest of the order's points, so near the end, its own point; a switch between the
     // two measures starts the average afresh)
     const c = f ? f.at(m.x, m.y) / (STRAIGHT * H) : -1, byField = c > L.progressFieldTiles, d = byField ? c : len(m.gx - m.x, m.gy - m.y);
@@ -636,7 +727,7 @@ export class Lab2 {
     // allies wedged in place (standing blocked a while); jdxdev: the seek is reduced toward those, not toward walkers
     const walls: { nx: number; ny: number; dd: number; room: number; ovx: number; ovy: number }[] = [];
     const rc = r * L.core;
-    const tiers = w.v3('v3Tiers'), myTier = tierOf(m.squad.species);
+    const tiers = w.v3Tiers(), myTier = tierOf(m.squad.species);
     for (let j = cj - cells; j <= cj + cells; j++)
       for (let i = ci - cells; i <= ci + cells; i++) {
         const cell = this.h.grid.get(j * n + i);
@@ -794,7 +885,7 @@ export class Lab2 {
     add(false);
     if (!src.length && only) add(true);
     if (!src.length) { this.attack.set(key, { tick: w.tick, field: null }); return null; }
-    const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, only ? Infinity : L.attackMaxCost);
+    const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, only ? Infinity : L.attackMaxCost, w.dev.lab2Version >= 3);
     this.attack.set(key, { tick: w.tick, field });
     return field;
   }
@@ -880,7 +971,7 @@ export class Lab2 {
     if (!enemy && aHeld !== bHeld) return aHeld ? [0, 1] : [1, 0];
     // version 3, big v small (ZeroSpace's collision tiers): between allies, the smaller one takes the whole push
     // (not inside one order arriving together: its own points are packed for its bodies, and it settles as before)
-    if (!enemy && this.w.v3('v3Tiers') && !this.sameOrder(a.squad, b.squad)) { const ta = tierOf(a.squad.species), tb = tierOf(b.squad.species); if (ta !== tb) return ta < tb ? [1, 0] : [0, 1]; }
+    if (!enemy && this.w.v3Tiers() && !this.sameOrder(a.squad, b.squad)) { const ta = tierOf(a.squad.species), tb = tierOf(b.squad.species); if (ta !== tb) return ta < tb ? [1, 0] : [0, 1]; }
     if (enemy) {
       // a fighting unit is never shoved aside by an enemy only walking (owner, 2026-12-14)
       const af = !!ma.fight && !mb.fight, bf = !!mb.fight && !ma.fight;
@@ -901,20 +992,50 @@ export class Lab2 {
    *  point, stops there too (the radius grows as more of its order arrive), so a group doesn't shove for the last
    *  places. */
   groupStop() {
-    const w = this.w, n = w.map.n;
+    const w = this.w, n = w.map.n, v3 = w.dev.lab2Version >= 3;
+    // (version 3: how many each order has, to know when most of it has arrived)
+    const size = new Map<number, number>();
+    if (v3) for (const o of w.members) if (o.squad.flow) size.set(o.squad.flow, (size.get(o.squad.flow) ?? 0) + 1);
     for (const m of w.members) {
       if (m.stopped || !m.goal || m.squad.engaged || !m.squad.flow) continue;
       const order = this.orders.get(m.squad.flow);
       if (!order) continue;
       const r = spriteRadius(m.squad.species);
+      // (version 3, the Maestros' "transitive bumping": once most of its order has arrived, a slow walker touching an
+      // arrived ally within a few tiles of its point has arrived too, instead of creeping for ever toward a point deep
+      // inside the arrived crowd, as on hills where the crowd packs against cliffs)
+      const most = v3 && order.arrived >= L3.settleShare * (size.get(order.id) ?? Infinity);
+      // (the touch it needs to an arrived ally never comes across a wall: one queuing at a gap the rest went through
+      // touches nobody that has arrived)
+      const settle = most && len(m.vx, m.vy) < L3.crowdSlow * m.squad.speed;
+      // (version 3, last: most of its order there and no nearer for a very long while, wall or not: it stops where it is
+      // rather than circle for ever; a queue at a gap clears long before)
+      if (most && this.stuckTicks(m) > L3.settleGiveUpTicks) { m.stopped = true; m.gx = m.x; m.gy = m.y; order.arrived++; continue; }
+      // (version 3: most of its order there and stuck a while, its point out of reach: it takes a free place nearby it can
+      // walk straight to, at the edge of its group, as later arrivals do in StarCraft II)
+      // (not one whose way to its point is a narrow opening, a thin line through but no room for a body: it is queuing at
+      // a gap, which clears)
+      const narrow = () => {
+        if (!lineWalkable(w.map, m.x, m.y, m.gx, m.gy, 0) || lineWalkable(w.map, m.x, m.y, m.gx, m.gy, L3.narrowRoom)) return false;
+        // (and others of its order walking round it: a queue; one alone against a cliff gets a place)
+        let q = 0;
+        for (const o of w.members) if (o !== m && o.squad.flow === m.squad.flow && o.goal && !o.stopped && dist2(o.x, o.y, m.x, m.y) < 4) q++;
+        return q >= 2;
+      };
+      if (most && this.stuckTicks(m) > L3.patienceTicks && w.tick - (this.replaced.get(m.id) ?? -1e9) > L3.patienceTicks && !narrow()) {
+        this.replaced.set(m.id, w.tick);
+        const spot = this.freePlaceNear(m);
+        if (spot) { m.gx = spot[0]; m.gy = spot[1]; this.best.delete(m.id); continue; }
+      }
       // (version 3, nobody gives up: one stuck a while beside its arrived group, its own point deep inside it, stops
       // there from further out instead of circling the group for a way in)
       const stuck = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks;
-      const stopR = r * (L.stopBase + L.stopGrow * Math.sqrt(order.arrived)) * (stuck ? L3.patienceStop : 1);
+      const stopR = settle ? Math.max(L3.settleTiles, r * (L.stopBase + L.stopGrow * Math.sqrt(order.arrived))) : r * (L.stopBase + L.stopGrow * Math.sqrt(order.arrived)) * (stuck ? L3.patienceStop : 1);
       if (dist2(m.x, m.y, m.gx, m.gy) > stopR * stopR) continue;
       // (stuck three times as long, that close to its point: it is there, wedged against a cliff or a wall, touching
       // nobody; it stops rather than press on for ever)
-      if (stuck && this.stuckTicks(m) > 3 * L3.patienceTicks) { m.stopped = true; m.gx = m.x; m.gy = m.y; order.arrived++; continue; }
+      // (version 3: not with a wall between it and its point, as when queuing at a gap: that clears)
+      if (stuck && this.stuckTicks(m) > 3 * L3.patienceTicks && (!v3 || lineWalkable(w.map, m.x, m.y, m.gx, m.gy, 0))) { m.stopped = true; m.gx = m.x; m.gy = m.y; order.arrived++; continue; }
       const ci = Math.floor(m.x), cj = Math.floor(m.y);
       let hit = false;
       for (let j = cj - 1; j <= cj + 1 && !hit; j++)
@@ -932,7 +1053,10 @@ export class Lab2 {
   }
 
   /** Forget a Pokémon that is gone. */
-  forget(id: number) { this.sight.delete(id); this.prog.delete(id); this.lanes.delete(id); this.best.delete(id); this.slotSight.delete(id); }
+  /** Version 3: Pokémon walking back to their squad (the safety recall). */
+  private returning = new Set<number>();
+
+  forget(id: number) { this.replaced.delete(id); this.routes.delete(id); this.returning.delete(id); this.sight.delete(id); this.prog.delete(id); this.lanes.delete(id); this.best.delete(id); }
 
   /** For the overlay: the order field a squad follows, and its team's attack field. */
   fieldOf(sq: Squad): FlowField | null {
