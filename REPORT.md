@@ -1,5 +1,127 @@
 # View style comparison
 
+## Pathfinding version 3 becomes the game's movement, with the owner's fixes (2026-12-22)
+
+The owner's feedback on version 3, with their answers:
+- "Some of the units walk backwards a bit and come back": seen **in fights**.
+- In the gaps, "they started moving around too late and all of the left ones move to other paths at once, so
+  suddenly the middle path is just open".
+- "I like swarm better than keep shape."
+- "Small should not push big", between different orders, as now.
+- Version 3 becomes the main movement for the **whole game** (solo, multiplayer, sandbox). Versions 1 and 2 stay
+  for emergencies. The other three version 3 rows stay as Dev rows.
+
+**Picks made permanent** (the Dev Mode rule: the picked option becomes the game's value and its row goes):
+- **Keep shape is gone:** the Walk row, its code and its numbers. Version 3 walks as Swarm.
+- **Big v small is always on in version 3:** a smaller Pokémon walks round a bigger idle one of another order
+  instead of pushing it. Its row is gone.
+
+**Version 3 is the game's movement:**
+- The defaults are now Flow bodies, Pathfinding version 3, for every mode.
+- Dev Mode → PATHFINDING → Version still offers 1 and 2. In Dev Mode → LAB, Old and the other models stay too, to
+  compare.
+- The rows In a squad, Between squads and Never give up stay, on by default.
+
+**Making it work as the whole game's movement** (the rule tests, such as hills, corners, trees, combat and recall,
+now run on version 3, and showed real faults):
+- **Field and rules disagreed at the cut corners of raised tiles.** The way-finding grid now asks each cell what the
+  movement rules say about it.
+- **Smoothed directions blended across cliff edges.** They now blend only cells it can step to.
+- **A squad's centre fell on a cliff** when the squad split round a hill. It now falls back to the member nearest
+  the old centre.
+- **Members recalled for being far from the squad walked back and then stopped for good.** Now:
+  - they walk back by the way the walking distance leads;
+  - they only walk back when not walking an order;
+  - they carry on with their order after.
+- **Late arrivals crept for ever** toward points deep inside their arrived group. Once ¾ of an order has arrived:
+  - a slow walker touching an arrived ally within 5 tiles of its point has arrived;
+  - stuck 2 s, it is given the nearest free place beside an arrived ally (the way StarCraft II's late units take the
+    edge of the group);
+  - stuck 15 s, it stops where it is.
+  - None of this happens to a Pokémon queuing at a gap with others round it, or with a wall between it and its point.
+
+**Gaps: spreading earlier and gradually** (Never give up):
+- **Before:**
+  - only Pokémon already stuck made a cell cost more;
+  - the whole crowd's way was rebuilt on the same tick;
+  - the back of the queue all became impatient together;
+  - so they left at once and the main gap emptied.
+- **Now:**
+  - each cell's cost follows a smoothed count of slow walkers on it, rising as a queue forms and falling as it clears;
+  - each order's way is rebuilt every half second on its own tick;
+  - each Pokémon takes up the new way at its own tick, and only if it saves walking;
+  - each becomes impatient at its own moment;
+  - the arrival area doesn't count as a queue;
+  - one stuck past its patience no longer also crawls from version 2's stall rule (which slows a pushed Pokémon
+    that isn't getting nearer). At the edge of a gap the others streamed through, it wasn't getting nearer because
+    it crawled, and in Choke the last few waited there 5 to 7 s.
+- **Five gaps:**
+  - The main gap (x 60, on the line to the point) and the next one (x 57) are used together from the first second.
+  - The main gap never stands empty while others still wait.
+  - Before, the main gap's flow dropped to 1 and then 0 a second, 3 s in, when the queue left for the other gaps
+    together.
+- **For the owner to judge:** the far three gaps (6 to 12 tiles' detour) are no longer used, with normal or bigger
+  squads. Everyone arrives sooner anyway (8.8 s against 13.9 s).
+
+**Fights: walking backwards and back.**
+- **Cause:** a new measure counts a fighter stepping clearly back from its target for a quarter second or more, then
+  toward it again. In 20 v 20 that happened hundreds of times, in version 2 as well. Traced tick by tick, nearly all
+  of it was the "go round" way: to reach a free place beside an enemy, it led a Pokémon back round its own fighting
+  allies, and it came back when a nearer place freed up.
+- **Fix:** going round its allies, a Pokémon's step never goes back from its target. It slides sideways along them,
+  or waits where the only way round is straight back. Where the ground needs it (stairs up to a cliff), it still
+  walks the way round.
+
+Measured with `scripts/lab/compare.ts` (30 s each, the same seed):
+
+| Scene | Measure | Version 2 | Version 3 before | Version 3 now |
+| --- | --- | --- | --- | --- |
+| 20 v 20 | back-and-back, fighting | 307, 65 % | 247, 68 % | 0, 72 % |
+| 40 v 40 | the same | 252, 40 % | 93, 39 % | 1, 39 % |
+| Surround | back-and-back, fighting, wrapped | 85, 52 %, 98 % | 60, 51 %, 81 % | 0, 57 %, 82 % |
+| Retreat | back-and-back, fighting | 66, 67 % | 104, 70 % | 0, 71 % |
+| Ranged | reversals a second | 3.8 | 3.8 | 0.4 |
+| Five gaps | arrival, left behind, main gap empty | never, 3, 0 s | 13.9 s, 0, 2 s | 8.8 s, 0, 0 s |
+| Choke | arrival | 16.4 s | 15.7 s | 14.8 s |
+| Head-on | arrival, jammed | 11.9 s, 16 % | 10.9 s, 10 % | 10.0 s, 7 % |
+| Cross | arrival, jammed | 13.5 s, 5 % | 11.9 s, 2 % | 11.9 s, 2 % |
+| Army | arrival | 8.9 s | 8.8 s | 8.8 s |
+
+With bigger squads (5-3-1-1):
+- **Fights:** back-and-back is 0 or 1 in every fight scene (version 2: 54 to 198).
+- **Fighting share:**
+  - 20 v 20: 58 % (version 2: 59 %);
+  - 40 v 40: 32 % (version 2: 36 %, version 3 before: 35 %);
+  - Surround: 29 % (version 2: 27 %).
+  - Some now wait behind their allies where they used to walk back round them. Run to run, the fight scenes vary by
+    a few percent, and over all eight fight runs fighting share is the same as before the fix (52 to 53 %).
+- **Five gaps:** everyone arrives in 9.1 s, and the main gap is never empty (version 2: 6 left behind; version 3
+  before: 12.5 s).
+- **Head-on:** 13.0 s (version 2: 1 left behind; version 3 before: 18.1 s).
+- **Choke:** 14.4 s (version 2: 15.8 s; version 3 before: 17.9 s).
+- **Cross:** 14.2 s (version 2: 15.1 s).
+
+**Cost:** the normal map, 100 squads spawned (about 375 Pokémon), moving and then attack-moving:
+
+| Model | ms a tick (average) | worst tick |
+| --- | --- | --- |
+| Old (round 4) | 4.5 | 100 |
+| Version 2 | 14.6 | 640 |
+| Version 3 | 16 to 17 | about 200 |
+
+- Measured on this machine. Today's runs are slower than earlier ones, so compare within the table.
+- Version 3's worst ticks are the moments an order is given to every squad.
+- Finding free places for late arrivals cost 8 ms a call at first. It now looks only beside arrived allies (0.08 ms).
+
+**Tests changed, and why:**
+- **Removed:** Keep shape's tests and the tier row's on/off.
+- **New:**
+  - fights (20 v 20, Surround) don't walk back and back;
+  - Five gaps gets everyone through, and the main gap never stands empty while others wait.
+- **Hills, corners, trees, combat:** the arrival checks for Flow use its own arrival (members stopped near their
+  points) instead of the old model's exact squad slots.
+- **Determinism:** the time limit is 40 s (was 20 s), since its long games of 100+ squads now run on version 3.
+
 ## Pathfinding version 3: Pokémon that don't interrupt each other (2026-12-22)
 
 The owner's asks:

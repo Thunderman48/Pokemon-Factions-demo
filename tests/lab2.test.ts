@@ -310,4 +310,29 @@ describe('Pathfinding version 3', () => {
     expect(a.mainIdle).toBeLessThanOrEqual(1); // (one quiet second at the tail, as the last few go through, at most)
   }, 60000);
 
+  // owner, 2026-12-22: "some of the units walk backwards a bit and come back", in fights. A back-and-back is a fighter
+  // stepping clearly back from its own target (over a quarter of its step along the line to it) for 5 ticks or more,
+  // then clearly toward it again; version 2 does it hundreds of times in 20 v 20 (scripts/lab/compare.ts, bnb)
+  const backAndBack = (id: string, dev: Partial<Record<DevKey, string | number>>) => {
+    const m = run(id, dev), w = m.world as World & { motion: Map<number, { mx: number; my: number }> };
+    const runs = new Map<number, number>();
+    let n = 0;
+    for (let t = 0; t < 600; t++) {
+      m.step();
+      for (const p of w.members) {
+        if (!p.squad.engaged) continue;
+        const e = w.memberById.get(p.targetId), mo = w.motion.get(p.id);
+        if (!e || !mo || Math.hypot(mo.mx, mo.my) <= 0.25 * p.squad.speed / DATA.engine.tickRate) continue;
+        const c = (mo.mx * (e.x - p.x) + mo.my * (e.y - p.y)) / (Math.hypot(mo.mx, mo.my) * Math.hypot(e.x - p.x, e.y - p.y) || 1);
+        if (c < -0.25) runs.set(p.id, (runs.get(p.id) ?? 0) + 1);
+        else if (c > 0.25) { if ((runs.get(p.id) ?? 0) >= 5) n++; runs.set(p.id, 0); }
+      }
+    }
+    return n;
+  };
+  test.each(['v20', 'surround'])('fights (%s): nobody walks back from its target and comes again; going round it slides sideways or waits', (id) => {
+    const two = backAndBack(id, { lab2Version: 2 }), three = backAndBack(id, v3());
+    expect(two).toBeGreaterThan(20);
+    expect(three).toBeLessThanOrEqual(2);
+  }, 60000);
 });

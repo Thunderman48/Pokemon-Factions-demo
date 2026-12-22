@@ -7,6 +7,8 @@
 //   fight     share of the army attacking once in contact   stand    share of fighting time spent standing, not attacking
 //   wrapped   surround: share of the big enemies attacked from all round (no gap over half the circle)
 //   away      Pokémon that visibly walked away from their own target for half a second
+//   bnb       back-and-back: times a fighter walked away from its target for a quarter second or more and then toward it
+//             again (owner, 2026-12-22: "some of the units walk backwards a bit and come back")
 // Pathfinding version 3 (owner, 2026-12-22: "units that don't interrupt each other"):
 //   cross     squad-mates whose straight lines to their own points cross, right after the order (pairs)
 //   jam       share of walking time spent nearly stopped against a Pokémon of another order
@@ -53,6 +55,8 @@ for (const id of scenes) {
   let walkT = 0, slowT = 0, stops = 0, deep = 0, mt = 0, flips = 0, arrive = -1, fightT = 0, standT = 0, atkSum = 0, atkN = 0;
   const spacing: number[] = [], rest: number[] = [];
   const moving = new Map<number, boolean>(), last = new Map<number, [number, number]>(), still = new Map<number, number>(), away = new Map<number, number>(), awayIds = new Set<number>();
+  const awayRun = new Map<number, number>();
+  let bnb = 0;
   const through = new Set<number>(); let thru90 = -1;
   let wrapSum = 0, wrapN = 0, contact = -1;
   // version 3's measures
@@ -121,6 +125,13 @@ for (const id of scenes) {
         const b = back ? (away.get(p.id) ?? 0) + 1 : 0;
         away.set(p.id, b);
         if (b >= 10) awayIds.add(p.id);
+        // (clearly back or toward: more than a quarter of the step along the line to its target; sliding round sideways
+        // is neither)
+        const cosT = e && q ? (q.mx * (e.x - p.x) + q.my * (e.y - p.y)) / (Math.hypot(q.mx, q.my) * Math.hypot(e.x - p.x, e.y - p.y) || 1) : 0;
+        const moving = !!e && !!q && Math.hypot(q.mx, q.my) > 0.25 * full;
+        const toward = moving && cosT > 0.25, clearlyBack = moving && cosT < -0.25;
+        if (clearlyBack) awayRun.set(p.id, (awayRun.get(p.id) ?? 0) + 1);
+        else if (toward) { if ((awayRun.get(p.id) ?? 0) >= 5) bnb++; awayRun.set(p.id, 0); }
       }
       if (p.atk) atkNow++;
       if (id === 'choke' && p.x > 41) through.add(p.id);
@@ -149,7 +160,7 @@ for (const id of scenes) {
   if (!fightScene) out.push(`arrive ${arrive < 0 ? 'never' : (arrive / 20).toFixed(1) + 's'}`);
   out.push(`deep ${pct(deep / Math.max(1, mt))}`, `rev/s ${(flips / (ticks / 20)).toFixed(1)}`);
   if (id === 'choke') out.push(`thru/s ${thru90 < 0 ? `${through.size}/${w.members.length} by end` : ((0.9 * w.members.length) / (thru90 / 20)).toFixed(2)}`);
-  if (fightScene) out.push(`fight ${pct(atkSum / Math.max(1, atkN))}`, `stand ${pct(standT / Math.max(1, fightT))}`, `away ${awayIds.size}`);
+  if (fightScene) out.push(`fight ${pct(atkSum / Math.max(1, atkN))}`, `stand ${pct(standT / Math.max(1, fightT))}`, `away ${awayIds.size}`, `bnb ${bnb}`);
   if (id === 'surround') out.push(`wrapped ${pct(wrapSum / Math.max(1, wrapN))}`);
   if (crossPairs >= 0) out.push(`cross ${crossPairs}`);
   if (walkT) out.push(`jam ${pct(jamT / walkT)}`);

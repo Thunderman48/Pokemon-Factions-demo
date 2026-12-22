@@ -499,7 +499,7 @@ export const en = {
       lab2Version: 'Pathfinding version 1 is the first flow model as the owner approved it (2026-12-16); version 2 adds direct attack orders that go round from any distance, and the fixes since; version 3 (2026-12-22) is version 2 with the rows below, so Pokémon don\'t interrupt each other',
       v3Squad: 'Version 3, inside a squad (Kinetik 2026\'s fluid sort): each member\'s own point is picked front-to-back and left-to-right like its place now, so squad-mates\' paths don\'t cross',
       v3Squads: 'Version 3, between squads (Silver\'s cooperative pathfinding, lightened): walkers mark where they will be in the next second; one about to meet another squad\'s walkers takes a lane beside them, turning the same side, or eases off to let the squad with the turn go first',
-      v3Patience: 'Version 3, nobody gives up: where Pokémon stand stuck costs more on the way, so a crowd spreads over every gap; one stuck a while takes another way instead of standing',
+      v3Patience: 'Version 3, nobody gives up: where Pokémon crowd and slow down costs more on the way, a little more each moment, so a queue spreads over the other gaps a few at a time and the busiest one stays in use; one stuck a while takes another way instead of standing, and the last ones settle at the edge of their group',
       sc2GroupWalk: 'How Pokémon ordered together walk: each squad on its own path from where it is; squad-mates drawn closer while walking; or the whole group walking as one packed ball, the shape it stands in at the end',
     } as Record<string, string>,
     optionLong: {

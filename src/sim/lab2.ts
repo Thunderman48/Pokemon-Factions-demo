@@ -352,33 +352,37 @@ export class Lab2 {
   /** Version 3: when each walker was last given a new place (it gets one at most every patience time). */
   private replaced = new Map<number, number>();
 
-  /** Version 3: the nearest free place to a walker (rings outward, within settleTiles) on its own ground, that it can
-   *  walk straight to, beside an arrived ally of its order, where its body touches no one standing or arrived; null if
-   *  none. */
+  /** Version 3: the nearest free place to a walker within settleTiles, beside an arrived ally of its order (the 8
+   *  places round each such ally, just outside their soft spaces), on its own ground, where its body touches no one
+   *  standing or arrived, and that it can walk straight to; null if none. */
   private freePlaceNear(m: Member): [number, number] | null {
     const w = this.w, map = w.map, n = map.n, r = spriteRadius(m.squad.species), rc = r * L.core;
     const [mi, mj] = map.tileAt(m.x, m.y), conn = map.conn(mi, mj);
-    const step = r * 0.5;
-    for (let ring = 1; ring * step <= L3.settleTiles; ring++) {
-      const count = 6 * ring;
-      for (let k = 0; k < count; k++) {
-        const a = (k / count) * TAU, px = m.x + cos(a) * step * ring, py = m.y + sin(a) * step * ring;
-        if (px < rc || py < rc || px >= n - rc || py >= n - rc) continue;
-        const [ti, tj] = map.tileAt(px, py);
-        if (!map.walkable(ti, tj) || (map.conn(ti, tj) & conn) === 0 || !lineWalkable(map, m.x, m.y, px, py, rc)) continue;
-        // (free, and beside an arrived ally of its order: at the edge of its group, never short of a wall or gap the
-        // group went through)
-        let free = true, beside = false;
-        for (let j = Math.floor(py) - 1; j <= Math.floor(py) + 1 && free; j++)
-          for (let i = Math.floor(px) - 1; i <= Math.floor(px) + 1 && free; i++)
-            for (const o of this.h.grid.get(j * n + i) ?? []) {
-              if (o === m || (!o.stopped && o.goal)) continue;
-              const ro = spriteRadius(o.squad.species), rr = (r + ro) * L.space, d2 = dist2(o.x, o.y, px, py);
-              if (d2 < rr * rr) { free = false; break; }
-              if (o.stopped && o.squad.flow === m.squad.flow && d2 <= rr * L.touch * rr * L.touch) beside = true;
-            }
-        if (free && beside) return [px, py];
-      }
+    const reach = L3.settleTiles, cand: [number, number, number][] = [];
+    for (let j = Math.floor(m.y - reach); j <= Math.floor(m.y + reach); j++)
+      for (let i = Math.floor(m.x - reach); i <= Math.floor(m.x + reach); i++)
+        for (const a of this.h.grid.get(j * n + i) ?? []) {
+          if (a === m || !a.stopped || a.squad.flow !== m.squad.flow || dist2(a.x, a.y, m.x, m.y) > reach * reach) continue;
+          const d = (r + spriteRadius(a.squad.species)) * L.space * 1.02;
+          for (let k = 0; k < 8; k++) {
+            const px = a.x + cos((k / 8) * TAU) * d, py = a.y + sin((k / 8) * TAU) * d;
+            cand.push([dist2(px, py, m.x, m.y), px, py]);
+          }
+        }
+    cand.sort((a, b) => a[0] - b[0]);
+    for (const [, px, py] of cand) {
+      if (px < rc || py < rc || px >= n - rc || py >= n - rc) continue;
+      const [ti, tj] = map.tileAt(px, py);
+      if (!map.walkable(ti, tj) || (map.conn(ti, tj) & conn) === 0) continue;
+      let free = true;
+      for (let j = Math.floor(py) - 1; j <= Math.floor(py) + 1 && free; j++)
+        for (let i = Math.floor(px) - 1; i <= Math.floor(px) + 1 && free; i++)
+          for (const o of this.h.grid.get(j * n + i) ?? []) {
+            if (o === m || (!o.stopped && o.goal)) continue;
+            const rr = (r + spriteRadius(o.squad.species)) * L.space;
+            if (dist2(o.x, o.y, px, py) < rr * rr) { free = false; break; }
+          }
+      if (free && lineWalkable(map, m.x, m.y, px, py, rc)) return [px, py];
     }
     return null;
   }
@@ -408,6 +412,7 @@ export class Lab2 {
     const swinging = m.atkStart >= 0 && w.tick < m.atkStart + h.swingTicks(m);
     let attacking = false, chase: Member | null = null, wantX = 0, wantY = 0, want = false, walk = false, targetId = 0;
     let order: FlowOrder | undefined;
+    let open = false;
 
     // version 3, the safety recall (owner, 2026-12-12): one too far from its squad stops fighting and walks back to it,
     // the way the walking distance leads (it is recalled if still that far after 5 s)
@@ -446,9 +451,24 @@ export class Lab2 {
           if (m.cooldown <= 0 && m.hitTick < w.tick) h.startAttack(m, e);
         } else if (!hold) {
           chase = e;
-          if (way) { wantX = way[0]; wantY = way[1]; }
-          else { const dx = e.x - m.x, dy = e.y - m.y, dd = len(dx, dy) || 1e-6; wantX = dx / dd; wantY = dy / dd; }
+          const dx = e.x - m.x, dy = e.y - m.y, dd = len(dx, dy) || 1e-6;
           want = true;
+          if (way) {
+            wantX = way[0]; wantY = way[1];
+            // version 3 (owner, 2026-12-22: "some of the units walk backwards a bit and come back", in fights): going
+            // round its allies to a free place, it never heads back from its target; it slides along them sideways,
+            // and where the only way round is straight back it waits for a place nearer to free up
+            // (round bodies only: where the ground between needs it, as up stairs to a cliff, it walks the way round)
+            if (w.dev.lab2Version >= 3 && (open = lineWalkable(w.map, m.x, m.y, e.x, e.y, r * L.core))) {
+              const b = wantX * (dx / dd) + wantY * (dy / dd);
+              if (b < 0) {
+                wantX -= b * (dx / dd); wantY -= b * (dy / dd);
+                const sl = len(wantX, wantY);
+                if (sl < L3.roundSideMin) want = false;
+                else { wantX /= sl; wantY /= sl; }
+              }
+            }
+          } else { wantX = dx / dd; wantY = dy / dd; }
         }
       }
     } else if (m.goal && !m.stopped) {
@@ -483,7 +503,12 @@ export class Lab2 {
       // version 2: a walker that is being pushed and has stopped getting closer to its point (the crowd ahead has
       // stalled) slows right down instead of shoving on; one still getting there, as through a gap, or walking freely,
       // keeps its speed
-      if (walk && w.dev.lab2Version >= 2) { const pr = this.progress(m); if (m.pressure > L.stallPressure) speed *= pr; }
+      // (version 3: not one stuck past its patience: it would crawl at the edge of a gap the others stream through, not
+      // getting nearer because it crawls)
+      if (walk && w.dev.lab2Version >= 2) {
+        const pr = this.progress(m);
+        if (m.pressure > L.stallPressure && !(w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks)) speed *= pr;
+      }
       // arrival: slowing within two bodies of its own point (Detour)
       if (walk) { const gl = len(m.gx - m.x, m.gy - m.y); speed *= Math.max(L.arriveMinSpeed, Math.min(1, gl / (2 * r))); }
       // version 3, between squads: a lane past the walkers of other orders coming its way
@@ -496,6 +521,11 @@ export class Lab2 {
     const al = len(ax, ay);
     if (al > most) { ax *= most / al; ay *= most / al; }
     vx = stand ? 0 : m.vx + ax; vy = stand ? 0 : m.vy + ay;
+    // (version 3: nor does its step, whatever its steering round others or its turning made of it)
+    if (chase && open && !stand && w.dev.lab2Version >= 3) {
+      const dx = chase.x - m.x, dy = chase.y - m.y, dd = len(dx, dy) || 1e-6, b = (vx * dx + vy * dy) / dd;
+      if (b < 0) { vx -= (b * dx) / dd; vy -= (b * dy) / dd; }
+    }
     const moved = h.tryMove(m, vx * DT, vy * DT);
     m.vx = moved.x / DT; m.vy = moved.y / DT;
     m.atk = attacking || swinging;
