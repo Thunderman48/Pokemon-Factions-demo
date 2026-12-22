@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { DATA } from '../src/data';
 import { startLabScene } from '../src/dev/labRun';
 import { LAB_SCENES } from '../src/dev/labScenes';
+import { spriteRadius } from '../src/sim/collide';
 import { coreOf, FlowField } from '../src/sim/lab2';
 import { hashWorld } from '../src/sim/hash';
 import { Match } from '../src/sim/match';
@@ -330,9 +331,39 @@ describe('Pathfinding version 3', () => {
     }
     return n;
   };
-  test.each(['v20', 'surround'])('fights (%s): nobody walks back from its target and comes again; going round it slides sideways or waits', (id) => {
+  // (owner, 2026-12-22, later: "not wait when there is room": a Pokémon walks round to a free place even when that
+  // starts with a step back, and keeps it, so it no longer turns back halfway; what is left is the walks round)
+  test.each(['v20', 'surround'])('fights (%s): far less walking back and coming again than version 2', (id) => {
     const two = backAndBack(id, { lab2Version: 2 }), three = backAndBack(id, v3());
     expect(two).toBeGreaterThan(20);
-    expect(three).toBeLessThanOrEqual(2);
+    expect(three).toBeLessThan(two);
   }, 60000);
+
+  // owner, 2026-12-22: two long rows told to fight with a box attack should feel like a zergling rush
+  const lineFight = (dev: Partial<Record<DevKey, string | number>>) => {
+    const m = run('line', dev), w = m.world as World & { motion: Map<number, { mx: number; my: number }> };
+    const last = new Map<number, number>();
+    let passby = 0, switches = 0;
+    for (let t = 0; t < 400; t++) {
+      m.step();
+      for (const p of w.members) {
+        const o = p.squad.order, boxed = o?.type === 'attackList' ? new Set(o.targets) : null, mo = w.motion.get(p.id);
+        const rp = spriteRadius(p.squad.species);
+        if (!p.atk && mo && Math.hypot(mo.mx, mo.my) > 0.25 * p.squad.speed / DATA.engine.tickRate
+          && w.members.some((e) => e.squad.team !== p.squad.team && (!boxed || boxed.has(e.squad.id)) && Math.hypot(e.x - p.x, e.y - p.y) <= (rp + spriteRadius(e.squad.species)) * 1.1)) passby++;
+        const lt = last.get(p.id) ?? 0;
+        if (p.targetId && lt && p.targetId !== lt) switches++;
+        if (p.targetId) last.set(p.id, p.targetId);
+      }
+    }
+    return { passby, switches };
+  };
+  // (walking past: Pokémon-ticks walking, not attacking, while touching a boxed enemy; before this round version 3 did
+  // it about 360 times in the scene's 25 s, sliding sideways past enemies; most of what is left is the safety recall
+  // walking one back to its squad)
+  test('line rush (box attack): few walk past a boxed enemy they touch, and targets change less than half as often as version 2', () => {
+    const two = lineFight({ lab2Version: 2 }), three = lineFight(v3());
+    expect(three.passby).toBeLessThan(120);
+    expect(three.switches).toBeLessThan(two.switches / 2);
+  }, 90000);
 });

@@ -1,5 +1,127 @@
 # View style comparison
 
+## Line fights like a zergling rush, going round when there's room, and breaking away (2026-12-22)
+
+The owner's feedback, with their answers:
+- Two long rows told to fight should feel like a zergling rush. Instead they moved left and right a lot, and after
+  meeting they walked past an enemy next to them to go for a farther one. The owner used **box attack**, the order
+  they expect to use most.
+- In Choke, a single Pokémon sometimes breaks away from its squad: "a very bit less", not gone.
+- "Not wait when there is room, only when there isn't. How does StarCraft or other RTS do it?"
+
+Answers:
+- Box attack: each Pokémon takes the nearest of all the boxed enemies.
+- An Attack order (right-click one squad) stays on that one squad, like StarCraft.
+- Going round when there's room: yes, the StarCraft II / Warcraft III way.
+- Break away: options in Dev Mode for the owner to pick.
+
+**How StarCraft II and Warcraft III handle waiting:**
+- A melee unit given a target walks to it by a path that ignores moving units and goes round units standing still,
+  such as those already attacking. If there is room beside its target, it goes there, even if the way starts
+  backwards round its own army.
+- It keeps that way, so it doesn't turn back halfway.
+- An enemy that comes into its range takes over.
+- It only stands and waits when nothing can be reached. Then it keeps trying, and attack-move units pick another
+  target.
+- What gave the "back and forth" here was the following each tick: the field to the nearest free place moved every
+  time a place freed up, so a Pokémon kept changing its mind.
+
+**New scenes** (LAB and PATHFINDING tabs):
+- **Line rush:** 16 melee squads in a row on each side, each side box-attacking all the other side.
+- **Line (A-move):** the same rows with attack-move, to compare.
+
+**New measures** (`scripts/lab/compare.ts`):
+- `side`: sideways walking over forward walking before the rows meet.
+- `shuffle`: sideways walking of Pokémon not attacking, after contact (tiles a second).
+- `passby`: ticks a Pokémon walks, not attacking, while touching an enemy it may attack.
+- `switch`: target changes per Pokémon per 10 s.
+- `seed=`: starts each squad up to a quarter tile off its place. In these fights nobody faints, so random attack
+  timings don't change any walking, and the scenes are otherwise the same every run. Small differences grow, so
+  results are averaged over 4 starts.
+
+**What changed:**
+- **Box attack:**
+  - Each Pokémon takes the nearest enemy of every boxed squad still standing, not only the one boxed squad its own
+    squad walks to.
+  - Enemies outside the box are still left alone until the boxed ones are gone.
+  - The attack field for a box attack leads to free places round all the boxed squads.
+  - This applies to every movement model.
+- **An enemy in reach comes first, at once** (version 3). A Pokémon not attacking an enemy in its reach takes the
+  nearest enemy it may attack that is in its reach, at once, instead of at the next target check or after the one it
+  was going round to.
+- **Going round when there's room** (version 3; this replaces last round's "never step back, slide sideways or wait"):
+  - A melee Pokémon not in reach takes the free place its team's attack field leads it to, holds it so no ally takes
+    the same place, and walks there, straight where it can.
+  - It keeps the place until:
+    - an ally holding ground stands on it;
+    - as many as fit round that enemy are attacking it;
+    - the enemy is gone;
+    - an enemy comes into its reach.
+  - With no free place within the go-round budget (lab2 reach, 8 tiles), it waits.
+- **Break away** (Dev Mode → PATHFINDING, row "Break away", session only):
+  - **Now:** as it is.
+  - **A bit less:** a walking Pokémon more than 1.5 tiles from its walking squad-mates, with nothing in the way,
+    leans toward them (0.6 of its heading).
+
+**Results, version 3, averaged over 4 starts:**
+
+| Scene | Measure | Version 2 | Version 3, last round | Version 3 now |
+| --- | --- | --- | --- | --- |
+| Line rush | walking past a touching enemy | 75 | 363 | 38 |
+| Line rush | sideways before meeting | 0.27 | 0.29 | 0.14 |
+| Line rush | target changes per Pokémon per 10 s | 2.9 | 2.5 | 1.4 |
+| Line rush | sideways shuffling after meeting (tiles/s) | 1.21 | 0.68 | 0.66 |
+| Line rush | fighting share | 74 % | 75 % | 70 % |
+| 20 v 20 | fighting share, target changes | 62 %, 4.2 | 68 %, 3.9 | 60 %, 2.8 |
+| 40 v 40 | fighting share | | 37 % | 36 % |
+| Surround | fighting share, wrapped | | 50 %, 73 % | 48 %, 72 % |
+
+With bigger squads (5-3-1-1), Line rush:
+- walking past: 42;
+- sideways: 0.14;
+- target changes: 1.4;
+- fighting: 74 %.
+
+**For the owner to judge:**
+- **Fighting share:** somewhat lower where crowds are deep (20 v 20: 60 % against 68 % last round), because a
+  Pokémon now waits when every place it could reach is held, as asked.
+- **Back-and-back:** the count is back up (58 in Line rush, 96 in 20 v 20; version 2: 130 and 161). Most of these
+  are now walks round to a held place: the way starts backwards and comes forward again.
+- **Tried and dropped:**
+  - letting a held place go when its holder stands blocked for a while: more fighting, but the shuffling and target
+    changes came back;
+  - keeping places only near their holder, with closer Pokémon taking places over: in between on everything.
+- **Break away is hard to change by much.** The lone ones I traced were pushed along the wall just beside the gap,
+  flicking between the crowd's way and the plain way until they were far enough along that going round won. Things
+  tried that made no clear difference (within run-to-run noise over 12 starts):
+  - a larger saving needed to leave;
+  - squad-mates having to agree;
+  - staying when near the front of the queue;
+  - sticking to a choice;
+  - longer patience.
+
+  The squad lean is the only one that helped: about 7 to 9 % less time spent over 4 tiles from squad-mates with
+  normal and bigger squads, Choke 0.5 s faster, and Cross 0.7 s slower. Stronger leans (0.8, 1.0) spread squads
+  more, not less, so there is no "Less" option.
+- **The safety recall still walks a Pokémon past enemies.** About 8 of 112 in Line rush get more than 8 tiles from
+  their squad, and the owner's rule (2026-12-12) sends them walking back. Most of the walking past that is left is
+  this.
+- **Retreat:** walking past is high (228). These are the chasers running alongside enemies that are fleeing under
+  Move only.
+
+**Cost:** the normal map with about 378 Pokémon: 11.4 ms a tick, worst 146 ms (this machine, today).
+
+**Tests changed, and why:**
+- **Fights (20 v 20, Surround):** "at most 2 back-and-backs" became "fewer than version 2", since walking round
+  when there's room was asked for.
+- **New:**
+  - Line rush: few walk past a boxed enemy they touch, and targets change less than half as often as version 2;
+  - box attack: a squad's members take both boxed squads and never the unboxed one.
+- **Auto-attack:** the second enemy now arrives while the squad is still walking (0.25 s, was 1 s). One already
+  attacking an enemy in its reach keeps it, as in StarCraft II, and with places taken quicker all four were already
+  attacking at 1 s.
+- **Lab check:** 29 scenes (was 27).
+
 ## Pathfinding version 3 becomes the game's movement, with the owner's fixes (2026-12-22)
 
 The owner's feedback on version 3, with their answers:

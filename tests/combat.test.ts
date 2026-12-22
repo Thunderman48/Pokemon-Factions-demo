@@ -197,7 +197,8 @@ describe('auto-attack', () => {
     const a = spawn(m.world, 'eevee', 0, 10, 10);
     const far = spawn(m.world, 'kangaskhan', 1, 13, 10);
     far.hp = 1e9;
-    run(m, 1);
+    // (a quarter second: still on their way; one already attacking an enemy in its reach keeps it, as in StarCraft II)
+    run(m, 0.25);
     expect(a.members.every((q) => far.members.some((e) => e.id === q.targetId))).toBe(true);
     // a second enemy walks right up to the squad: the members turn to it
     const near = spawn(m.world, 'kangaskhan', 1, 10.6, 10.6);
@@ -214,6 +215,19 @@ describe('auto-attack', () => {
     cmd(m, 0, { t: 'attack', squads: [a.id], target: target.id });
     run(m, 2);
     expect(a.members.every((q) => !q.targetId || target.members.some((e) => e.id === q.targetId))).toBe(true);
+  });
+
+  test('box attack: each member takes the nearest of every boxed enemy, not only those of the squad its own squad walks to (owner, 2026-12-22)', () => {
+    const m = new Match(field(), 13);
+    const a = spawn(m.world, 'rattata', 0, 10, 10);
+    // x: straight ahead; y: just below, nearer to the members on the lower side; other: behind, not boxed
+    const x = spawn(m.world, 'kangaskhan', 1, 12, 10), y = spawn(m.world, 'kangaskhan', 1, 10, 12.6), other = spawn(m.world, 'kangaskhan', 1, 8, 10);
+    x.hp = y.hp = other.hp = 1e9;
+    cmd(m, 0, { t: 'attackList', squads: [a.id], targets: [x.id, y.id] });
+    run(m, 0.5);
+    const of = (id: number) => m.world.memberById.get(id)?.squad.id;
+    // (its members go for both boxed squads, whichever its squad walks to, and never for the squad outside the box)
+    expect(new Set(a.members.map((q) => of(q.targetId)))).toEqual(new Set([x.id, y.id]));
   });
 
   test('hold position never moves', () => {

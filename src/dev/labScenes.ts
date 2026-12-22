@@ -5,16 +5,19 @@
 
 export type LabSceneId = 'walk' | 'gap' | 'army' | 'push' | 'v4' | 'v4v2' | 'v20' | 'ranged' | 'corner' | 'forest' | 'sizes' | 'charge' | 'late'
   | 'retreat' | 'shove' | 'ambush' | 'crowd' | 'v40' | 'choke' | 'cross' | 'surround' | 'order'
-  | 'headon' | 'gaps' | 'past' | 'behind' | 'turn';
+  | 'headon' | 'gaps' | 'past' | 'behind' | 'turn' | 'line' | 'lineA';
 
 export interface LabSquad { sp: string; team: number; x: number; y: number }
 export interface LabOrder {
   team: number;
   /** Indices into the scene's squads; all of that team's when left out. */
   who?: number[];
-  t: 'move' | 'moveOnly' | 'attackMove' | 'hold' | 'attack';
+  t: 'move' | 'moveOnly' | 'attackMove' | 'hold' | 'attack' | 'attackList';
   /** For 'attack': the index of the scene squad to attack. */
   target?: number;
+  /** For 'attackList' (a box attack): the indices of the scene squads boxed; every squad of the other teams when left
+   *  out. */
+  targets?: number[];
   /** Where to (not used by Hold). */
   x: number;
   y: number;
@@ -251,6 +254,30 @@ export const LAB_SCENES: LabScene[] = [
     squads: Array.from({ length: 12 }, (_, k) => ({ sp: KINDS[k % 5], team: 0, x: 29 + (k % 4) * 2.6, y: 22 + Math.floor(k / 4) * 2.6 })),
     orders: [{ team: 0, t: 'move', x: 47, y: 15 }],
     cam: { x: 40, y: 20, zoom: 1.1 },
+  },
+  // owner, 2026-12-22: two long straight rows told to fight should feel like a zergling rush, everyone running at the
+  // enemy across from it and fighting whatever it meets, not drifting left and right or walking past an enemy beside it.
+  // Box attack (a box dragged over every enemy squad), the order the owner uses most
+  {
+    id: 'line',
+    squads: [
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: MELEE[k % 4], team: 0, x: 4 + k * 2.3, y: 27 })),
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: MELEE[(k + 2) % 4], team: 1, x: 4 + k * 2.3, y: 41 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackList', x: 0, y: 0 }, { team: 1, t: 'attackList', x: 0, y: 0 }],
+    cam: { x: 21.25, y: 34, zoom: 0.9 },
+  },
+  // the same rows with attack-move across to the other row, to compare
+  {
+    id: 'lineA',
+    squads: [
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: MELEE[k % 4], team: 0, x: 4 + k * 2.3, y: 27 })),
+      ...Array.from({ length: 16 }, (_, k) => ({ sp: MELEE[(k + 2) % 4], team: 1, x: 4 + k * 2.3, y: 41 })),
+    ],
+    tough: true,
+    orders: [{ team: 0, t: 'attackMove', x: 21.25, y: 41 }, { team: 1, t: 'attackMove', x: 21.25, y: 27 }],
+    cam: { x: 21.25, y: 34, zoom: 0.9 },
   },
 ];
 

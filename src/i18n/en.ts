@@ -390,6 +390,7 @@ export const en = {
       walk: 'Walk', gap: 'Gap', army: 'Army (40)', push: 'Push', v4: '4 v 4', v4v2: '4 v 2', v20: '20 v 20',
       ranged: 'Ranged', corner: 'Corner', forest: 'Forest', sizes: 'Sizes', charge: 'Charge', late: 'Late arrival', retreat: 'Retreat', shove: 'Shove', ambush: 'Ambush', crowd: 'Crowd move', v40: '40 v 40', choke: 'Choke', cross: 'Cross', surround: 'Surround', order: 'Order attack',
       headon: 'Head-on', gaps: 'Five gaps', past: 'Past big ones', behind: 'Melee behind ranged', turn: 'Turn',
+      line: 'Line rush', lineA: 'Line (A-move)',
     } as Record<string, string>,
     scenesLong: {
       walk: 'One squad walks 14 tiles across open ground',
@@ -419,6 +420,8 @@ export const en = {
       past: 'Small Pokémon walk past big idle allies: the big ones should stay where they are',
       behind: 'Melee squads arrive behind Porygon already shooting a held enemy line: they should go round them, not push them into the enemy',
       turn: 'A big group walks round the end of the rock wall: does it turn as one, or string out into a line of ants?',
+      line: 'A long row of melee squads on each side, each box-attacking all the other side: they should run straight at the enemy and fight whatever they meet, like a zergling rush, not drift left and right or walk past an enemy beside them',
+      lineA: 'The same two rows with attack-move across to the other row, to compare with the box attack',
     } as Record<string, string>,
     ab: 'OLD / NEW',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -450,6 +453,8 @@ export const en = {
       past: 'Big ones stay put',
       behind: 'Melee round ranged',
       turn: 'Turning as one',
+      line: 'Two rows, box attack',
+      lineA: 'Two rows, attack-move',
     } as Record<string, string>,
     rowShort: {
       bodies: 'How solid bodies are',
@@ -475,6 +480,7 @@ export const en = {
       v3Squad: 'v3: squad-mates never cross paths',
       v3Squads: 'v3: squads see each other coming',
       v3Patience: 'v3: nobody gives up',
+      v3BreakAway: 'v3: one leaving its squad',
     } as Record<string, string>,
     abNote: 'Each switch applies at once; restart (↺) to watch the scene from the start with it. Pathfinding is the game\'s movement; Old is round 4\'s.',
     switchLong: {
@@ -500,6 +506,7 @@ export const en = {
       v3Squad: 'Version 3, inside a squad (Kinetik 2026\'s fluid sort): each member\'s own point is picked front-to-back and left-to-right like its place now, so squad-mates\' paths don\'t cross',
       v3Squads: 'Version 3, between squads (Silver\'s cooperative pathfinding, lightened): walkers mark where they will be in the next second; one about to meet another squad\'s walkers takes a lane beside them, turning the same side, or eases off to let the squad with the turn go first',
       v3Patience: 'Version 3, nobody gives up: where Pokémon crowd and slow down costs more on the way, a little more each moment, so a queue spreads over the other gaps a few at a time and the busiest one stays in use; one stuck a while takes another way instead of standing, and the last ones settle at the edge of their group',
+      v3BreakAway: 'Version 3, break away: how often one Pokémon leaves its squad on its own, as in Choke. Now: as it is; A bit less: one drifting more than a tile and a half from its walking squad-mates leans back toward them. Pick one; the other goes',
       sc2GroupWalk: 'How Pokémon ordered together walk: each squad on its own path from where it is; squad-mates drawn closer while walking; or the whole group walking as one packed ball, the shape it stands in at the end',
     } as Record<string, string>,
     optionLong: {
@@ -589,7 +596,7 @@ export const en = {
       bodies: 'Bodies', giveWay: 'Give way', enemies: 'Enemies', bodySize: 'Body size', sc2Idle: 'SC2 idle allies',
       sc2Rounds: 'SC2 push rounds', sc2Faster: 'SC2 faster unit\'s share', sc2Clear: 'SC2 avoid clearance', sc2Look: 'SC2 look-ahead',
       sc2Space: 'SC2 standing space', sc2WalkSpace: 'SC2 walking space', sc2Flock: 'SC2 flocking', sc2Box: 'SC2 magic box', sc2Blocked: 'SC2 blocked arrival',
-      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up',
+      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up', v3BreakAway: 'Break away',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
@@ -621,6 +628,7 @@ export const en = {
       'lab2Version.1': 'Version 1', 'lab2Version.2': 'Version 2', 'lab2Version.3': 'Version 3',
       'v3Squad.on': 'On', 'v3Squad.off': 'Off', 'v3Squads.on': 'On', 'v3Squads.off': 'Off',
       'v3Patience.on': 'On', 'v3Patience.off': 'Off',
+      'v3BreakAway.now': 'Now', 'v3BreakAway.less': 'A bit less',
       'sc2GroupWalk.own': 'Own paths', 'sc2GroupWalk.closer': 'Squads closer', 'sc2GroupWalk.ball': 'One ball',
     } as Record<string, string>,
   },

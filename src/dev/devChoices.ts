@@ -58,6 +58,8 @@ const CHOICES: DevChoice[] = [
   { id: 'v3Squad', options: ['on', 'off'], value: 'on', sim: { key: 'v3Squad' }, lab2: true },
   { id: 'v3Squads', options: ['on', 'off'], value: 'on', sim: { key: 'v3Squads' }, lab2: true },
   { id: 'v3Patience', options: ['on', 'off'], value: 'on', sim: { key: 'v3Patience' }, lab2: true },
+  // (owner, 2026-12-22: one Pokémon breaking away from its squad, "a very bit less"; session only until picked)
+  { id: 'v3BreakAway', options: ['now', 'less'], value: 'now', sim: { key: 'v3BreakAway' }, lab2: true },
 ];
 
 export const devChoices = () => CHOICES;

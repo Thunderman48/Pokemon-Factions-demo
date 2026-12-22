@@ -391,6 +391,7 @@ export const ko: Strings = {
       walk: '걷기', gap: '틈', army: '군대 (40)', push: '밀기', v4: '4 대 4', v4v2: '4 대 2', v20: '20 대 20',
       ranged: '원거리', corner: '모서리', forest: '숲', sizes: '크기', charge: '돌격', late: '늦은 도착', retreat: '후퇴', shove: '밀치기', ambush: '기습', crowd: '무리 이동', v40: '40 대 40', choke: '좁은 틈', cross: '교차', surround: '포위', order: '공격 명령',
       headon: '정면', gaps: '다섯 틈', past: '큰 포켓몬 지나기', behind: '원거리 뒤 근접', turn: '돌기',
+      line: '줄 돌격', lineA: '줄 (어택땅)',
     } as Record<string, string>,
     scenesLong: {
       walk: '부대 하나가 빈 땅을 14칸 걸어갑니다',
@@ -420,6 +421,8 @@ export const ko: Strings = {
       past: '작은 포켓몬이 가만히 있는 큰 아군 옆을 지나감: 큰 포켓몬은 제자리에 있어야 합니다',
       behind: '버티는 적 줄을 이미 쏘고 있는 폴리곤 뒤로 근접 부대가 옴: 폴리곤을 적 쪽으로 밀지 말고 돌아가야 합니다',
       turn: '큰 무리가 바위벽 끝을 돌아감: 한 덩어리로 도나, 개미 줄처럼 늘어지나?',
+      line: '양쪽에 근접 분대가 긴 한 줄로 서서 상대편 전부를 박스 공격: 저글링 러시처럼 앞의 적에게 곧장 달려가 만나는 적과 싸워야 하고, 좌우로 흔들리거나 옆의 적을 지나치면 안 됩니다',
+      lineA: '같은 두 줄이 상대 줄로 어택땅: 박스 공격과 비교용',
     } as Record<string, string>,
     ab: '이전 / 새것',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -451,6 +454,8 @@ export const ko: Strings = {
       past: '큰 포켓몬은 제자리',
       behind: '근접은 원거리를 돌아감',
       turn: '한 덩어리로 돌기',
+      line: '두 줄, 박스 공격',
+      lineA: '두 줄, 어택땅',
     } as Record<string, string>,
     rowShort: {
       bodies: '몸이 얼마나 단단한지',
@@ -476,6 +481,7 @@ export const ko: Strings = {
       v3Squad: 'v3: 분대원끼리 길이 엇갈리지 않음',
       v3Squads: 'v3: 분대끼리 서로 오는 것을 봄',
       v3Patience: 'v3: 아무도 포기하지 않음',
+      v3BreakAway: 'v3: 혼자 분대에서 떨어짐',
     } as Record<string, string>,
     abNote: '각 전환은 바로 적용됩니다. 장면을 처음부터 보려면 다시 시작(↺)하세요. 길찾기가 게임의 이동 방식이고, 이전은 4라운드 방식입니다.',
     switchLong: {
@@ -501,6 +507,7 @@ export const ko: Strings = {
       v3Squad: '버전 3, 분대 안 (Kinetik 2026의 흐름 정렬): 각 분대원의 목적지를 지금 자리처럼 앞뒤, 좌우 순서로 정해 분대원끼리 길이 엇갈리지 않음',
       v3Squads: '버전 3, 분대 사이 (Silver의 협력 길찾기를 가볍게): 걷는 포켓몬이 다음 1초 동안 갈 곳을 표시함; 다른 분대와 마주칠 것 같으면 같은 쪽으로 돌아 옆 줄로 가거나, 차례인 분대가 먼저 가게 천천히 감',
       v3Patience: '버전 3, 아무도 포기하지 않음: 포켓몬이 몰려 느려지는 곳은 지나가는 비용이 조금씩 커져서 줄이 몇 마리씩 다른 틈으로 퍼지고 가장 붐비는 틈도 계속 쓰임; 한동안 막힌 포켓몬은 서 있지 않고 다른 길로 가고, 마지막 포켓몬들은 무리 가장자리에 자리 잡음',
+      v3BreakAway: '버전 3, 떨어져 나가기: 길목에서처럼 포켓몬 한 마리가 혼자 분대를 떠나는 정도. 지금: 그대로; 조금 덜: 걷는 분대원들에게서 한 칸 반 넘게 멀어지면 그쪽으로 조금 기울어 걸음. 하나를 고르면 다른 하나는 없어짐',
       sc2GroupWalk: '함께 명령받은 포켓몬이 걷는 방식: 각 부대가 지금 자리에서 자기 길로; 걷는 동안 부대원끼리 더 가깝게; 또는 무리 전체가 도착해서 설 모양의 뭉친 공 하나로 함께 걸음',
     } as Record<string, string>,
     optionLong: {
@@ -590,7 +597,7 @@ export const ko: Strings = {
       bodies: '몸', giveWay: '길 비키기', enemies: '적', bodySize: '몸 크기', sc2Idle: 'SC2 쉬는 아군',
       sc2Rounds: 'SC2 밀기 횟수', sc2Faster: 'SC2 빠른 쪽 몫', sc2Clear: 'SC2 회피 여유', sc2Look: 'SC2 앞보기',
       sc2Space: 'SC2 서 있는 간격', sc2WalkSpace: 'SC2 걷는 간격', sc2Flock: 'SC2 무리 짓기', sc2Box: 'SC2 매직 박스', sc2Blocked: 'SC2 막힌 도착',
-      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음',
+      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음', v3BreakAway: '떨어져 나가기',
     } as Record<string, string>,
     devOptions: {
       'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
@@ -622,6 +629,7 @@ export const ko: Strings = {
       'lab2Version.1': '버전 1', 'lab2Version.2': '버전 2', 'lab2Version.3': '버전 3',
       'v3Squad.on': '켜기', 'v3Squad.off': '끄기', 'v3Squads.on': '켜기', 'v3Squads.off': '끄기',
       'v3Patience.on': '켜기', 'v3Patience.off': '끄기',
+      'v3BreakAway.now': '지금', 'v3BreakAway.less': '조금 덜',
       'sc2GroupWalk.own': '각자 길', 'sc2GroupWalk.closer': '부대 더 가깝게', 'sc2GroupWalk.ball': '공 하나',
     } as Record<string, string>,
   },

@@ -201,6 +201,9 @@ export interface DevSettings {
   v3Squad: 'on' | 'off';
   v3Squads: 'on' | 'off';
   v3Patience: 'on' | 'off';
+  /** Dev Mode, version 3 (owner, 2026-12-22: "a single Pokémon breaks apart from the group … make it a very bit less"):
+   *  Now, or A bit less (a walker leans toward its walking squad-mates when it drifts from them). Session only. */
+  v3BreakAway: 'now' | 'less';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -210,13 +213,13 @@ export const defaultDevSettings = (): DevSettings => ({
   bodies: 'lab2', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
   sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 3,
-  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on',
+  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on', v3BreakAway: 'now',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
   sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
-  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'],
+  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'], v3BreakAway: ['now', 'less'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
@@ -1163,6 +1166,7 @@ export class World {
     grid: this.grid,
     motion: this.motion,
     memberTarget: (m, sq) => this.memberTarget(m, sq),
+    targetPool: (sq, t) => this.targetPool(sq, t),
     inRange: (m, e) => this.inRangeSc2(m, e),
     startAttack: (m, e) => this.startAttack(m, e),
     release: (m) => this.release(m),
@@ -1757,9 +1761,32 @@ export class World {
    * fullPenalty: my rule, owner 2026-12-14: targets spread and the swarm wraps round instead of all going for one).
    * Hold only takes enemies already in range.
    */
-  private memberTargetSc2(m: Member, targetSquad: Squad, cur: Member | undefined, fixed: boolean, hold: boolean): Member | undefined {
-    const valid = (e: Member | undefined) => !!e && this.memberById.has(e.id) && (!fixed || e.squad === targetSquad);
+  private memberTargetSc2(m: Member, pool: Squad[] | null, cur: Member | undefined, hold: boolean): Member | undefined {
+    const valid = (e: Member | undefined) => !!e && this.memberById.has(e.id) && (!pool || pool.includes(e.squad));
     if (valid(cur) && m.atk && this.inRangeSc2(m, cur!)) return cur;
+    // Pathfinding version 3 (owner, 2026-12-22: "they ignored an enemy next to them and went after a farther one"):
+    // an enemy it may attack already in its reach comes first, at once (StarCraft II: a target in range takes over),
+    // not only at the next target check, and not after one it was going round to
+    if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 && !(valid(cur) && this.inRangeSc2(m, cur!))) {
+      const n = this.map.n, ci = Math.floor(m.x), cj = Math.floor(m.y);
+      let near: Member | undefined, nd = Infinity;
+      for (let j = cj - 2; j <= cj + 2; j++)
+        for (let i = ci - 2; i <= ci + 2; i++)
+          for (const e of this.grid.get(j * n + i) ?? []) {
+            if (e.squad.team === m.squad.team || !valid(e) || (!pool && !canAttack(e.squad.species)) || !this.inRangeSc2(m, e)) continue;
+            const d = dist2(m.x, m.y, e.x, e.y);
+            if (d < nd) { nd = d; near = e; }
+          }
+      if (near) {
+        m.round = 0; m.rpath = [];
+        if (this.ringTick === this.tick && m.targetId !== near.id) {
+          if (m.targetId && this.ring.has(m.targetId)) this.ring.set(m.targetId, this.ring.get(m.targetId)! - 1);
+          this.ring.set(near.id, (this.ring.get(near.id) ?? 0) + 1);
+        }
+        m.targetId = near.id;
+        return near;
+      }
+    }
     if (valid(cur) && (this.tick + m.id) % DATA.engine.retargetTicks !== 0) return cur;
     const r = this.br(m.squad.species), melee = DATA.species[m.squad.species]?.attack !== 'ranged';
     const stuck = melee && !hold && this.dev.sc2GoRound > 0 && m.waitT >= E.sc2.blockedWaitSec * TICK_RATE;
@@ -1789,7 +1816,7 @@ export class World {
       const k = this.inRangeSc2(m, e) ? gap - 1000 : gap + (melee && full(e) ? E.sc2.fullPenalty : 0);
       if ((fighter && !bestFighter) || (fighter === bestFighter && k < bk)) { best = e; bk = k; bestFighter = fighter; }
     };
-    if (fixed) for (const e of targetSquad.members) consider(e, true);
+    if (pool) for (const t of pool) for (const e of t.members) consider(e, true);
     else for (const c of this.candidates(m.squad, hold)) {
       if (bestFighter && !c.fighter) continue;
       for (const e of c.t.members) consider(e, c.fighter);
@@ -1801,7 +1828,7 @@ export class World {
       const limit = this.gapSc2(m, best) + this.dev.sc2GoRound;
       const open: Member[] = [];
       const add = (e: Member) => { if (this.gapSc2(m, e) <= limit && !full(e)) open.push(e); };
-      if (fixed) for (const e of targetSquad.members) add(e);
+      if (pool) for (const t of pool) for (const e of t.members) add(e);
       else for (const c of this.candidates(m.squad, hold)) if (c.fighter === bestFighter) for (const e of c.t.members) add(e);
       const found = open.length ? this.roundPath(m, open, limit) : null;
       if (found) { best = found.e; m.round = found.e.id; m.rpath = found.path; m.waitT = 0; }
@@ -1997,16 +2024,30 @@ export class World {
     return list;
   }
 
+  /** The enemy squads an order holds a member to, or null when it may take any enemy it sees: an Attack order's one
+   *  squad (owner, 2026-12-22: like StarCraft, nothing else until it is gone), and a box attack's squads, every one
+   *  still standing (owner, 2026-12-22: each Pokémon takes the nearest of all the boxed enemies, not only those of the
+   *  one boxed squad its own squad walks to, so it never walks past a boxed enemy beside it). */
+  targetPool(sq: Squad, targetSquad: Squad): Squad[] | null {
+    const o = sq.order;
+    if (o?.type === 'attack') return [targetSquad];
+    if (o?.type !== 'attackList') return null;
+    const pool: Squad[] = [];
+    for (const id of o.targets) { const t = this.squadById.get(id); if (t && t.members.length) pool.push(t); }
+    if (!pool.includes(targetSquad)) pool.push(targetSquad);
+    return pool;
+  }
+
   /** The enemy member this member goes for (owner, 2026-12-08): the closest one it can see, fighters before
    *  workers, looked at again every few ticks so a closer enemy takes over. An Attack order (or a box attack)
    *  keeps it to that squad's members. Ties: the lowest id (members are in id order). */
   private memberTarget(m: Member, targetSquad: Squad): Member | undefined {
     const sq = m.squad, o = sq.order;
     const cur = this.memberById.get(m.targetId);
-    const fixed = o?.type === 'attack' || o?.type === 'attackList';
-    if (this.sc2Family) return this.memberTargetSc2(m, targetSquad, cur, fixed, o?.type === 'hold');
+    const pool = this.targetPool(sq, targetSquad), fixed = !!pool;
+    if (this.sc2Family) return this.memberTargetSc2(m, pool, cur, o?.type === 'hold');
     const recheck = (this.tick + m.id) % DATA.engine.retargetTicks === 0;
-    if (cur && !recheck && (!fixed || cur.squad === targetSquad)) return cur;
+    if (cur && !recheck && (!pool || pool.includes(cur.squad))) return cur;
 
     // distance: straight, plus the squad's walk to get that squad in range (owner, 2026-12-11), squared
     const hold = o?.type === 'hold';
@@ -2019,7 +2060,7 @@ export class World {
       const d = key(c, walk);
       if ((fighter && !bestFighter) || (fighter === bestFighter && d < bd)) { best = c; bd = d; bestFighter = fighter; }
     };
-    if (fixed) for (const c of targetSquad.members) consider(c, true, 0);
+    if (pool) for (const t of pool) for (const c of t.members) consider(c, true, 0);
     else {
       for (const c of this.candidates(sq, hold)) {
         if (bestFighter && !c.fighter) continue;
@@ -2027,7 +2068,7 @@ export class World {
       }
     }
     // keep the current target unless the new one is really closer (no flicker between two at the same distance)
-    if (cur && best && best !== cur && this.memberById.has(cur.id) && (!fixed || cur.squad === targetSquad)) {
+    if (cur && best && best !== cur && this.memberById.has(cur.id) && (!pool || pool.includes(cur.squad))) {
       const dc = key(cur, fixed || hold ? 0 : this.walkToReach(sq, cur.squad));
       const curFighter = canAttack(cur.squad.species);
       if (curFighter === bestFighter && dc <= bd + 0.0625) best = cur;

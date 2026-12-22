@@ -7,6 +7,13 @@
 //   fight     share of the army attacking once in contact   stand    share of fighting time spent standing, not attacking
 //   wrapped   surround: share of the big enemies attacked from all round (no gap over half the circle)
 //   away      Pokémon that visibly walked away from their own target for half a second
+//   side      fights: sideways walking (along the rows, x) over forward walking (y) until the first attack (the run-in)
+//             (owner, 2026-12-22: a line rush should run straight at the enemy, "not move left and right a bunch")
+//   shuffle   fights: after contact, how far sideways (x) a Pokémon not attacking walks, tiles a second (the left and
+//             right shuffling at the front)
+//   passby    fights: Pokémon-ticks spent walking, not attacking, while touching an enemy it may attack (a boxed one, under
+//             box attack) ("they ignored an enemy next to them and went after a farther one")
+//   switch    fights: target changes per Pokémon per 10 s
 //   bnb       back-and-back: times a fighter walked away from its target for a quarter second or more and then toward it
 //             again (owner, 2026-12-22: "some of the units walk backwards a bit and come back")
 // Pathfinding version 3 (owner, 2026-12-22: "units that don't interrupt each other"):
@@ -32,11 +39,11 @@ import type { DevKey, Member, World } from '../../src/sim/world';
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 for (const f of ['__noImp', '__noCrowd', '__noStop']) if (args[f]) { (globalThis as any)[f] = true; delete args[f]; }
 const scenes = (args.scenes ?? 'army,crowd,choke,cross,v20,v40,surround,headon,gaps,past,behind,turn').split(',');
-const fixed = Object.entries(args).filter(([k]) => !['scenes', 'ticks', 'seconds'].includes(k));
+const fixed = Object.entries(args).filter(([k]) => !['scenes', 'ticks', 'seconds', 'seed'].includes(k));
 if (!fixed.some(([k]) => k === 'bodies')) fixed.unshift(['bodies', 'sc2']);
 const dev = fixed.map(([key, value]) => ({ key: key as DevKey, value: isNaN(Number(value)) ? value : Number(value) }));
 const def = buildLab();
-const TICKS: Record<string, number> = { walk: 300, gap: 300, corner: 300, forest: 400, push: 300, army: 500, crowd: 600, choke: 700, cross: 500, v20: 500, v40: 600, surround: 500, headon: 500, gaps: 700, past: 400, behind: 500, turn: 600, order: 400 };
+const TICKS: Record<string, number> = { walk: 300, gap: 300, corner: 300, forest: 400, push: 300, army: 500, crowd: 600, choke: 700, cross: 500, v20: 500, v40: 600, surround: 500, line: 500, lineA: 500, headon: 500, gaps: 700, past: 400, behind: 500, turn: 600, order: 400 };
 const median = (a: number[]) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 const pct = (x: number) => `${(100 * x).toFixed(0)}%`;
 
@@ -44,8 +51,12 @@ console.log(JSON.stringify(Object.fromEntries(dev.map((d) => [d.key, d.value])))
 for (const id of scenes) {
   const sc = LAB_SCENES.find((s) => s.id === id);
   if (!sc) continue;
+  // (seed=: each squad starts up to a quarter tile off its place, a different nudge per seed, to see how much a result
+  // moves with small differences; the fights' random attack timings don't change how anyone walks)
   const m = new Match(def, DATA.sandbox.labSeed);
-  startLabScene(m, sc, dev);
+  let h = Number(args.seed ?? 0) * 2654435761 >>> 0;
+  const rnd = () => { h = (h ^ (h >>> 15)) * 2246822519 >>> 0; h = (h + 0x9e3779b9) >>> 0; return (h & 0xffff) / 0xffff - 0.5; };
+  startLabScene(m, args.seed ? { ...sc, squads: sc.squads.map((q) => ({ ...q, x: q.x + rnd() * 0.5, y: q.y + rnd() * 0.5 })) } : sc, dev);
   const w = m.world as World & { motion: Map<number, { mx: number; my: number }> };
   const ticks = Number(args.ticks ?? TICKS[id] ?? 500);
   const fightScene = !!sc.tough;
@@ -57,6 +68,8 @@ for (const id of scenes) {
   const moving = new Map<number, boolean>(), last = new Map<number, [number, number]>(), still = new Map<number, number>(), away = new Map<number, number>(), awayIds = new Set<number>();
   const awayRun = new Map<number, number>();
   let bnb = 0;
+  let sideX = 0, sideY = 0, passby = 0, switches = 0, shufX = 0, shufN = 0;
+  const lastTarget = new Map<number, number>();
   const through = new Set<number>(); let thru90 = -1;
   let wrapSum = 0, wrapN = 0, contact = -1;
   // version 3's measures
@@ -114,6 +127,17 @@ for (const id of scenes) {
           if (1 - Math.hypot(q.x - p.x, q.y - p.y) / r > 0.1) { deep++; break; }
         }
       }
+      // line fights: sideways walking before the first attack, walking past an enemy it may attack, target changes
+      if (fightScene) {
+        if (contact < 0) { sideX += Math.abs(vx); sideY += Math.abs(vy); }
+        else if (t > contact + 20 && !p.atk) { shufX += Math.abs(vx); shufN++; }
+        const o = p.squad.order, boxed = o?.type === 'attackList' ? new Set(o.targets) : null;
+        const own = w.motion.get(p.id), osp = own ? Math.hypot(own.mx, own.my) : 0;
+        if (!p.atk && osp > 0.25 * full && o?.type !== 'moveOnly' && ms.some((e) => e.squad.team !== p.squad.team && (!boxed || boxed.has(e.squad.id)) && Math.abs(e.x - p.x) < 2 && Math.abs(e.y - p.y) < 2 && Math.hypot(e.x - p.x, e.y - p.y) <= (sr(p) + sr(e)) * 1.1)) passby++;
+        const lt = lastTarget.get(p.id) ?? 0;
+        if (p.targetId && lt && p.targetId !== lt) switches++;
+        if (p.targetId) lastTarget.set(p.id, p.targetId);
+      }
       // fights
       if (p.squad.engaged) {
         fightT++;
@@ -160,7 +184,7 @@ for (const id of scenes) {
   if (!fightScene) out.push(`arrive ${arrive < 0 ? 'never' : (arrive / 20).toFixed(1) + 's'}`);
   out.push(`deep ${pct(deep / Math.max(1, mt))}`, `rev/s ${(flips / (ticks / 20)).toFixed(1)}`);
   if (id === 'choke') out.push(`thru/s ${thru90 < 0 ? `${through.size}/${w.members.length} by end` : ((0.9 * w.members.length) / (thru90 / 20)).toFixed(2)}`);
-  if (fightScene) out.push(`fight ${pct(atkSum / Math.max(1, atkN))}`, `stand ${pct(standT / Math.max(1, fightT))}`, `away ${awayIds.size}`, `bnb ${bnb}`);
+  if (fightScene) out.push(`fight ${pct(atkSum / Math.max(1, atkN))}`, `stand ${pct(standT / Math.max(1, fightT))}`, `away ${awayIds.size}`, `bnb ${bnb}`, `side ${(sideX / Math.max(1e-6, sideY)).toFixed(2)}`, `shuffle ${((shufX / Math.max(1, shufN)) * DATA.engine.tickRate).toFixed(2)}`, `passby ${passby}`, `switch ${(switches / Math.max(1, w.members.length) / (ticks / 200)).toFixed(2)}`);
   if (id === 'surround') out.push(`wrapped ${pct(wrapSum / Math.max(1, wrapN))}`);
   if (crossPairs >= 0) out.push(`cross ${crossPairs}`);
   if (walkT) out.push(`jam ${pct(jamT / walkT)}`);
