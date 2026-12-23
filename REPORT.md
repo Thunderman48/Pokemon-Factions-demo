@@ -1,5 +1,75 @@
 # View style comparison
 
+## Fights without walking back: slide sideways, another enemy, or wait (2026-12-23)
+
+After the freeze fix, Pokémon behind their own front row walked round to open spots, and that always started with a
+step back. "Walk back and come again" (back and back) rose: Line rush 4 → 65, 40 v 40 68 → 127. The owner asked for
+research on how other RTS games handle moving to an open spot versus waiting for room. The notes are in
+`research/Pathfinding.md`, section 6:
+- **StarCraft II** units slide along or push past their allies; melee units at the back of a blob mostly stand.
+- **Warcraft III and Dota 2** pause briefly before going round.
+- **Developers' own games:**
+  - each attacker keeps its spot until the fight changes;
+  - a troop already close never steps back;
+  - a unit with no free spot looks for another target, or stays idle.
+
+**The owner's picks:**
+- Slide sideways, never back. If it can't get there that way, wait close behind.
+- With no spot it can reach, another enemy it can reach without stepping back; otherwise wait.
+- At the safety recall's line, pick an enemy inside the line.
+
+**What changed (version 3 only, `src/sim/lab2.ts`, `src/sim/world.ts`):**
+- **Sliding sideways.** A melee Pokémon whose straight way to its place is blocked slides sideways, square to its
+  enemy, toward its place's side. The side is kept for that place, so it doesn't flip.
+- **Giving up a place.** Making no headway for half a second (`lab3.slideWaitTicks` 10), it lets the place go.
+- **Taking a new place.** It takes a new free place only if the team's way there doesn't start backwards
+  (`lab3.backDot` 0.3); otherwise it stands and waits.
+- **No step back.** No melee fighter's step points away from its enemy. With the backward part taken off, what's left
+  must be at least `lab3.slideMin` (0.3) of a step, or it waits.
+- **Reading the way from outside its own body.** The team's field reads a little outside the Pokémon's body: the
+  lowest of 16 points, half a tile beyond its hard core (`lab3.lookAheadTiles`, `lookAheadDirs`). The field counts
+  every fighter's crowding cost, its own included, so from where it stood the cheapest cell was often behind it. A
+  Pokémon behind an ally walked back, or waited for 25 s with free places round the enemy (a combat test caught it).
+- **The safety recall's line.**
+  - An enemy past the recall's line (by walk from the squad) counts 100 tiles farther (`lab3.pastRecallPenalty`), so
+    a Pokémon takes one inside the line.
+  - With none inside, the leash stops it at the line, for an enemy standing still too, while it holds no place.
+- **Removed:** the Dev row "v3: blocked on the way to its place" and its per-Pokémon "own way" fields (the owner
+  picked).
+
+**Values** (`scripts/lab/compare.ts`):
+
+| | before the audit | the freeze fix (4306493) | now |
+|---|---|---|---|
+| Line rush back and back | 4 | 65 | 5 |
+| Line rush reversals a second | 1.0 | 5.0 | 1.0 |
+| Line rush attacking / standing | 67 % / 20 % | 78 % / 3 % | 81 % / 6 % |
+| 20 v 20 back and back | 79 | 83 | 42 |
+| 20 v 20 reversals a second | 10.2 | 10.6 | 7.9 |
+| 20 v 20 attacking / standing | 59 % / 24 % | 70 % / 13 % | 64 % / 20 % |
+| 20 v 20 walking past a touching enemy | 137 | 77 | 60 |
+| 40 v 40 back and back | 68 | 127 | 30 |
+| 40 v 40 reversals a second | 16.1 | 17.0 | 13.7 |
+| Surround back and back | 31 | 42 | 16 |
+| Surround: enemies attacked from all round | 66 % | 98 % | 88 % |
+
+**The price:** a few more wait than with the walk-round, which shows as standing in 20 v 20 (13 % → 20 %). Fewer
+surround fully than with the walk-round (98 % → 88 %), though still more than before the audit. On the audit's 40
+random maps the fight share is lower (0.45 at the audit's start → 0.40), and reversals a second are the lowest yet
+(7.8 → 6.2).
+
+**Audit, round 11:**
+- the LAB scenes: 3.6 reversals a second (4.6 at the start), 0.87 walkers left at the end (1.4), fight share 0.30 (as
+  at the start);
+- determinism the same in all 59 repeated scenarios;
+- all 197 tests;
+- the browser checks: lab, sandbox, orders, play, fit.
+
+**Tests:**
+- `tests/lab2.test.ts`: Line rush back and back under 25 (13 at the time it was set).
+- `tests/pathAudit.test.ts`: the B9 test allows 2 fight jitters at the recall's line.
+- The combat test for a box attack on two squads passes again.
+
 ## Pokémon frozen in big fights, and the box attack going round the line (2026-12-23)
 
 The owner found two problems in big fights after the audit:

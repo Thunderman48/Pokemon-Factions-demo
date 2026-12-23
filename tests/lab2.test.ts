@@ -367,6 +367,13 @@ describe('Pathfinding version 3', () => {
   // (owner, 2026-12-23: Pokémon froze in big fights behind their own front row. The less sideways shuffling and fewer
   // target changes than version 2 asked for here came partly from that freezing: walking round to the sides to
   // surround counts as sideways. Those two checks went; tests/pathAudit.test.ts checks nobody freezes.)
+  // (owner, 2026-12-23, after research: a Pokémon blocked behind its own front row slides sideways toward its place,
+  // never back, or waits for room; walking round, as just before, made it walk back and come again 65 times here)
+  test('line rush (two columns, box attack): little walking back and coming again', () => {
+    const n = backAndBack('line', v3());
+    expect(n).toBeLessThan(25);
+  }, 60000);
+
   test('line rush (two columns, box attack): few walk past a boxed enemy they touch', () => {
     const three = lineFight(v3());
     expect(three.passby).toBeLessThan(120);

@@ -217,10 +217,6 @@ export interface DevSettings {
   /** Dev Mode, version 3 (owner, 2026-12-22: "a single Pokémon breaks apart from the group … make it a very bit less"):
    *  Now, or A bit less (a walker leans toward its walking squad-mates when it drifts from them). Session only. */
   v3BreakAway: 'now' | 'less';
-  /** Dev Mode, version 3 (owner, 2026-12-23: Pokémon froze in big fights): one whose way to its place beside an enemy
-   *  is blocked by its own front row takes another free place the team's field leads to (swap), or walks its own way
-   *  round to its own place (own). Session only until the owner picks. */
-  v3Blocked: 'swap' | 'own';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -230,13 +226,13 @@ export const defaultDevSettings = (): DevSettings => ({
   bodies: 'lab2', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
   sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 3,
-  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on', v3BreakAway: 'now', v3Blocked: 'own',
+  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on', v3BreakAway: 'now',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
   sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
-  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'], v3BreakAway: ['now', 'less'], v3Blocked: ['swap', 'own'],
+  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'], v3BreakAway: ['now', 'less'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {
@@ -1910,6 +1906,13 @@ export class World {
    * fullPenalty: my rule, owner 2026-12-14: targets spread and the swarm wraps round instead of all going for one).
    * Hold only takes enemies already in range.
    */
+  /** Pathfinding version 3: is (x, y) past the safety recall's line for this squad (by walking distance from its
+   *  centre, less leashMargin)? */
+  pastRecall(sq: Squad, x: number, y: number): boolean {
+    const [i, j] = this.map.tileAt(x, y);
+    return this.sightOf(sq).walk(i, j) > E.recallFarTiles - E.lab3.leashMargin;
+  }
+
   private memberTargetSc2(m: Member, pool: Squad[] | null, cur: Member | undefined, hold: boolean): Member | undefined {
     const valid = (e: Member | undefined) => !!e && this.memberById.has(e.id) && (!pool || pool.includes(e.squad));
     if (valid(cur) && m.atk && this.inRangeSc2(m, cur!)) return cur;
@@ -1957,12 +1960,17 @@ export class World {
       return (this.ring.get(e.id) ?? 0) - (m.targetId === e.id ? 1 : 0) >= fit;
     };
     let best: Member | undefined, bk = Infinity, bestFighter = false;
+    const v3 = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3;
     const consider = (e: Member, fighter: boolean) => {
       if (hold && !this.inRangeSc2(m, e)) return;
       // an enemy already within its reach comes first (Liquipedia: a target with higher priority that comes into range
       // takes over); the rest by distance, the closest first, those with no room left round them counted farther
       const gap = this.gapSc2(m, e);
-      const k = this.inRangeSc2(m, e) ? gap - 1000 : gap + (melee && full(e) ? E.sc2.fullPenalty : 0);
+      let k = this.inRangeSc2(m, e) ? gap - 1000 : gap + (melee && full(e) ? E.sc2.fullPenalty : 0);
+      // (Pathfinding version 3, owner 2026-12-23: an enemy past the safety recall's line, by walk from its squad,
+      // counts as far farther, so it takes one inside the line; chasing one past it, it was turned back at the line and
+      // came again, over and over. With none inside, the leash stops it at the line)
+      if (v3 && !this.inRangeSc2(m, e) && this.pastRecall(m.squad, e.x, e.y)) k += E.lab3.pastRecallPenalty;
       if ((fighter && !bestFighter) || (fighter === bestFighter && k < bk)) { best = e; bk = k; bestFighter = fighter; }
     };
     if (pool) for (const t of pool) for (const e of t.members) consider(e, true);

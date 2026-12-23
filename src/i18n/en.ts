@@ -480,7 +480,6 @@ export const en = {
       v3Squads: 'v3: squads see each other coming',
       v3Patience: 'v3: nobody gives up',
       v3BreakAway: 'v3: one leaving its squad',
-      v3Blocked: 'v3: blocked on the way to its place',
     } as Record<string, string>,
     abNote: 'Each switch applies at once; restart (↺) to watch the scene from the start with it. Pathfinding is the game\'s movement; Old is round 4\'s.',
     switchLong: {
@@ -507,7 +506,6 @@ export const en = {
       v3Squads: 'Version 3, between squads (Silver\'s cooperative pathfinding, lightened): walkers mark where they will be in the next second; one about to meet another squad\'s walkers takes a lane beside them, turning the same side, or eases off to let the squad with the turn go first',
       v3Patience: 'Version 3, nobody gives up: where Pokémon crowd and slow down costs more on the way, a little more each moment, so a queue spreads over the other gaps a few at a time and the busiest one stays in use; one stuck a while takes another way instead of standing, and the last ones settle at the edge of their group',
       v3BreakAway: 'Version 3, break away: how often one Pokémon leaves its squad on its own, as in Choke. Now: as it is; A bit less: one drifting more than a tile and a half from its walking squad-mates leans back toward them. Pick one; the other goes',
-      v3Blocked: "Version 3, blocked on the way: in a big fight a Pokémon walking to its free place beside an enemy finds its own front row in the way. Take another place: it takes the free place the team's way leads to (fewer walk past an enemy they touch in Line rush). Its own way round: it walks round to the place it picked (fewer target changes, surrounds best, but walks past touching enemies more in Line rush). Pick one; the other goes",
       sc2GroupWalk: 'How Pokémon ordered together walk: each squad on its own path from where it is; squad-mates drawn closer while walking; or the whole group walking as one packed ball, the shape it stands in at the end',
     } as Record<string, string>,
     optionLong: {
@@ -601,7 +599,7 @@ export const en = {
       bodies: 'Bodies', giveWay: 'Give way', enemies: 'Enemies', bodySize: 'Body size', sc2Idle: 'SC2 idle allies',
       sc2Rounds: 'SC2 push rounds', sc2Faster: 'SC2 faster unit\'s share', sc2Clear: 'SC2 avoid clearance', sc2Look: 'SC2 look-ahead',
       sc2Space: 'SC2 standing space', sc2WalkSpace: 'SC2 walking space', sc2Flock: 'SC2 flocking', sc2Box: 'SC2 magic box', sc2Blocked: 'SC2 blocked arrival',
-      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up', v3BreakAway: 'Break away', v3Blocked: 'Blocked on the way',
+      sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up', v3BreakAway: 'Break away',
     } as Record<string, string>,
     devOptions: {
       'pingStyle.ringsIn': 'Rings closing in', 'pingStyle.ringsOut': 'Rings opening out', 'pingStyle.dot': 'Flashing dot',
@@ -636,7 +634,7 @@ export const en = {
       'lab2Version.1': 'Version 1', 'lab2Version.2': 'Version 2', 'lab2Version.3': 'Version 3',
       'v3Squad.on': 'On', 'v3Squad.off': 'Off', 'v3Squads.on': 'On', 'v3Squads.off': 'Off',
       'v3Patience.on': 'On', 'v3Patience.off': 'Off',
-      'v3BreakAway.now': 'Now', 'v3BreakAway.less': 'A bit less', 'v3Blocked.swap': 'Take another place', 'v3Blocked.own': 'Its own way round',
+      'v3BreakAway.now': 'Now', 'v3BreakAway.less': 'A bit less',
       'sc2GroupWalk.own': 'Own paths', 'sc2GroupWalk.closer': 'Squads closer', 'sc2GroupWalk.ball': 'One ball',
     } as Record<string, string>,
   },

@@ -481,7 +481,6 @@ export const ko: Strings = {
       v3Squads: 'v3: 분대끼리 서로 오는 것을 봄',
       v3Patience: 'v3: 아무도 포기하지 않음',
       v3BreakAway: 'v3: 혼자 분대에서 떨어짐',
-      v3Blocked: 'v3: 자리로 가는 길이 막힘',
     } as Record<string, string>,
     abNote: '각 전환은 바로 적용됩니다. 장면을 처음부터 보려면 다시 시작(↺)하세요. 길찾기가 게임의 이동 방식이고, 이전은 4라운드 방식입니다.',
     switchLong: {
@@ -508,7 +507,6 @@ export const ko: Strings = {
       v3Squads: '버전 3, 분대 사이 (Silver의 협력 길찾기를 가볍게): 걷는 포켓몬이 다음 1초 동안 갈 곳을 표시함; 다른 분대와 마주칠 것 같으면 같은 쪽으로 돌아 옆 줄로 가거나, 차례인 분대가 먼저 가게 천천히 감',
       v3Patience: '버전 3, 아무도 포기하지 않음: 포켓몬이 몰려 느려지는 곳은 지나가는 비용이 조금씩 커져서 줄이 몇 마리씩 다른 틈으로 퍼지고 가장 붐비는 틈도 계속 쓰임; 한동안 막힌 포켓몬은 서 있지 않고 다른 길로 가고, 마지막 포켓몬들은 무리 가장자리에 자리 잡음',
       v3BreakAway: '버전 3, 떨어져 나가기: 길목에서처럼 포켓몬 한 마리가 혼자 분대를 떠나는 정도. 지금: 그대로; 조금 덜: 걷는 분대원들에게서 한 칸 반 넘게 멀어지면 그쪽으로 조금 기울어 걸음. 하나를 고르면 다른 하나는 없어짐',
-      v3Blocked: '버전 3, 길이 막힘: 큰 싸움에서 적 옆 빈자리로 가는 포켓몬 앞을 자기 편 앞줄이 막음. 다른 자리로: 팀의 길이 이끄는 다른 빈자리를 잡음(줄 돌격에서 닿은 적을 지나치는 일이 적음). 자기 길로 돌아서: 고른 자리까지 돌아서 걸어감(목표 바꾸기가 적고 가장 잘 둘러싸지만, 줄 돌격에서 닿은 적을 더 지나침). 하나를 고르면 다른 하나는 없어짐',
       sc2GroupWalk: '함께 명령받은 포켓몬이 걷는 방식: 각 부대가 지금 자리에서 자기 길로; 걷는 동안 부대원끼리 더 가깝게; 또는 무리 전체가 도착해서 설 모양의 뭉친 공 하나로 함께 걸음',
     } as Record<string, string>,
     optionLong: {
@@ -602,7 +600,7 @@ export const ko: Strings = {
       bodies: '몸', giveWay: '길 비키기', enemies: '적', bodySize: '몸 크기', sc2Idle: 'SC2 쉬는 아군',
       sc2Rounds: 'SC2 밀기 횟수', sc2Faster: 'SC2 빠른 쪽 몫', sc2Clear: 'SC2 회피 여유', sc2Look: 'SC2 앞보기',
       sc2Space: 'SC2 서 있는 간격', sc2WalkSpace: 'SC2 걷는 간격', sc2Flock: 'SC2 무리 짓기', sc2Box: 'SC2 매직 박스', sc2Blocked: 'SC2 막힌 도착',
-      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음', v3BreakAway: '떨어져 나가기', v3Blocked: '길이 막힘',
+      sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음', v3BreakAway: '떨어져 나가기',
     } as Record<string, string>,
     devOptions: {
       'pingStyle.ringsIn': '안으로 줄어드는 고리', 'pingStyle.ringsOut': '밖으로 퍼지는 고리', 'pingStyle.dot': '깜빡이는 점',
@@ -637,7 +635,7 @@ export const ko: Strings = {
       'lab2Version.1': '버전 1', 'lab2Version.2': '버전 2', 'lab2Version.3': '버전 3',
       'v3Squad.on': '켜기', 'v3Squad.off': '끄기', 'v3Squads.on': '켜기', 'v3Squads.off': '끄기',
       'v3Patience.on': '켜기', 'v3Patience.off': '끄기',
-      'v3BreakAway.now': '지금', 'v3BreakAway.less': '조금 덜', 'v3Blocked.swap': '다른 자리로', 'v3Blocked.own': '자기 길로 돌아서',
+      'v3BreakAway.now': '지금', 'v3BreakAway.less': '조금 덜',
       'sc2GroupWalk.own': '각자 길', 'sc2GroupWalk.closer': '부대 더 가깝게', 'sc2GroupWalk.ball': '공 하나',
     } as Record<string, string>,
   },

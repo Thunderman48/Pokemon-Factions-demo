@@ -431,3 +431,68 @@ Plus, fixed: **melee walks round ranged allies who are shooting** (SC2), instead
 
 What was built from these, what helped and what didn't (with measurements), is in `REPORT.md` under "Pathfinding
 version 3".
+
+## 6. Fights: moving to an open spot or waiting for room (2026-12-23)
+
+The owner asked how other RTS games handle a melee unit stuck behind its own front line: does it walk round to an
+open spot, or wait? The question came from our own fights. Once Pokémon no longer froze behind their front row, they
+walked round to open spots. That always starts with a step away from the enemy, and the "walk back and come again"
+count rose. Most of what follows is community knowledge: the studios don't document these rules.
+
+**What the games do:**
+- **StarCraft II.** A blocked unit doesn't stop: it tries to move round, sliding along or pushing past allies at once,
+  and it pushes only allies that aren't busy. Melee units at the back of a blob mostly stand still until there is
+  room; players set up surrounds by hand (a move order behind the enemy, then attack-move). Units on attack-move only
+  react to enemies they can attack. Sources: the WC3 collision thread below; [TL.net, "SC1 pathing
+  better?"](https://tl.net/forum/starcraft-2/160172-sc1-pathing-better?page=6); [Blizzard, Basic Unit
+  Controls](https://news.blizzard.com/en-us/article/4552956/game-guide-basic-unit-controls); [GameFAQs, Nova Covert
+  Ops guide](https://gamefaqs.gamespot.com/pc/188492-starcraft-ii-nova-covert-ops-mission-pack-3/faqs/72635).
+- **Warcraft III and Dota 2.** When its path is cut, a unit deliberately stops briefly before going round. Allies
+  stop to let faster allies past. Melee units suffer most from body blocks. Source: [Blizzard forums, "An In-Depth
+  Look At WC3 Collision
+  Mechanics"](https://us.forums.blizzard.com/en/warcraft3/t/an-in-depth-look-at-wc3-collision-mechanics/1110).
+- **Age of Empires.** On aggressive stance, a melee unit whose target can't be reached switches to another enemy
+  nearby. On stand ground it keeps its target. Several melee units chasing one target get in each other's way.
+  Sources: [AoE forums, "Stand ground for melee units is
+  malfunctioning"](https://forums.ageofempires.com/t/stand-ground-for-melee-units-is-malfunctioning/260918); ["Example
+  of bad melee pathing because of
+  interference"](https://forums.ageofempires.com/t/example-of-bad-melee-pathing-because-of-interference/277347).
+
+**What developers wrote about their own games:**
+- **Keep the spot.** Each melee attacker keeps its spot round the target (an angle) until the fight changes: another
+  target, or an attacker joins or leaves. Re-picking every frame "made big fights jitter and re-path all the time". A
+  troop already closer than its spot "keep[s] that distance instead of stepping back". Source: [albertgras345/RTS
+  PR #39](https://github.com/albertgras345/RTS/pull/39).
+- **One spot each.** Attackers on one unit get "deterministic walkable approach slots inside their real attack
+  range", which "reduces combat stacking/jitter". Source: [aeo2 PR
+  #364](https://github.com/oktayaydogan/aeo2/pull/364).
+- **No spot, another target.** The attackers are limited by the free spots round the target. Those without one "would
+  look for another target nearby within their line of sight. If there was no target, they would remain idle".
+  Source: [Pearce, "RTS
+  Combat"](https://www.pearceprogramming.co.uk/post/2018/03/30/rts-combat).
+- **Local avoidance doesn't route.** Local avoidance "is just that: local": use it to spread units, not to find the
+  way round. Source: [Aron Granberg forum, "Pathfinding Solution for a Clash Royale-style RTS
+  Game"](https://forum.arongranberg.com/t/pathfinding-solution-for-a-clash-royale-style-rts-game/18892).
+
+**Flow-field back-and-forth (two equal ways):**
+- With two ways of equal cost, the field balances between them and units dither. Source: [Coenen, steering behaviours
+  paper](https://simoncoenen.com/downloads/ai_paper.pdf).
+- Fixes suggested elsewhere: steer a few cells ahead rather than at the cheapest neighbour ([Wildfire Games forum,
+  "Flow Fields for
+  Pathfinding"](https://wildfiregames.com/forum/topic/17161-flow-fields-for-pathfinding/)); blend toward the field
+  instead of snapping; and commit to a side until the other is clearly better.
+- A crowd that never settles gets an arrival hysteresis band. Source: [open-work-work issue
+  #2829](https://github.com/saschb2b/open-work-work/issues/2829).
+
+**Not confirmed:**
+- SC2's exact retarget and push-priority rules. The GDC 2011 talk "AI Navigation: It's Not a Solved Problem – Yet"
+  (Anhalt) is members-only.
+- How Total War finds a gap in the line: only player reports were found.
+
+**The owner's picks (2026-12-23):**
+- A Pokémon behind its front row slides sideways along it toward a free spot and never steps back. If it can't get
+  there that way, it waits close behind and takes the first spot that opens.
+- With no reachable spot beside its own target, it switches to another enemy it can reach without stepping back (box
+  attack: only the boxed squads). With none, it waits.
+- At the safety recall's line, a Pokémon picks an enemy inside the line. With none inside, it stops at the line
+  instead of walking out, being turned back and coming again.
