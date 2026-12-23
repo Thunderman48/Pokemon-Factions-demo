@@ -1,5 +1,135 @@
 # View style comparison
 
+## Pathfinding audit: a final test, fixes and polish (2026-12-23)
+
+The owner asked for a final pass over the pathfinding: many different tests of every aspect, a hunt for hidden bugs,
+all kinds of cases, many values watched. Only version 3 (the game's movement) changed; versions 1 and 2 stay frozen.
+
+**What was tested.** A new audit tool, `scripts/lab/audit.ts` (the scenarios, detectors and values are in
+`scripts/lab/auditCore.ts`), runs 371 scenarios. It watches every Pokémon on every tick:
+- **A. 312 runs:** every LAB scene × three squad sets (default, 5-3-1-1, 20 a squad) × 4 nudged starts.
+- **B. 40 random scenarios** on generated 96 and 128 maps: every Pokémon kind, 1 to 40 squads a side. They get every
+  order (Shift-queued chains, re-orders mid-walk, order spam), and points on cliffs, water, trees, map edges and
+  inside crowds. Real fights happen, with faints, revives and safety recalls.
+- **C. The normal map** with 60 and 100 squads (60 default, 100 default, 100 of 5-3-1-1), moving and then fighting.
+- **D. 16 hand-made edge cases:**
+  - a corner pocket;
+  - an order onto its own spot;
+  - two groups swapping places;
+  - a gap from both sides;
+  - Hold being walked through;
+  - Move only through an enemy line;
+  - an attack behind a wall;
+  - patrol up a ramp;
+  - ranged behind melee;
+  - a Kangaskhan in a one-tile gap;
+  - orders onto rock, forest and plateau;
+  - into its own crowd;
+  - a queued chain stopped midway;
+  - order spam;
+  - a fight to the end with revives;
+  - big ones in a corridor.
+
+**Bug detectors:**
+- numbers that aren't finite;
+- off the map, or on a wall tile;
+- a level step without a ramp;
+- hard cores deep in each other;
+- a walker stuck 10 s;
+- an order never done;
+- sustained jitter;
+- wrong-order behaviour: an Attack order off its squad, Move only attacking, Hold walking, a queue with no order;
+- a squad centre far from all its members;
+- leftover state for Pokémon that are gone.
+
+A "stuck" walker is sorted into "boxed in a fight", "behind its side's fight" or "queuing in a crowd" when that is
+what it is doing; those are measured, not counted as bugs.
+
+**Values:**
+- tick time (average, worst);
+- last walker done;
+- path efficiency;
+- slow share;
+- reversals a second;
+- deep overlap;
+- fight share;
+- recalls;
+- walkers left at the end.
+
+**Determinism:** every B, C and D scenario ran twice, the second time with every command through JSON. The world
+hashes matched every 100 ticks in all 59.
+
+**Bugs found and fixed** (all in version 3):
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Memory grew for ever in long games | the movement's per-Pokémon state was never cleared when a Pokémon fainted or was recalled; the attack-field cache was never emptied | cleared on faint and recall; old attack fields dropped |
+| A chaser walked back and forth at the edge of the safety recall (the owner's "walk backwards and come back" in fights) | it chased past 8 tiles' walk from its squad, was turned back, and chased again | a chaser stops stepping farther once it is 1 tile from the recall's edge (`lab3.leashMargin`) |
+| 400 Pokémon through the Choke's gap flicked back and forth at the wall | some of their points were just beyond the wall, seen through the gap | goal points must be in straight sight of the click |
+| A Pokémon sent out beside a cliff, with no order, pressed against it for ever | its place in the squad was up the cliff | it joins only at a place it can walk straight to; with no order's field to lead it round, it stops when the way is blocked |
+| Two Kangaskhan squads of a big order on the normal map ignored the order | a big body's path couldn't start where their centre stood; the order was dropped | version 3 walks by its field, so the squad keeps the order with its end point as its path |
+| Move only through a held enemy line: some walkers waited in front of it for ever | the "never give up" crowd map counted only its own slow walkers, not the enemies blocking them | enemies standing still beside a slow walker count in its crowd map (`lab3.crowdEnemyTouch`), so the queue spreads round the line's ends; everyone arrives (21 s) |
+| Half a squad pressed against water for good | the squads of one order ended up on both sides of water, and the shared field led them to the other squad's points | a member whose point it can't walk to takes the nearest it can; one the shared field says has arrived, whose own point is still far, out of sight and not getting nearer, gets its squad a field of its own (`lab3.splitTiles`) |
+| An idle squad took up a fight and dropped it on every tick | in a fight, its centre was the average of its members, and one far off moved it out of sight of the enemy | the fight centre leaves out members beyond the recall distance |
+| A Bidoof walked back and forth at a cliff's corner on its way home | its next tile home was diagonal past the corner, and its body cut through the corner tile, whose way home led back | it heads only for a tile it can walk to in a straight line |
+| Pokémon on a Move only order were counted as attacking | a measuring mistake in the audit itself, not the game (a swing finishing after the order) | the audit ignores an order's first second |
+
+**Tried and not kept:**
+- *Growing the packing disc when obstacles take its room.* It fixed the Kangaskhan squads and halved overlaps on the
+  normal map. But it sent part of a crowd back through the five gaps (1.6 → 83 reversals a second), and made the
+  head-on crossing worse. Once restricted to open ground it no longer helped. The Kangaskhan bug is fixed the other
+  way, above.
+- *The members' median as the squad centre in fights too.* It fixed the dropped fights, but worsened Line rush on
+  every measure (walking past 35 → 135).
+
+**Values, start of this pass → now** (family A, 312 runs; family B, 40 runs):
+
+| | A before | A now | B before | B now |
+|---|---|---|---|---|
+| stuck 10 s (not in a fight or queue) | 234 | 66 | 174 | 39 |
+| order never done | 30 | 19 | 5 | 9 |
+| sustained jitter | 60 | 27 | 127 | 52 |
+| deep overlaps | 1941 | 1042 | 34 | 30 |
+| leftover state (leaks) | 70 | 0 | 39 | 0 |
+| reversals a second (average) | 4.63 | 4.19 | 7.77 | 6.96 |
+| last walker done (s, average) | 9.35 | 8.96 | 74.5 | 74.0 |
+| walkers left at the end (average) | 1.41 | 1.05 | 17.1 | 15.8 |
+
+On the normal map with 100 squads, deep overlaps went 88 → 66 (default) and 196 → 97 (5-3-1-1); jitter 11 → 2.
+Line rush (the test's measures): walking past a touching enemy 35 → 18, sideways shuffle 376 → 367, target changes
+477 → 508 (version 2: 646).
+
+**Cost:** about the same. On the normal map (quiet machine) the average tick is 8.4 / 10.2 / 12.6 ms against 7.8 /
+9.8 ms before. A big order's tick (100 squads) costs about as before, 28–116 ms (97 ms before).
+
+**Still open (measured, not fixed):**
+- **Squads queuing at a gap.** In the 400-Pokémon Choke and five-gap scenes many wait 10 s or more. They are queuing
+  at a one-tile gap.
+- **"Order never done" in big fights.** Most of the 19 + 9 are squads in the shove, charge and Choke scenes.
+- **The Bidoof split by water.** It still flickers for about its patience (a few seconds) before its squad gets its
+  own field.
+- **A Kangaskhan at a plateau's edge in one random map (B21)** waits 8 tiles from its point; its field leads along the
+  plateau.
+- **Small shakes in brawls.** A big Pokémon bumps a standing small ally while walking to its place beside an enemy,
+  and a worker gets squeezed beside a fight: 2 jitter-in-fight hits in A, 1 in B.
+- **"Squad centre far from all its members"** went 78 → 119 in A: squads spread round a fight or the end of a line.
+  It's measured, not a bug.
+
+**Tests:** `tests/pathAudit.test.ts` (new, 26 tests):
+- the quick audit set (6 random scenarios and the 16 edge cases), with no bug detector firing and two runs agreeing;
+- the B9 fight-jitter case;
+- Move only through a held line;
+- the five gaps;
+- the Kangaskhan order.
+
+All 194 tests pass. Browser checks pass: lab, sandbox, orders, play and fit.
+
+New numbers (`src/data/engine.json`, `lab3`, all working values to check): `leashMargin` 1, `crowdEnemyTouch` 1.5,
+`splitTiles` 6.
+
+Run the audit yourself: `npx vite-node scripts/lab/audit.ts` (options: `families=A,B,C,D quick=1 det=1 only=<name>
+trace=<member> from= to= dump=<tick>`).
+
 ## Mouse and keyboard: Attack + drag, Shift to queue, Space to the last alert (2026-12-23)
 
 The owner couldn't box-attack with the mouse: they pressed Attack and then dragged. That fired the order on the button

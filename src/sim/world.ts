@@ -446,6 +446,9 @@ export class World {
       if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) {
         const c = spriteRadius(sq.species) * E.lab2.core, n = this.map.n;
         gx = Math.min(n - c, Math.max(c, gx)); gy = Math.min(n - c, Math.max(c, gy));
+        // (and only a place it can walk straight to: one up a cliff beside it, with no order's field to lead it round,
+        // it pressed against for ever: audit 2026-12-23)
+        if (!lineWalkable(this.map, m.x, m.y, gx, gy, 0)) { gx = m.x; gy = m.y; }
       }
       if (locate(navMeshOf(this.map), gx, gy) >= 0) { m.gx = gx; m.gy = gy; m.goal = true; }
     }
@@ -512,7 +515,17 @@ export class World {
       const path = this.sc2Family
         ? this.sc2Path(sq, sq.x, sq.y, exact ? x : dest.i + 0.5, exact ? y : dest.j + 0.5)
         : findPath(this.map, si, sj, dest.i, dest.j, this.treeCost());
-      if (!path) continue;
+      // (Pathfinding version 3 walks by its order's field, not this path: a squad whose centre is somewhere a big body's
+      // path can't start still goes, instead of ignoring the order)
+      if (!path && !(this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3)) continue;
+      if (!path) {
+        const ex = exact ? x : dest.i + 0.5, ey = exact ? y : dest.j + 0.5;
+        // (its end point as the path: an empty path reads as arrived, and the order was dropped on the next tick)
+        sq.path = [{ x: ex, y: ey }];
+        this.setGoals(sq, ex, ey, (m) => [ex + (sq.slots[m.slot]?.ox ?? 0), ey + (sq.slots[m.slot]?.oy ?? 0)]);
+        set(sq, { x: dest.i + 0.5, y: dest.j + 0.5 });
+        continue;
+      }
       if (exact && path.length) path[path.length - 1] = { x, y };
       sq.path = path;
       if (this.sc2Family) {
@@ -593,14 +606,20 @@ export class World {
     let coreRoom = 0;
     if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) for (const u of units) coreRoom = Math.max(coreRoom, spriteRadius(u.squad.species) * E.lab2.core);
     const stands = (px: number, py: number) => { if (px < 0 || py < 0 || px >= map.n || py >= map.n) return false; const [i, j] = map.tileAt(px, py); return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0; };
+    // (cheapest checks first)
     const ok = (px: number, py: number) => {
       const [i, j] = map.tileAt(px, py);
+      if (!map.walkable(i, j) || (map.conn(i, j) & conn0) === 0) return false;
       if (walkFrom) {
         const c = walkFrom.at(px, py);
         if (c < 0 || c / 20 > E.lab3.walkShare * len(px - x, py - y) + 1) return false;
         if (!stands(px - coreRoom, py) || !stands(px + coreRoom, py) || !stands(px, py - coreRoom) || !stands(px, py + coreRoom)) return false;
+        // (and in sight of the click: through a one-tile gap the walk is short, but a point beyond it is behind the
+        // wall the group comes through; walkers against the wall followed the field toward such a point, away from
+        // their own: audit 2026-12-23, 320 Pokémon ordered through the Choke's gap flicked back and forth there)
+        if (!lineWalkable(map, x, y, px, py, 0)) return false;
       }
-      return map.walkable(i, j) && (map.conn(i, j) & conn0) !== 0 && locate(mesh, px, py) >= 0;
+      return locate(mesh, px, py) >= 0;
     };
     // room each needs (radius × personal space), and the area they cover all together
     let rmin = Infinity, rmax = 0, area = 0, cx = 0, cy = 0;
@@ -614,20 +633,28 @@ export class World {
     cx /= units.length; cy /= units.length;
     // candidate places: a fine hexagonal grid (half the smallest body) round the click, out to a disc a good deal
     // bigger than they need packed, on walkable ground
-    const step = rmin, limit = Math.sqrt(area / 0.6) + 2 * rmax;
-    if (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3) walkFrom = new FlowField(map, [[x, y]], 1 / this.dev.treeSpeed, undefined, undefined, (E.lab3.walkShare * limit + 2) * 20, true);
+    const step = rmin, limit = Math.sqrt(area / 0.6) + 2 * rmax, v3 = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3;
     const cand: { bx: number; by: number; wx: number; wy: number }[] = [];
+    /** Candidates where not even the smallest body fits any more (skipped from then on, until a fresh packing). */
+    const dead: number[] = [];
+    const key = (i: number, j: number) => i + ',' + j;
+    const G = Math.max(step * 4, 1e-3), cgrid = new Map<string, number[]>();
+    if (v3) walkFrom = new FlowField(map, [[x, y]], 1 / this.dev.treeSpeed, undefined, undefined, (E.lab3.walkShare * limit + 2) * 20, true);
     const rows = Math.ceil(limit / (step * 0.866));
     for (let jr = -rows; jr <= rows; jr++)
       for (let ir = -rows - 1; ir <= rows + 1; ir++) {
         const bx = (ir + (jr & 1 ? 0.5 : 0)) * step, by = jr * step * 0.866;
-        if (bx * bx + by * by > limit * limit) continue;
-        if (ok(x + bx, y + by)) cand.push({ bx, by, wx: x + bx, wy: y + by });
+        if (bx * bx + by * by > limit * limit || !ok(x + bx, y + by)) continue;
+        const kk = key(Math.floor(bx / G), Math.floor(by / G));
+        let l = cgrid.get(kk); if (!l) cgrid.set(kk, (l = []));
+        l.push(cand.length);
+        cand.push({ bx, by, wx: x + bx, wy: y + by });
+        dead.push(0);
       }
+    const rings = Math.ceil((2 * limit) / G) + 2;
     if (!cand.length) return false;
     // places taken so far, in a grid
     const cell = 2 * rmax, placed = new Map<string, [number, number, number][]>();
-    const key = (i: number, j: number) => i + ',' + j;
     const fits = (bx: number, by: number, ru: number) => {
       const ci = Math.floor(bx / cell), cj = Math.floor(by / cell);
       for (let j = cj - 1; j <= cj + 1; j++)
@@ -644,9 +671,6 @@ export class World {
      *  lowest index). Searched ring by ring over a grid of the candidates, nearest rings first, so a big order doesn't
      *  sort every candidate for every Pokémon (the same answer as sorting them all; 2026-12-22: a 200 ms hitch on an
      *  iPad-sized order before). */
-    const G = Math.max(step * 4, 1e-3), cgrid = new Map<string, number[]>();
-    cand.forEach((c, k) => { const kk = key(Math.floor(c.bx / G), Math.floor(c.by / G)); let l = cgrid.get(kk); if (!l) cgrid.set(kk, (l = [])); l.push(k); });
-    const rings = Math.ceil((2 * limit) / G) + 2;
     const nearest = (qx: number, qy: number, ru: number) => {
       const qi = Math.floor(qx / G), qj = Math.floor(qy / G);
       let bestD = Infinity, bestK = -1;
@@ -655,12 +679,13 @@ export class World {
         for (let j = qj - r; j <= qj + r; j++)
           for (let i = qi - r; i <= qi + r; i++) {
             if (Math.max(Math.abs(i - qi), Math.abs(j - qj)) !== r) continue;
-            for (const k of cgrid.get(key(i, j)) ?? []) ring.push([(cand[k].bx - qx) * (cand[k].bx - qx) + (cand[k].by - qy) * (cand[k].by - qy), k]);
+            for (const k of cgrid.get(key(i, j)) ?? []) if (!dead[k]) ring.push([(cand[k].bx - qx) * (cand[k].bx - qx) + (cand[k].by - qy) * (cand[k].by - qy), k]);
           }
         ring.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
         for (const [d, k] of ring) {
           if (d > bestD || (d === bestD && k > bestK)) break;
           if (fits(cand[k].bx, cand[k].by, ru)) { bestD = d; bestK = k; break; }
+          if (ru <= rmin) dead[k] = 1;
         }
         // (anything in a farther ring is at least r cells away along one axis)
         if (bestK >= 0 && bestD < (r * G) * (r * G)) break;
@@ -732,7 +757,10 @@ export class World {
     }
     const ball = this.dev.bodies === 'sc2' && this.dev.sc2GroupWalk === 'ball' && ends.size > 1 && this.ballPaths(ends, cx, cy);
     for (const [sq, [ex, ey]] of ends) {
-      if (!ball) sq.path = this.sc2Path(sq, sq.x, sq.y, ex, ey) ?? [];
+      // (Pathfinding version 3 walks by its order's field: a squad whose centre is somewhere a big body's path can't
+      // start keeps its end point as the path, instead of an empty one that reads as arrived; audit 2026-12-23, two
+      // Kangaskhan squads of a big order on the normal map ignored it)
+      if (!ball) sq.path = this.sc2Path(sq, sq.x, sq.y, ex, ey) ?? (this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3 ? [{ x: ex, y: ey }] : []);
       this.setGoals(sq, ex, ey, (mm) => goal.get(mm.id)!);
       set(sq, { x: ex, y: ey });
     }
@@ -797,9 +825,23 @@ export class World {
   private setGoals(sq: Squad, ex: number, ey: number, goal: (m: Member) => [number, number]) {
     sq.gx = ex; sq.gy = ey;
     const mesh = navMeshOf(this.map);
+    const v3 = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3, map = this.map;
     for (const m of sq.members) {
       let [gx, gy] = goal(m);
       if (locate(mesh, gx, gy) < 0) { gx = ex; gy = ey; }
+      // (Pathfinding version 3: a member standing where its point can't be walked to, as when its squad is split by
+      // water and the squad's centre is on the other side, takes the nearest place it can walk to; audit 2026-12-23:
+      // half a squad pressed against the water's edge for good, its points on the far side)
+      if (v3) {
+        const [mi, mj] = map.tileAt(m.x, m.y), [gi, gj] = map.tileAt(gx, gy);
+        if (map.walkable(mi, mj)) {
+          const mask = reachableCached(map, mi, mj);
+          if (!map.inside(gi, gj) || !mask[gj * map.n + gi]) {
+            const d = nearestReachable(map, mask, gx, gy);
+            [gx, gy] = d ? [d.i + 0.5, d.j + 0.5] : [m.x, m.y];
+          }
+        }
+      }
       m.gx = gx; m.gy = gy; m.goal = true; m.stopped = false;
     }
   }
@@ -1070,6 +1112,8 @@ export class World {
     sq.members.splice(sq.members.indexOf(m), 1);
     this.members.splice(this.members.indexOf(m), 1);
     this.memberById.delete(m.id);
+    // (the movement model drops what it kept for it, such as a free place it held: audit 2026-12-23, it never did)
+    this.lab2.forget(m.id);
     // sent out in order of recall (a later recall never comes out first)
     sq.away.push({ slot: m.slot, at: this.tick + Math.round(E.recallFarSec * TICK_RATE), cooldown: m.cooldown });
   }
@@ -1080,6 +1124,7 @@ export class World {
     sq.members.splice(sq.members.indexOf(m), 1);
     this.members.splice(this.members.indexOf(m), 1);
     this.memberById.delete(m.id);
+    this.lab2.forget(m.id);
     sq.reviveReadyTick = this.tick + Math.round(this.dev.reviveCooldownSec * TICK_RATE);
   }
 
@@ -1262,15 +1307,19 @@ export class World {
     swingTicks: (m) => this.swingTicks(m),
     tryMove: (m, dx, dy) => this.tryMove(m, dx, dy),
     ground: (x, y) => this.ground(x, y),
+    walkHome: (m, x, y) => { const [i, j] = this.map.tileAt(x, y); return this.sightOf(m.squad).walk(i, j); },
     homeWay: (m) => {
       // downhill on the squad's walking-distance field (the one the recall rule measures), to the next tile nearer
-      const f = this.sightOf(m.squad), map = this.map, [i, j] = map.tileAt(m.x, m.y);
+      // (a tile its body can walk to in a straight line: heading for a diagonal one past a cliff's corner, its body
+      // cut through the corner tile, farther from home, whose own way home led back; audit 2026-12-23: a Bidoof walked
+      // back and forth there for good)
+      const f = this.sightOf(m.squad), map = this.map, [i, j] = map.tileAt(m.x, m.y), rc = spriteRadius(m.squad.species) * E.lab2.core;
       let best = f.walk(i, j), bi = -1, bj = -1;
       for (let dj = -1; dj <= 1; dj++)
         for (let di = -1; di <= 1; di++) {
           if ((!di && !dj) || !map.canStep(i, j, i + di, j + dj)) continue;
           const c = f.walk(i + di, j + dj);
-          if (c < best) { best = c; bi = i + di; bj = j + dj; }
+          if (c < best && lineWalkable(map, m.x, m.y, i + di + 0.5, j + dj + 0.5, rc)) { best = c; bi = i + di; bj = j + dj; }
         }
       if (bi < 0) return null;
       const dx = bi + 0.5 - m.x, dy = bj + 0.5 - m.y, l = len(dx, dy);
@@ -1422,10 +1471,15 @@ export class World {
         sq.path = [];
         // the squad centre follows its members while they fight, so the formation re-forms where they are
         // (not onto another level or into a wall: then it stays where it is)
+        // (Pathfinding version 3: not counting members beyond the safety recall's distance, walking back; one far off
+        // moved the centre each time a fight began, out of sight of the enemy, and the squad dropped the fight, took it
+        // up again from its members' median, and so on every tick: audit 2026-12-23)
         if (sq.members.length) {
+          const v3 = this.dev.bodies === 'lab2' && this.dev.lab2Version >= 3;
+          const near = v3 && sq.members.some((m) => m.farTicks === 0) ? sq.members.filter((m) => m.farTicks === 0) : sq.members;
           let ax = 0, ay = 0;
-          for (const m of sq.members) { ax += m.x; ay += m.y; }
-          ax /= sq.members.length; ay /= sq.members.length;
+          for (const m of near) { ax += m.x; ay += m.y; }
+          ax /= near.length; ay /= near.length;
           const [ni, nj] = this.map.tileAt(ax, ay), [oi, oj] = this.map.tileAt(sq.x, sq.y);
           if (this.map.walkable(ni, nj) && (this.map.conn(ni, nj) & this.map.conn(oi, oj)) !== 0) { sq.x = ax; sq.y = ay; }
         }

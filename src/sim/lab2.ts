@@ -63,6 +63,8 @@ export interface Lab2Host {
   ground(x: number, y: number): number;
   /** The way back toward its squad's centre, by walking distance (version 3's safety recall walk). */
   homeWay(m: Member): [number, number] | null;
+  /** The walking distance (tiles) from the member's squad to (x, y), as the safety recall measures it. */
+  walkHome(m: Member, x: number, y: number): number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -461,6 +463,10 @@ export class Lab2 {
           else { wantX = dx / dd; wantY = dy / dd; }
         }
       }
+    } else if (m.goal && !m.stopped && w.dev.lab2Version >= 3 && !(sq.flow && this.orders.get(sq.flow)) && !lineWalkable(w.map, m.x, m.y, m.gx, m.gy, Math.max(0.05, r * L.core))) {
+      // version 3 (audit 2026-12-23): walking to its place with no order's field to lead it round, and the way there
+      // blocked (a cliff, a wall): it stops where it is rather than press against it for ever
+      m.stopped = true; m.gx = m.x; m.gy = m.y;
     } else if (m.goal && !m.stopped) {
       walk = true;
       order = sq.flow ? this.orders.get(sq.flow) : undefined;
@@ -477,6 +483,14 @@ export class Lab2 {
         // impatient one would circle the arrived group; the group stop takes care of it)
         const impatient = w.v3('v3Patience') && this.stuckTicks(m) > L3.patienceTicks + (m.id % L3.patienceSpread)
           && !!order && order.base.at(m.x, m.y) >= L3.crowdNearGoal * STRAIGHT * H;
+        // (version 3: the order's field says it is at one of the order's points, but its own is still far and out of
+        // sight, and it hasn't got nearer for its patience, as when the order's squads ended up on both sides of water:
+        // that field leads it nowhere, so its squad gets a field of its own; audit 2026-12-23: Bidoof pressed against the water's edge, flicking back and forth
+        // between its point across the water and another squad's beside it)
+        if (w.dev.lab2Version >= 3 && order && order.squads.length > 1 && gl > L3.splitTiles && this.stuckTicks(m) > L3.patienceTicks) {
+          const c = order.base.at(m.x, m.y);
+          if (c >= 0 && c < L3.crowdNearGoal * STRAIGHT * H && !this.seesGoal(m, r)) { this.order([sq]); order = this.orders.get(sq.flow); }
+        }
         if ((impatient || !this.seesGoal(m, r)) && order) { const f = this.fieldFor(m, order); dir = w.dev.lab2Version >= 2 ? f.smoothDir(m.x, m.y) : f.dir(m.x, m.y); }
         if (!dir) dir = [gx / gl, gy / gl];
         wantX = dir[0]; wantY = dir[1]; want = true;
@@ -526,6 +540,13 @@ export class Lab2 {
     const al = len(ax, ay);
     if (al > most) { ax *= most / al; ay *= most / al; }
     vx = stand ? 0 : m.vx + ax; vy = stand ? 0 : m.vy + ay;
+    // version 3, a leash (audit 2026-12-23): chasing, it never steps farther from its squad than the safety recall's
+    // distance less leashMargin; it stops at the edge instead of crossing it, being turned back, and chasing again (a
+    // Porygon chasing a fleeing enemy walked out and back over the line every second)
+    if (chase && !stand && w.dev.lab2Version >= 3) {
+      const limit = E.recallFarTiles - L3.leashMargin, next = h.walkHome(m, m.x + vx * DT, m.y + vy * DT);
+      if (next > limit && next > h.walkHome(m, m.x, m.y)) { vx = 0; vy = 0; }
+    }
     const moved = h.tryMove(m, vx * DT, vy * DT);
     m.vx = moved.x / DT; m.vy = moved.y / DT;
     m.atk = attacking || swinging;
@@ -640,6 +661,12 @@ export class Lab2 {
     const dens = order.dens ?? (order.dens = new Float32Array(N * N));
     let most = 0;
     for (let k = 0; k < dens.length; k++) { dens[k] *= L3.crowdDecay; if (dens[k] < 1e-3) dens[k] = 0; }
+    const mark = (o: Member, rad: number) => {
+      const i0 = Math.max(0, Math.floor((o.x - rad) * H)), i1 = Math.min(N - 1, Math.floor((o.x + rad) * H));
+      const j0 = Math.max(0, Math.floor((o.y - rad) * H)), j1 = Math.min(N - 1, Math.floor((o.y + rad) * H));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) dens[j * N + i] += 1 - L3.crowdDecay;
+    };
+    const held = new Set<number>();
     for (const o of walkers) {
       // (slow only because it is arriving, at the edge of its arrived group: not a queue; the plain field measures the
       // walk to the nearest of the order's points)
@@ -647,9 +674,22 @@ export class Lab2 {
       const toEnd = order.base.at(o.x, o.y);
       if (toEnd >= 0 && toEnd < L3.crowdNearGoal * STRAIGHT * H) continue;
       const rad = spriteRadius(o.squad.species) * L.core;
-      const i0 = Math.max(0, Math.floor((o.x - rad) * H)), i1 = Math.min(N - 1, Math.floor((o.x + rad) * H));
-      const j0 = Math.max(0, Math.floor((o.y - rad) * H)), j1 = Math.min(N - 1, Math.floor((o.y + rad) * H));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) dens[j * N + i] += 1 - L3.crowdDecay;
+      mark(o, rad);
+      // (and the enemies standing still that it is pressed against: a line holding ground is no way through for a
+      // walker that may not fight it, so the queue in front of it spreads round its ends like one at a wall; audit
+      // 2026-12-23: Move only through a held enemy line, part of the squads waited in front of it for ever)
+      if (w.dev.lab2Version >= 3) {
+        const ti = Math.floor(o.x), tj = Math.floor(o.y), n = w.map.n;
+        for (let j = tj - 1; j <= tj + 1; j++)
+          for (let i = ti - 1; i <= ti + 1; i++)
+            for (const e of this.h.grid.get(j * n + i) ?? []) {
+              if (e.squad.team === o.squad.team || held.has(e.id) || !w.memberById.has(e.id) || len(e.vx, e.vy) >= L3.crowdSlow * e.squad.speed) continue;
+              const re = spriteRadius(e.squad.species) * L.core;
+              if (len(e.x - o.x, e.y - o.y) > (rad + re) * L3.crowdEnemyTouch) continue;
+              held.add(e.id);
+              mark(e, re);
+            }
+      }
     }
     for (let k = 0; k < dens.length; k++) if (dens[k] > most) most = dens[k];
     if (most < L3.crowdMinDens) {
@@ -991,6 +1031,8 @@ export class Lab2 {
     if (!src.length) { this.attack.set(key, { tick: w.tick, field: null }); return null; }
     const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, only ? Infinity : L.attackMaxCost, w.dev.lab2Version >= 3);
     this.attack.set(key, { tick: w.tick, field, places: v3 ? places : undefined });
+    // (fields nobody has asked for in a while go: each Attack order and box attack has its own, audit 2026-12-23)
+    for (const [k, got] of this.attack) if (w.tick - got.tick > 20 * L.attackTicks) this.attack.delete(k);
     return field;
   }
 
