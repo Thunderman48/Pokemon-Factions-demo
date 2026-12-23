@@ -217,6 +217,10 @@ export interface DevSettings {
   /** Dev Mode, version 3 (owner, 2026-12-22: "a single Pokémon breaks apart from the group … make it a very bit less"):
    *  Now, or A bit less (a walker leans toward its walking squad-mates when it drifts from them). Session only. */
   v3BreakAway: 'now' | 'less';
+  /** Dev Mode, version 3 (owner, 2026-12-23: Pokémon froze in big fights): one whose way to its place beside an enemy
+   *  is blocked by its own front row takes another free place the team's field leads to (swap), or walks its own way
+   *  round to its own place (own). Session only until the owner picks. */
+  v3Blocked: 'swap' | 'own';
 }
 export type DevKey = keyof DevSettings;
 export const defaultDevSettings = (): DevSettings => ({
@@ -226,13 +230,13 @@ export const defaultDevSettings = (): DevSettings => ({
   bodies: 'lab2', giveWay: 'old', enemies: 'old', bodySize: 'same', sc2Idle: 'stay',
   sc2Rounds: 4, sc2Faster: 'speed', sc2Clear: 1, sc2Look: 1, sc2Space: 1, sc2WalkSpace: 1.15, sc2Flock: 'medium', sc2Box: 5, sc2Blocked: 1,
   sc2Range: 'edge', sc2Melee: 0.1, sc2GoRound: 12, sc2RoundPast: 'edge', sc2GroupWalk: 'own', lab2Version: 3,
-  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on', v3BreakAway: 'now',
+  v3Squad: 'on', v3Squads: 'on', v3Patience: 'on', v3BreakAway: 'now', v3Blocked: 'own',
 });
 const DEV_OPTIONS: Partial<Record<DevKey, readonly string[]>> = {
   bodies: ['old', 'soft', 'core', 'solid', 'sc2', 'lab2'], giveWay: ['old', 'return', 'stay', 'round'],
   enemies: ['old', 'block', 'equal', 'bigger'], bodySize: ['same', 'shadow', 'measured'], sc2Idle: ['stay', 'return'],
   sc2Faster: ['speed', 'all'], sc2Flock: ['low', 'medium', 'high'], sc2Range: ['edge', 'centre'], sc2RoundPast: ['edge', 'push'], sc2GroupWalk: ['own', 'closer', 'ball'],
-  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'], v3BreakAway: ['now', 'less'],
+  v3Squad: ['on', 'off'], v3Squads: ['on', 'off'], v3Patience: ['on', 'off'], v3BreakAway: ['now', 'less'], v3Blocked: ['swap', 'own'],
 };
 /** Numeric StarCraft II rows and the values each may take. */
 const DEV_NUMS: Partial<Record<DevKey, number[]>> = {

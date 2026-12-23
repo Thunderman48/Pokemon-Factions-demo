@@ -37,7 +37,7 @@ for (const sc of list) {
   samples.push(...got);
   const h = Object.entries(r.hits).map(([k, v]) => `${k}:${v}`).join(' ');
   const v = r.values, det = r.det;
-  console.log(`${sc.id.padEnd(48)} ${h ? 'HITS ' + h.padEnd(30) : 'ok'.padEnd(35)} ms ${v.msAvg}/${v.msMax} walk ${v.lastWalk}s eff ${v.pathEff}/${v.pathEffMax} slow ${v.slow} flips/s ${v.flipsPerS} deep ${v.deep} fight ${v.fight} recalls ${v.recalls} left ${v.walkersLeft}${det ? ' det ' + det : ''}`);
+  console.log(`${sc.id.padEnd(48)} ${h ? 'HITS ' + h.padEnd(30) : 'ok'.padEnd(35)} ms ${v.msAvg}/${v.msMax} walk ${v.lastWalk}s eff ${v.pathEff}/${v.pathEffMax} slow ${v.slow} flips/s ${v.flipsPerS} deep ${v.deep} fight ${v.fight} frozen ${v.frozen} recalls ${v.recalls} left ${v.walkersLeft}${det ? ' det ' + det : ''}`);
 }
 
 // summary

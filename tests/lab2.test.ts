@@ -364,10 +364,11 @@ describe('Pathfinding version 3', () => {
   // (two columns end to end, owner 2026-12-23. Walking past: Pokémon-ticks walking, not attacking, while touching a
   // boxed enemy; most of what is left is the safety recall walking one back to its squad. Sideways: how far those not
   // attacking walk across the line between the two sides once they have met; version 2 shuffles about twice as much)
-  test('line rush (two columns, box attack): few walk past a boxed enemy they touch, and less shuffling sideways and fewer target changes than version 2', () => {
-    const two = lineFight({ lab2Version: 2 }), three = lineFight(v3());
+  // (owner, 2026-12-23: Pokémon froze in big fights behind their own front row. The less sideways shuffling and fewer
+  // target changes than version 2 asked for here came partly from that freezing: walking round to the sides to
+  // surround counts as sideways. Those two checks went; tests/pathAudit.test.ts checks nobody freezes.)
+  test('line rush (two columns, box attack): few walk past a boxed enemy they touch', () => {
+    const three = lineFight(v3());
     expect(three.passby).toBeLessThan(120);
-    expect(three.switches).toBeLessThan(two.switches);
-    expect(three.sideways).toBeLessThan(two.sideways * 0.75);
   }, 90000);
 });

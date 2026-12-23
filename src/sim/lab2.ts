@@ -543,7 +543,10 @@ export class Lab2 {
     // version 3, a leash (audit 2026-12-23): chasing, it never steps farther from its squad than the safety recall's
     // distance less leashMargin; it stops at the edge instead of crossing it, being turned back, and chasing again (a
     // Porygon chasing a fleeing enemy walked out and back over the line every second)
-    if (chase && !stand && w.dev.lab2Version >= 3) {
+    // (owner, 2026-12-23: only when chasing an enemy walking away, the case it was made for; never on the way to its
+    // place beside an enemy in a fight, where it froze Pokémon spread along a box attack's line)
+    const fleeing = !!chase && !this.placeOf.has(m.id) && (chase.vx * (chase.x - m.x) + chase.vy * (chase.y - m.y)) > L3.fleeShare * chase.squad.speed * len(chase.x - m.x, chase.y - m.y);
+    if (chase && fleeing && !stand && w.dev.lab2Version >= 3) {
       const limit = E.recallFarTiles - L3.leashMargin, next = h.walkHome(m, m.x + vx * DT, m.y + vy * DT);
       if (next > limit && next > h.walkHome(m, m.x, m.y)) { vx = 0; vy = 0; }
     }
@@ -880,7 +883,9 @@ export class Lab2 {
   // ---- fights: the team attack field ----
 
   /** Team attack fields, worked out every few ticks: from the free places beside enemies with room round them. */
-  private attack = new Map<number | string, { tick: number; field: FlowField | null; places?: [number, number][] }>();
+  private attack = new Map<number | string, { tick: number; field: FlowField | null; places?: [number, number][]; walls?: Uint8Array; extra?: Int32Array }>();
+  /** Version 3: a blocked Pokémon's own way to its place beside an enemy: [the place, when worked out, the field]. */
+  private ownWay = new Map<number, [string, number, FlowField]>();
 
   /** Version 3: the free place each melee Pokémon picked beside an enemy (enemy id, which of its 8 places), and who
    *  holds each place ("enemy:place"). */
@@ -889,6 +894,7 @@ export class Lab2 {
 
   private releasePlace(id: number) {
     const p = this.placeOf.get(id);
+    this.ownWay.delete(id);
     if (!p) return;
     this.placeOf.delete(id);
     const key = `${p[0]}:${p[1]}`;
@@ -946,9 +952,33 @@ export class Lab2 {
         if (en && spot) {
           m.round = en.id;
           const dx = spot[0] - m.x, dy = spot[1] - m.y, d = len(dx, dy), r = spriteRadius(m.squad.species);
-          let dir: [number, number] | null = d > 1e-6 && lineWalkable(w.map, m.x, m.y, spot[0], spot[1], r * L.core) ? [dx / d, dy / d] : null;
-          if (!dir && f) dir = f.smoothDir(m.x, m.y);
-          return { e: en, dir };
+          // (straight only when nobody holding ground stands on the way: its place was often beyond its own front row,
+          // the steering cancelled every step into the attackers, and it stood there for good instead of taking the
+          // field's way round; owner, 2026-12-23: "some Pokémon don't move" in big fights)
+          let dir: [number, number] | null = d > 1e-6 && lineWalkable(w.map, m.x, m.y, spot[0], spot[1], r * L.core) && !this.heldOnWay(m, spot[0], spot[1]) ? [dx / d, dy / d] : null;
+          // (blocked: its own way round to its own place, a small field worked out for it alone, every attackTicks; the
+          // team's field leaves out places already held, its own too, so it led elsewhere, and the Pokémon kept
+          // switching places, walking back and forth)
+          if (!dir && w.dev.v3Blocked === 'own') {
+            const pk = `${held[0]}:${held[1]}`, got = this.ownWay.get(m.id), cache = this.attack.get(key);
+            // (kept a while, so its way round doesn't flip from one side of a blocker to the other as bodies shift;
+            // worked out again sooner if it no longer reaches the place from here)
+            let own = got && got[0] === pk && w.tick - got[1] < L3.ownWayTicks && got[2].near(m.x, m.y)[0] >= 0 ? got[2] : null;
+            if (!own && cache?.walls) {
+              own = new FlowField(w.map, [[spot[0], spot[1]]], 1 / w.dev.treeSpeed, cache.extra, cache.walls, L.attackMaxCost, true);
+              this.ownWay.set(m.id, [pk, w.tick, own]);
+            }
+            if (own && own.near(m.x, m.y)[0] >= 0) dir = own.smoothDir(m.x, m.y);
+          }
+          // (no way to its own place at all: it takes the place the team's field leads to instead, so it never walks
+          // one way while holding a place the other way)
+          let other = false;
+          if (!dir && f && f.owner) {
+            const [c, k] = f.near(m.x, m.y), pl = c >= 0 ? this.attack.get(key)?.places?.[f.owner[k] - 1] : undefined;
+            other = !!pl && (pl[0] !== held[0] || pl[1] !== held[1]);
+            if (!other) dir = f.smoothDir(m.x, m.y);
+          }
+          if (!other) return { e: en, dir };
         }
         this.releasePlace(m.id);
       }
@@ -975,6 +1005,32 @@ export class Lab2 {
     let dir = w.dev.lab2Version >= 2 ? f.smoothDir(m.x, m.y) : f.dir(m.x, m.y);
     if (!dir && f.cost[k] > 0) { const cx = ((k % f.N) + 0.5) / H - m.x, cy = (Math.floor(k / f.N) + 0.5) / H - m.y, l = len(cx, cy); if (l > 1e-6) dir = [cx / l, cy / l]; }
     return { e: to, dir };
+  }
+
+  /** Version 3: does a body holding ground (attacking, on Hold, an enemy, or an ally wedged) stand on the straight way
+   *  from m to (tx, ty)? (the bodies on the tiles the way crosses, closer to it than the two hard cores) */
+  private heldOnWay(m: Member, tx: number, ty: number): boolean {
+    const w = this.w, n = w.map.n, rc = spriteRadius(m.squad.species) * L.core;
+    const dx = tx - m.x, dy = ty - m.y, d = len(dx, dy);
+    if (d < 1e-6) return false;
+    const seen = new Set<number>();
+    for (let s = 0; s <= d + 0.5; s += 0.5) {
+      const px = m.x + (dx * Math.min(s, d)) / d, py = m.y + (dy * Math.min(s, d)) / d, ti = Math.floor(px), tj = Math.floor(py);
+      for (let j = tj - 1; j <= tj + 1; j++)
+        for (let i = ti - 1; i <= ti + 1; i++)
+          for (const o of this.h.grid.get(j * n + i) ?? []) {
+            if (o === m || seen.has(o.id)) continue;
+            seen.add(o.id);
+            const holding = o.squad.team !== m.squad.team || o.atk || o.squad.order?.type === 'hold' || (o.waitT > L.wedgeTicks && len(o.vx, o.vy) < 0.1 * o.squad.speed);
+            if (!holding) continue;
+            // distance from o to the segment, past its start (it may stand touching m already) and short of the place
+            const t = ((o.x - m.x) * dx + (o.y - m.y) * dy) / (d * d);
+            if (t <= 0 || t >= 1) continue;
+            const qx = m.x + dx * t, qy = m.y + dy * t;
+            if (len(o.x - qx, o.y - qy) < rc + spriteRadius(o.squad.species) * L.core) return true;
+          }
+    }
+    return false;
   }
 
   /** A team's attack field (`only` unset), or the field to one ordered target squad (version 2: no distance cap, and
@@ -1030,7 +1086,7 @@ export class Lab2 {
     if (!src.length && only) add(true);
     if (!src.length) { this.attack.set(key, { tick: w.tick, field: null }); return null; }
     const field = new FlowField(w.map, src, 1 / w.dev.treeSpeed, extra, walls, only ? Infinity : L.attackMaxCost, w.dev.lab2Version >= 3);
-    this.attack.set(key, { tick: w.tick, field, places: v3 ? places : undefined });
+    this.attack.set(key, { tick: w.tick, field, places: v3 ? places : undefined, walls: v3 ? walls : undefined, extra: v3 ? extra : undefined });
     // (fields nobody has asked for in a while go: each Attack order and box attack has its own, audit 2026-12-23)
     for (const [k, got] of this.attack) if (w.tick - got.tick > 20 * L.attackTicks) this.attack.delete(k);
     return field;
@@ -1202,7 +1258,7 @@ export class Lab2 {
   /** Version 3: Pokémon walking back to their squad (the safety recall). */
   private returning = new Set<number>();
 
-  forget(id: number) { this.releasePlace(id); this.replaced.delete(id); this.routes.delete(id); this.returning.delete(id); this.sight.delete(id); this.prog.delete(id); this.lanes.delete(id); this.best.delete(id); }
+  forget(id: number) { this.releasePlace(id); this.ownWay.delete(id); this.replaced.delete(id); this.routes.delete(id); this.returning.delete(id); this.sight.delete(id); this.prog.delete(id); this.lanes.delete(id); this.best.delete(id); }
 
   /** For the overlay: the order field a squad follows, and its team's attack field. */
   fieldOf(sq: Squad): FlowField | null {

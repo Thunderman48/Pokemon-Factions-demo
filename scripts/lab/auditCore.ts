@@ -61,6 +61,8 @@ export class Watch {
   private overlapRun = new Map<string, number>();
   private orderSeen = new Map<number, { o: unknown; t: number; budget: number; fought: boolean; hit: boolean }>();
   private centreHitAt = new Map<number, number>();
+  private anchor = new Map<number, { x: number; y: number; t: number; hit: boolean }>();
+  frozenTicks = 0;
   /** Each squad's order and the tick it came (a new order's first second is left out of the order checks: a swing
    *  under way finishes). */
   private orderSince = new Map<number, { o: unknown; t: number }>();
@@ -118,6 +120,22 @@ export class Watch {
         }
         this.lastDir.set(m.id, [mo.mx, mo.my]);
       }
+      // frozen in a fight (owner, 2026-12-23: "some Pokémon don't move" in big fights): in a fighting squad, not
+      // attacking, not walked back by the recall, and not 0.1 tile from where it stood 3 s ago. With a reserved place
+      // beside an enemy that is a bug (frozenInFight); with none, it is waiting for room (waitForRoom, measured)
+      if (sq.engaged && !m.atk && m.farTicks === 0) {
+        const a = this.anchor.get(m.id);
+        if (!a || Math.hypot(m.x - a.x, m.y - a.y) > 0.1) this.anchor.set(m.id, { x: m.x, y: m.y, t, hit: false });
+        else {
+          this.frozenTicks++;
+          if (!a.hit && t - a.t > 3 * TICK) {
+            a.hit = true;
+            const L = (w as unknown as { lab2: { placeOf: Map<number, [number, number]> } }).lab2;
+            const place = L.placeOf.get(m.id);
+            this.hit(place ? 'frozenInFight' : 'waitForRoom', t, `member ${m.id} (${sq.species}) at ${m.x.toFixed(1)},${m.y.toFixed(1)} target ${m.targetId} place ${JSON.stringify(place ?? null)} order ${sq.order?.type ?? 'none'}`);
+          }
+        }
+      } else this.anchor.delete(m.id);
       // stuck: walking to its own point, no nearer by a quarter tile in 10 s
       if (walking && m.farTicks === 0) {
         // (the walking distance left on its order's field, where there is one: the way to a point beyond a gap first goes
@@ -239,7 +257,7 @@ export class Watch {
     return {
       msAvg: r(this.msSum / Math.max(1, this.ticks)), msP99: r(s[Math.floor(s.length * 0.99)] ?? 0), msMax: r(s[s.length - 1] ?? 0),
       lastWalk: r(this.lastWalking / TICK, 1), slow: r(this.slowTicks / Math.max(1, this.walkTicks)), flipsPerS: r(this.flipCount / Math.max(1, this.ticks / TICK), 1),
-      deep: r(this.deepTicks / Math.max(1, this.memberTicks), 3), fight: r(this.atkTicks / Math.max(1, this.engagedTicks)), recalls: this.recalls, faints: this.faints,
+      deep: r(this.deepTicks / Math.max(1, this.memberTicks), 3), fight: r(this.atkTicks / Math.max(1, this.engagedTicks)), frozen: r(this.frozenTicks / Math.max(1, this.engagedTicks), 3), recalls: this.recalls, faints: this.faints,
       pathEff: r(effN ? eff / effN : 0), pathEffMax: r(effMax), walkersLeft: w.members.filter((m) => m.goal && !m.stopped && !m.squad.engaged).length,
     };
   }

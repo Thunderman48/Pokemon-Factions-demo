@@ -39,6 +39,16 @@ describe('pathfinding audit: bugs found and fixed (version 3)', () => {
     expect(bugsOf(result.hits)).toEqual({});
   }, 180_000);
 
+  for (const set of ['default', '5-3-1-1'])
+    test(`Line rush (box attack, ${set}): nobody stands frozen with a place beside an enemy (owner, 2026-12-23)`, () => {
+      // (before: Pokémon behind their own front row held a place beyond it, walked straight at it into their own
+      // attackers and stood there; 20-30 % of the fight time frozen)
+      configure({});
+      const { result } = runScenario(scenario(familyA(), `A line ${set} s0`));
+      expect(result.hits.frozenInFight ?? 0).toBeLessThanOrEqual(3);
+      expect(result.values.frozen).toBeLessThan(0.15);
+    }, 120_000);
+
   test('Move only through a held enemy line: every walker gets round it and arrives', () => {
     configure({});
     const { result } = runScenario(scenario(familyD(), 'D move only through an enemy line'));

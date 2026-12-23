@@ -1,5 +1,78 @@
 # View style comparison
 
+## Pokémon frozen in big fights, and the box attack going round the line (2026-12-23)
+
+The owner found two problems in big fights after the audit:
+1. Some Pokémon didn't move at all.
+2. In a box attack they kept going round the battle line instead of moving down it to surround.
+
+**What froze them.** A new audit detector, `frozenInFight`, flags a Pokémon in a fighting squad that isn't
+attacking, holds a free place beside an enemy, and hasn't moved for 3 s. The old stuck detector skipped squads in a
+fight, which is why the audit missed this. It found two causes:
+- **Mostly older than the audit.** A Pokémon behind its own front row had picked a free place beyond it. Whenever the
+  map between them was clear, it walked straight at the place, into its own attackers. The steering cancelled every
+  step, and it stood there for good. In Line rush that was 20–36 % of the fight time, before the audit as well.
+- **Added by the audit.** The leash also stopped Pokémon on the way to their place: their squad's members spread along
+  the line, and the leash took every step that led away from their squad.
+
+**What changed (version 3 only):**
+- **The straight way** is taken only when nobody holding ground (attacking, on Hold, an enemy, or an ally wedged)
+  stands on it.
+- **When it is blocked,** there are two options; it's a Dev row for the owner to pick (PATHFINDING tab, "v3: blocked on
+  the way to its place", session only):
+  - **Its own way round** (on by default): the Pokémon walks a small field of its own, round the blockers, to the place
+    it picked, worked out again every second (`lab3.ownWayTicks` 20).
+  - **Take another place:** it takes the free place the team's field leads to.
+- **The leash** (the owner's answer) only applies while the enemy it chases is walking away (`lab3.fleeShare` 0.3), and
+  never while it holds a place beside an enemy.
+- **Tried and not kept:**
+  - *Wedged allies costing a lot instead of being walls in the attack field.* It doubled the back-and-forth in 20 v 20
+    and 40 v 40.
+  - *Holding a newly taken place for a while.* It made the back-and-forth worse too.
+
+**Values** (`scripts/lab/compare.ts`, before the audit → now):
+
+| | before the audit | now |
+|---|---|---|
+| Line rush, standing idle in the fight | 20 % | 3 % |
+| Line rush, attacking | 67 % | 78 % |
+| Line rush, fight width (surrounding) | 10.0 | 13.7 |
+| Line rush, walking past a touching enemy | 35 | 26 |
+| Line rush, back and back | 4 | 65 |
+| Line rush, reversals a second | 1.0 | 5.0 |
+| 20 v 20: attacking / standing | 59 % / 24 % | 70 % / 13 % |
+| 20 v 20: back and back / reversals | 79 / 10.2 | 83 / 10.6 |
+| 40 v 40: back and back / reversals | 68 / 16.1 | 127 / 17.0 |
+| Surround: enemies attacked from all round | 66 % | 98 % |
+| Surround: standing | 45 % | 35 % |
+
+Frozen with a place, in the audit's Line rush runs (4 starts each):
+
+| | at the audit | now |
+|---|---|---|
+| default squads | 11–18 a run, 21–31 % of the fight time | 0–2, 5–9 % |
+| 5-3-1-1 | 23–27 a run | 0–3 |
+
+**The price:** more walking means more turning. Line rush's back-and-forth rose from 4 to 65, and the 40 v 40's from
+68 to 127. The 20 v 20 is about as before.
+
+The Line rush test asked for less sideways shuffling and fewer target changes than version 2. Part of that came from
+the freezing, and walking round to the sides to surround counts as sideways, so those two checks went.
+`tests/pathAudit.test.ts` now checks that nobody freezes in Line rush (default and 5-3-1-1).
+
+**Still open:**
+- **Second row with no way through.** In the 40 v 40 a Pokémon in the second row, wedged between its own attackers,
+  has no way to any free place. It waits for room (the owner's rule), but the detector still counts it, because its
+  old reservation lingers.
+- **The recall-edge ping-pong when the enemy stands still.** A Pokémon chasing an enemy that stands still, holding no
+  place, still goes back and forth at the safety recall's edge (one random map, B33: 11 hits). The leash now covers
+  only fleeing enemies, per the owner's answer.
+
+**Checks:**
+- the full audit: 371 scenarios; determinism the same in all 59 repeated ones;
+- all 196 tests;
+- the browser checks: lab, sandbox, orders, play, fit.
+
 ## Pathfinding audit: a final test, fixes and polish (2026-12-23)
 
 The owner asked for a final pass over the pathfinding: many different tests of every aspect, a hunt for hidden bugs,
