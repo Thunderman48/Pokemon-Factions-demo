@@ -390,7 +390,7 @@ export const en = {
       walk: 'Walk', gap: 'Gap', army: 'Army (40)', push: 'Push', v4: '4 v 4', v4v2: '4 v 2', v20: '20 v 20',
       ranged: 'Ranged', corner: 'Corner', forest: 'Forest', sizes: 'Sizes', charge: 'Charge', late: 'Late arrival', retreat: 'Retreat', shove: 'Shove', ambush: 'Ambush', crowd: 'Crowd move', v40: '40 v 40', choke: 'Choke', cross: 'Cross', surround: 'Surround', order: 'Order attack',
       headon: 'Head-on', gaps: 'Five gaps', past: 'Past big ones', behind: 'Melee behind ranged', turn: 'Turn',
-      line: 'Line rush', lineA: 'Line (A-move)',
+      line: 'Line rush',
     } as Record<string, string>,
     scenesLong: {
       walk: 'One squad walks 14 tiles across open ground',
@@ -420,8 +420,7 @@ export const en = {
       past: 'Small Pokémon walk past big idle allies: the big ones should stay where they are',
       behind: 'Melee squads arrive behind Porygon already shooting a held enemy line: they should go round them, not push them into the enemy',
       turn: 'A big group walks round the end of the rock wall: does it turn as one, or string out into a line of ants?',
-      line: 'A long row of melee squads on each side, each box-attacking all the other side: they should run straight at the enemy and fight whatever they meet, like a zergling rush, not drift left and right or walk past an enemy beside them',
-      lineA: 'The same two rows with attack-move across to the other row, to compare with the box attack',
+      line: 'Two long columns of melee squads end to end, each box-attacking all the other side: the fronts meet first and the rest stream in and spread round, like a zergling rush, fighting whatever they meet, not drifting left and right or walking past an enemy beside them',
     } as Record<string, string>,
     ab: 'OLD / NEW',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -453,8 +452,7 @@ export const en = {
       past: 'Big ones stay put',
       behind: 'Melee round ranged',
       turn: 'Turning as one',
-      line: 'Two rows, box attack',
-      lineA: 'Two rows, attack-move',
+      line: 'Two columns end to end, box attack',
     } as Record<string, string>,
     rowShort: {
       bodies: 'How solid bodies are',

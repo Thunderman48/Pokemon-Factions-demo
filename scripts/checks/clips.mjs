@@ -15,11 +15,11 @@ const overlay = args.includes('--overlay'), lab2 = args.includes('--lab2');
 const [url = 'http://localhost:5173/', out = '.', prefix = 'clip', ...rest] = args.filter((a) => a !== '--overlay' && a !== '--lab2');
 const choices = rest.filter((a) => a.includes('=')).map((a) => a.split('='));
 const only = rest.filter((a) => !a.includes('='));
-const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late', 'retreat', 'shove', 'ambush', 'crowd', 'v40', 'choke', 'cross', 'surround', 'order', 'headon', 'gaps', 'past', 'behind', 'turn', 'line', 'lineA']; // src/dev/labScenes.ts
+const ALL = ['walk', 'gap', 'army', 'push', 'v4', 'v4v2', 'v20', 'ranged', 'corner', 'forest', 'sizes', 'charge', 'late', 'retreat', 'shove', 'ambush', 'crowd', 'v40', 'choke', 'cross', 'surround', 'order', 'headon', 'gaps', 'past', 'behind', 'turn', 'line']; // src/dev/labScenes.ts
 const scenes = only.length ? only : ALL;
 const EVERY = 2;
 /** Frames per clip (at 2 ticks a frame): the bigger scenes need longer. */
-const FRAMES = { order: 200, choke: 220, cross: 150, surround: 150, army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90, retreat: 150, shove: 150, ambush: 90, crowd: 200, v40: 150, headon: 200, gaps: 220, past: 120, behind: 150, turn: 150, line: 150, lineA: 150 };
+const FRAMES = { order: 200, choke: 220, cross: 150, surround: 150, army: 110, v20: 110, push: 80, gap: 80, corner: 80, forest: 90, charge: 90, retreat: 150, shove: 150, ambush: 90, crowd: 200, v40: 150, headon: 200, gaps: 220, past: 120, behind: 150, turn: 150, line: 180 };
 
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });

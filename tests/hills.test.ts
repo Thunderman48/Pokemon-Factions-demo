@@ -128,7 +128,7 @@ describe('moving around hills', () => {
       }
     });
     expect(problems).toEqual([]);
-  });
+  }, 30000); // (many walks on the Pathfinding model: several seconds, near the 5 s default on a slow machine)
 
   test('four squads sent together around hills all arrive, with no level breaks', () => {
     const problems: string[] = [];
@@ -158,5 +158,5 @@ describe('moving around hills', () => {
       if (!done) problems.push(`group ${k}: not all there in ${(limit * DT).toFixed(1)} s`);
     });
     expect(problems).toEqual([]);
-  });
+  }, 30000);
 });

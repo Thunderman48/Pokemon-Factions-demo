@@ -1,5 +1,68 @@
 # View style comparison
 
+## Line rush redone: two columns end to end (2026-12-23)
+
+The owner: the long line they meant was the other way. The answers:
+- two columns end to end, each side a long single-file line pointing at the other;
+- box attack, as before.
+
+**The scene** (LAB and PATHFINDING tabs, "Line rush"):
+- 8 melee squads a side in a north–south column on the open west field, the fronts 8 tiles apart.
+- Each side box-attacks all the other side.
+- First tried on the strip along the map's south edge, but there half the room round the meeting point was off the
+  map, so the fight bulged away from the edge; moved to the middle of the field.
+- The facing-rows scene and its attack-move twin are gone (28 scenes).
+
+**Measures** (`scripts/lab/compare.ts`):
+- `side` and `shuffle` now measure across the line between the two sides' starting centres, so they fit any layout.
+- New: `width`, how wide the fight is at the end, across that line.
+- New: `apart`, Pokémon-ticks more than 4 tiles from the rest of their squad.
+
+**Results, averaged over 4 nudged starts:**
+
+| Measure | Version 2 | Version 3 |
+| --- | --- | --- |
+| Shuffling sideways after meeting (tiles/s) | 1.39 | 0.63 |
+| Back-and-back | 61 | 13 |
+| Target changes per Pokémon per 10 s | 4.3 | 2.7 |
+| Walking past a touching enemy | 51 | 48 |
+| Fighting share | 74 % | 67 % |
+| Standing | 4 % | 18 % |
+| Fight width at the end | 15 tiles | 12 tiles |
+
+With bigger squads (5-3-1-1), version 3:
+- shuffling: 0.62;
+- back-and-back: 12;
+- target changes: 3.4;
+- fighting: 60 % (version 2: 73 %).
+
+**What the clip shows:**
+- The fronts meet in a blob.
+- Over about 3 s, the Pokémon not yet fighting walk to free places at its ends, and it stretches into a front about
+  12 tiles wide, two deep, where it settles.
+- That's melee units each looking for room beside an enemy, as in StarCraft II.
+- Limiting how far round they may walk (the "reach 8" go-round budget, applied to box attack too, from 8 down to half
+  a tile) made no difference: the free places at the ends are always near.
+
+**No movement change this time.** Things tried and dropped:
+- **Keeping its own target when it has no place**, instead of the enemy the field leads to that tick:
+  - target changes fall from 5.6 to 0.7 per Pokémon per 10 s;
+  - but the walking is the same, since the target isn't visible.
+- **Making the place check match the field's walls, and taking another free place round the same enemy:**
+  - many more Pokémon held places they couldn't reach through their own crowd;
+  - standing went up to 58 %, fighting share down to 25 %.
+- **Holding only places it can walk straight to:** back-and-back went up to 400, as holders flipped between walking
+  straight and following the field.
+- **Releasing a place after standing blocked for 1 to 2 s:** more fighting, but the shuffling came back.
+
+**Tests:**
+- Line rush now checks, on the columns, that:
+  - few walk past a touching boxed enemy;
+  - fewer target changes than version 2;
+  - at most ¾ of version 2's sideways walking once met.
+- The two hills tests have a 30 s time limit. They ran near the 5 s default, and on this session's slower machine
+  they went over it; what they check is unchanged.
+
 ## Line fights like a zergling rush, going round when there's room, and breaking away (2026-12-22)
 
 The owner's feedback, with their answers:

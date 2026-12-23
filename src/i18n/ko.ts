@@ -391,7 +391,7 @@ export const ko: Strings = {
       walk: '걷기', gap: '틈', army: '군대 (40)', push: '밀기', v4: '4 대 4', v4v2: '4 대 2', v20: '20 대 20',
       ranged: '원거리', corner: '모서리', forest: '숲', sizes: '크기', charge: '돌격', late: '늦은 도착', retreat: '후퇴', shove: '밀치기', ambush: '기습', crowd: '무리 이동', v40: '40 대 40', choke: '좁은 틈', cross: '교차', surround: '포위', order: '공격 명령',
       headon: '정면', gaps: '다섯 틈', past: '큰 포켓몬 지나기', behind: '원거리 뒤 근접', turn: '돌기',
-      line: '줄 돌격', lineA: '줄 (어택땅)',
+      line: '줄 돌격',
     } as Record<string, string>,
     scenesLong: {
       walk: '부대 하나가 빈 땅을 14칸 걸어갑니다',
@@ -421,8 +421,7 @@ export const ko: Strings = {
       past: '작은 포켓몬이 가만히 있는 큰 아군 옆을 지나감: 큰 포켓몬은 제자리에 있어야 합니다',
       behind: '버티는 적 줄을 이미 쏘고 있는 폴리곤 뒤로 근접 부대가 옴: 폴리곤을 적 쪽으로 밀지 말고 돌아가야 합니다',
       turn: '큰 무리가 바위벽 끝을 돌아감: 한 덩어리로 도나, 개미 줄처럼 늘어지나?',
-      line: '양쪽에 근접 분대가 긴 한 줄로 서서 상대편 전부를 박스 공격: 저글링 러시처럼 앞의 적에게 곧장 달려가 만나는 적과 싸워야 하고, 좌우로 흔들리거나 옆의 적을 지나치면 안 됩니다',
-      lineA: '같은 두 줄이 상대 줄로 어택땅: 박스 공격과 비교용',
+      line: '근접 분대가 끝과 끝을 마주한 긴 두 세로줄로 서서 상대편 전부를 박스 공격: 앞쪽끼리 먼저 만나고 나머지가 뒤따라 몰려와 둘러 퍼짐. 저글링 러시처럼 만나는 적과 싸워야 하고, 좌우로 흔들리거나 옆의 적을 지나치면 안 됩니다',
     } as Record<string, string>,
     ab: '이전 / 새것',
     // very short lines shown under each scene and row (owner, 2026-12-14: visible on iPad too)
@@ -454,8 +453,7 @@ export const ko: Strings = {
       past: '큰 포켓몬은 제자리',
       behind: '근접은 원거리를 돌아감',
       turn: '한 덩어리로 돌기',
-      line: '두 줄, 박스 공격',
-      lineA: '두 줄, 어택땅',
+      line: '끝과 끝 두 세로줄, 박스 공격',
     } as Record<string, string>,
     rowShort: {
       bodies: '몸이 얼마나 단단한지',

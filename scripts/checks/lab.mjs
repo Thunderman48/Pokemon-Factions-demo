@@ -24,7 +24,7 @@ const runTo = (tick) => pf(async (t) => {
 
 await p.click('.sb-panel .tab:text-is("LAB")');
 const scenes = await p.$$eval('.lab-scenes .opt', (bs) => bs.map((x) => x.textContent));
-if (scenes.length !== 29) fails.push(`scenes: ${scenes.length}`);
+if (scenes.length !== 28) fails.push(`scenes: ${scenes.length}`);
 if (await p.isVisible('.lab-bar')) fails.push('bar shows before the lab is used');
 await p.click('.lab-overlay .opt >> nth=0');
 
@@ -110,7 +110,7 @@ await p.screenshot({ path: `${out}/bar.png`, clip: { x: 340, y: 50, width: 340, 
 // layers (Core, Flow) draw
 await p.click('.sb-panel .tab:text-is("PATHFINDING")');
 const scenes2 = await p.$$eval('.lab2-scenes .opt', (bs) => bs.length);
-if (scenes2 !== 29) fails.push(`LAB2 scenes: ${scenes2}`);
+if (scenes2 !== 28) fails.push(`LAB2 scenes: ${scenes2}`);
 for (let k = 0; k < scenes2; k++) {
   await p.click(`.lab2-scenes .opt >> nth=${k}`);
   await p.waitForTimeout(150);

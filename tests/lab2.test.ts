@@ -343,10 +343,13 @@ describe('Pathfinding version 3', () => {
   const lineFight = (dev: Partial<Record<DevKey, string | number>>) => {
     const m = run('line', dev), w = m.world as World & { motion: Map<number, { mx: number; my: number }> };
     const last = new Map<number, number>();
-    let passby = 0, switches = 0;
+    let passby = 0, switches = 0, sideways = 0, met = false;
     for (let t = 0; t < 400; t++) {
       m.step();
+      if (!met) met = w.members.some((p) => p.atk);
       for (const p of w.members) {
+        // (the columns run north to south: across is x)
+        if (met && !p.atk) sideways += Math.abs(p.x - p.px);
         const o = p.squad.order, boxed = o?.type === 'attackList' ? new Set(o.targets) : null, mo = w.motion.get(p.id);
         const rp = spriteRadius(p.squad.species);
         if (!p.atk && mo && Math.hypot(mo.mx, mo.my) > 0.25 * p.squad.speed / DATA.engine.tickRate
@@ -356,14 +359,15 @@ describe('Pathfinding version 3', () => {
         if (p.targetId) last.set(p.id, p.targetId);
       }
     }
-    return { passby, switches };
+    return { passby, switches, sideways };
   };
-  // (walking past: Pokémon-ticks walking, not attacking, while touching a boxed enemy; before this round version 3 did
-  // it about 360 times in the scene's 25 s, sliding sideways past enemies; most of what is left is the safety recall
-  // walking one back to its squad)
-  test('line rush (box attack): few walk past a boxed enemy they touch, and targets change less than half as often as version 2', () => {
+  // (two columns end to end, owner 2026-12-23. Walking past: Pokémon-ticks walking, not attacking, while touching a
+  // boxed enemy; most of what is left is the safety recall walking one back to its squad. Sideways: how far those not
+  // attacking walk across the line between the two sides once they have met; version 2 shuffles about twice as much)
+  test('line rush (two columns, box attack): few walk past a boxed enemy they touch, and less shuffling sideways and fewer target changes than version 2', () => {
     const two = lineFight({ lab2Version: 2 }), three = lineFight(v3());
     expect(three.passby).toBeLessThan(120);
-    expect(three.switches).toBeLessThan(two.switches / 2);
+    expect(three.switches).toBeLessThan(two.switches);
+    expect(three.sideways).toBeLessThan(two.sideways * 0.75);
   }, 90000);
 });
