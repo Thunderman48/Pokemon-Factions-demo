@@ -1,4 +1,6 @@
-// Orders and selection check: control groups, double-click type select, right-drag box attack, hold, patrol.
+// Orders and selection check: control groups, double-click type select, right-drag box attack, hold, patrol;
+// (owner, 2026-12-23) Attack then a left drag = box attack, Attack + click = attack-move, Shift queues orders (with
+// lines while Shift is held), Space jumps to the newest alert.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -43,6 +45,48 @@ await p.screenshot({ path: `${out}/rightdrag.png` });
 await p.mouse.up({ button: 'right' });
 await p.waitForTimeout(300);
 r.boxAttackOrders = await p.evaluate((ids) => ids.map((id) => window['pokemon-factions'].world.squadById.get(id)?.order?.type ?? null), ids.eevees);
+const orders = () => p.evaluate((ids) => ids.map((id) => window['pokemon-factions'].world.squadById.get(id)?.order?.type ?? null), ids.eevees);
+// A, then a left drag round both enemies: box attack too
+await p.keyboard.press('s');
+await p.waitForTimeout(150);
+await p.keyboard.press('a');
+await p.mouse.move(Math.min(e1.x, e2.x) - 40, Math.min(e1.y, e2.y) - 40);
+await p.mouse.down();
+await p.mouse.move(Math.max(e1.x, e2.x) + 40, Math.max(e1.y, e2.y) + 40, { steps: 5 });
+await p.screenshot({ path: `${out}/attack-leftdrag.png` });
+await p.mouse.up();
+await p.waitForTimeout(300);
+r.attackLeftDrag = await orders();
+// A + a left click on open ground: attack-move
+await p.keyboard.press('s');
+await p.keyboard.press('a');
+await p.mouse.click(300, 250);
+await p.waitForTimeout(300);
+r.attackClick = await orders();
+// Shift-queue: a right-click, then two Shift + right-clicks; the queued orders show as lines while Shift is held
+await p.keyboard.press('s');
+await p.mouse.click(320, 260, { button: 'right' });
+await p.keyboard.down('Shift');
+await p.mouse.click(420, 260, { button: 'right' });
+await p.mouse.click(420, 360, { button: 'right' });
+await p.waitForTimeout(300);
+await p.screenshot({ path: `${out}/queue-lines.png` });
+await p.keyboard.up('Shift');
+r.queued = await p.evaluate((ids) => ids.map((id) => window['pokemon-factions'].world.squadById.get(id)?.queue.length ?? -1), ids.eevees);
+// Space: the camera jumps to the newest alert (one made by a hit on an Eevee squad)
+await p.evaluate((id) => {
+  const pf = window['pokemon-factions'], w = pf.world, sq = w.squadById.get(id);
+  w.events.push({ t: 'hit', squadId: id, memberId: sq.members[0].id, x: sq.x, y: sq.y, z: 0, damage: 1, crit: false, attackerId: 0, attackerSpecies: 'rattata', ax: sq.x, ay: sq.y, az: 0, ranged: false });
+}, ids.eevees[0]);
+await p.waitForTimeout(300);
+await p.evaluate(() => { const pf = window['pokemon-factions'], P = pf.world.map.play; pf.view.setCenter(P.x0 + 5, P.y0 + 5); });
+await p.keyboard.press('Space');
+await p.waitForTimeout(200);
+r.spaceJump = await p.evaluate((id) => {
+  const pf = window['pokemon-factions'], c = pf.view.getCenter(), a = pf.ctx.alerts.list.at(-1);
+  return { alerts: pf.ctx.alerts.list.length, toAlert: a ? Math.hypot(c.x - a.x, c.y - a.y) < 1 : false };
+}, ids.eevees[0]);
+await p.screenshot({ path: `${out}/alert-ping.png` });
 // H holds, P + click patrols
 await p.keyboard.press('h');
 await p.waitForTimeout(200);

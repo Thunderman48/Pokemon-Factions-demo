@@ -358,11 +358,12 @@ export const en = {
     move: 'Move', stop: 'Stop', attack: 'Attack', hold: 'Hold Position', patrol: 'Patrol',
   } as Record<string, string>,
   notWired: 'not in this test yet',
-  targetHint: { move: 'Move: click the ground (Esc cancels)', moveOnly: 'Move only: click the ground (Esc cancels)', attack: 'Attack: click an enemy squad (Esc cancels)' } as Record<string, string>,
+  targetHint: { move: 'Move: click the ground (Esc cancels)', moveOnly: 'Move only: click the ground (Esc cancels)', attack: 'Attack: click an enemy squad or the ground, or drag a box over enemies (Esc cancels)' } as Record<string, string>,
   helpPc: [
     'Left click: select a squad · Left drag: box select (Shift adds)',
-    'Right click: move / attack an enemy · Right drag: attack every enemy in the box',
+    'Right click: move / attack an enemy · Right drag, or A then drag: attack every enemy in the box',
     'M move (fights on the way), G move only, A attack, P patrol, S stop, H hold · Double-click or Ctrl+click: all of that Pokémon on screen',
+    'Shift + an order: do it after the ones before (Shift+H: hold at the end) · Space: jump to the last alert (again: the ones before)',
     'Ctrl+1–9: save a group · 1–9: select it (twice: jump to it) · Shift+1–9: add to it',
     'Alt: show every HP bar',
     'Pan: screen edge, arrow keys or middle-drag · Zoom: wheel',
@@ -577,6 +578,9 @@ export const en = {
     testFightBtn: 'One of each vs. one of each',
     testFightLong: 'Places one squad of every Pokémon that can attack, facing the same row of enemies, at the middle of the screen',
     devShort: {
+      pingStyle: 'How an alert pings the minimap',
+      pingSize: 'Minimap ping size',
+      pingTime: 'How long a ping lasts',
       porygonBeam: "How Porygon's beam fades",
       porygonHit: "Porygon's hit effect",
       reviveWait: 'Wait before a member returns',
@@ -588,6 +592,7 @@ export const en = {
     } as Record<string, string>,
     devNote: 'Choices waiting for the owner. Try each one; they last only for this session.',
     devLabels: {
+      pingStyle: 'Alert ping', pingSize: 'Ping size', pingTime: 'Ping time',
       porygonBeam: 'Porygon beam', porygonHit: 'Porygon hit',
       reviveWait: 'Revive wait', squadSizes: 'Squad sizes',
       treeSpeed: 'Tree walk speed', forestSight: 'Forest sight', trunkSize: 'Tree trunk',
@@ -597,6 +602,9 @@ export const en = {
       sc2Range: 'SC2 range measured', sc2Melee: 'SC2 melee reach', sc2GoRound: 'SC2 go round', sc2RoundPast: 'SC2 go round past', sc2GroupWalk: 'SC2 group walk', lab2Version: 'Version', v3Squad: 'In a squad', v3Squads: 'Between squads', v3Patience: 'Never give up', v3BreakAway: 'Break away',
     } as Record<string, string>,
     devOptions: {
+      'pingStyle.ringsIn': 'Rings closing in', 'pingStyle.ringsOut': 'Rings opening out', 'pingStyle.dot': 'Flashing dot',
+      'pingSize.6': 'Small', 'pingSize.10': 'Medium', 'pingSize.14': 'Large',
+      'pingTime.1.5': '1.5 s', 'pingTime.3': '3 s', 'pingTime.5': '5 s',
       'porygonBeam.shed': 'Shed', 'porygonBeam.sparks': 'Sparks', 'porygonBeam.dissolve': 'Dissolve', 'porygonBeam.shatter': 'Shatter',
       'porygonHit.grid': 'Texture grid', 'porygonHit.burst': 'Square burst', 'porygonHit.ring': 'Square ring', 'porygonHit.glitch': 'Glitch',
       'reviveWait.1': '1 s', 'reviveWait.2': '2 s', 'reviveWait.3': '3 s',

@@ -47,6 +47,7 @@ export function dumpWorld(w: World) {
       engaged: s.engaged, repathAt: s.repathAt, healUntil: s.healUntil, reinforceToggle: s.reinforceToggle, reinforceNext: s.reinforceNext, reviveReadyTick: s.reviveReadyTick, gx: s.gx, gy: s.gy, group: s.group, pace: s.pace, flow: s.flow,
       away: s.away.map((a) => [a.slot, a.at, a.cooldown]),
       order: s.order ? JSON.parse(JSON.stringify(s.order)) : null,
+      queue: JSON.parse(JSON.stringify(s.queue)),
       path: s.path.map((p) => [p.x, p.y]),
       slots: s.slots.map((q) => [q.ox, q.oy]),
       members: s.members.map((m) => ({

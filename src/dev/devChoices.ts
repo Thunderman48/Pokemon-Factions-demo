@@ -25,6 +25,10 @@ const CHOICES: DevChoice[] = [
   { id: 'treeSpeed', options: ['0.5', '0.65', '0.8'], value: '0.65', sim: { key: 'treeSpeed', num: true } },
   { id: 'forestSight', options: ['1.5', '2', '3'], value: '2', sim: { key: 'forestSight', num: true } },
   { id: 'trunkSize', options: ['0.15', '0.25', '0.35'], value: '0.25', sim: { key: 'trunkSize', num: true } },
+  // the minimap ping of an alert (owner, 2026-12-23: picked in Dev Mode): its look, its size (minimap px) and how long
+  { id: 'pingStyle', options: ['ringsIn', 'ringsOut', 'dot'], value: 'ringsIn' },
+  { id: 'pingSize', options: ['6', '10', '14'], value: '10' },
+  { id: 'pingTime', options: ['1.5', '3', '5'], value: '3' },
   // movement step 2, unit collision and spacing (owner, 2026-12-13): Old is round 4's; StarCraft II is a separate
   // full version (its idle-ally rule couldn't be confirmed, so it is a switch too)
   // (owner, 2026-12-22: Pathfinding version 3 is the game's movement; the others stay to compare)

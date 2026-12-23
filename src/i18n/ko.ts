@@ -360,11 +360,12 @@ export const ko: Strings = {
     move: '이동', stop: '정지', attack: '공격', hold: '위치 사수', patrol: '정찰',
   } as Record<string, string>,
   notWired: '이 테스트에는 아직 없음',
-  targetHint: { move: '이동: 땅을 클릭하세요 (Esc로 취소)', moveOnly: '이동만: 땅을 클릭하세요 (Esc로 취소)', attack: '공격: 적 부대를 클릭하세요 (Esc로 취소)' } as Record<string, string>,
+  targetHint: { move: '이동: 땅을 클릭하세요 (Esc로 취소)', moveOnly: '이동만: 땅을 클릭하세요 (Esc로 취소)', attack: '공격: 적 부대나 땅을 클릭하거나, 적 위로 상자를 드래그하세요 (Esc로 취소)' } as Record<string, string>,
   helpPc: [
     '왼쪽 클릭: 부대 선택 · 왼쪽 드래그: 범위 선택 (Shift로 추가)',
-    '오른쪽 클릭: 이동 / 적 공격 · 오른쪽 드래그: 상자 안의 적 모두 공격',
+    '오른쪽 클릭: 이동 / 적 공격 · 오른쪽 드래그, 또는 A 후 드래그: 상자 안의 적 모두 공격',
     'M 이동 (가는 길에 싸움), G 이동만, A 공격, P 정찰, S 정지, H 위치 사수 · 더블 클릭이나 Ctrl+클릭: 화면의 같은 포켓몬 모두',
+    'Shift + 명령: 앞의 명령 다음에 실행 (Shift+H: 마지막에 위치 사수) · 스페이스: 마지막 알림으로 이동 (다시 누르면 그 전 알림)',
     'Ctrl+1–9: 부대 지정 · 1–9: 선택 (두 번: 그곳으로 이동) · Shift+1–9: 추가',
     'Alt: 모든 HP 바 보기',
     '화면 이동: 화면 가장자리, 방향키, 가운데 버튼 드래그 · 확대/축소: 휠',
@@ -578,6 +579,9 @@ export const ko: Strings = {
     testFightBtn: '모든 포켓몬 대 모든 포켓몬',
     testFightLong: '공격할 수 있는 모든 포켓몬의 부대를 하나씩, 같은 적 줄과 마주 보게 화면 가운데에 배치합니다',
     devShort: {
+      pingStyle: '알림이 미니맵에 표시되는 모습',
+      pingSize: '미니맵 알림 크기',
+      pingTime: '알림이 보이는 시간',
       porygonBeam: '폴리곤 광선이 사라지는 모습',
       porygonHit: '폴리곤 공격이 맞는 효과',
       reviveWait: '멤버가 돌아오기 전 대기',
@@ -589,6 +593,7 @@ export const ko: Strings = {
     } as Record<string, string>,
     devNote: '주인의 선택을 기다리는 항목입니다. 하나씩 써 보세요. 이번 세션에만 유지됩니다.',
     devLabels: {
+      pingStyle: '알림 표시', pingSize: '알림 크기', pingTime: '알림 시간',
       porygonBeam: '폴리곤 빔', porygonHit: '폴리곤 피격',
       reviveWait: '부활 대기', squadSizes: '분대 크기',
       treeSpeed: '나무 사이 이동 속도', forestSight: '숲 시야', trunkSize: '나무 줄기',
@@ -598,6 +603,9 @@ export const ko: Strings = {
       sc2Range: 'SC2 사거리 기준', sc2Melee: 'SC2 근접 사거리', sc2GoRound: 'SC2 돌아가기', sc2RoundPast: 'SC2 돌아갈 때 아군', sc2GroupWalk: 'SC2 무리 걷기', lab2Version: '버전', v3Squad: '분대 안', v3Squads: '분대 사이', v3Patience: '포기 없음', v3BreakAway: '떨어져 나가기',
     } as Record<string, string>,
     devOptions: {
+      'pingStyle.ringsIn': '안으로 줄어드는 고리', 'pingStyle.ringsOut': '밖으로 퍼지는 고리', 'pingStyle.dot': '깜빡이는 점',
+      'pingSize.6': '작게', 'pingSize.10': '보통', 'pingSize.14': '크게',
+      'pingTime.1.5': '1.5초', 'pingTime.3': '3초', 'pingTime.5': '5초',
       'porygonBeam.shed': '흩날림', 'porygonBeam.sparks': '불꽃', 'porygonBeam.dissolve': '분해', 'porygonBeam.shatter': '산산조각',
       'porygonHit.grid': '텍스처 격자', 'porygonHit.burst': '사각 폭발', 'porygonHit.ring': '사각 고리', 'porygonHit.glitch': '글리치',
       'reviveWait.1': '1초', 'reviveWait.2': '2초', 'reviveWait.3': '3초',

@@ -1,4 +1,5 @@
 // Small minimap in the corner: terrain, fog, squads, buildings and the camera's view. Click/tap to jump.
+import { devChoice } from '../dev/devChoices';
 import { CONFIG } from '../config';
 import { EXPLORED, VISIBLE } from '../sim/fog';
 import { SELECTED_COLOR, TEAM_COLORS } from '../views/rings';
@@ -45,7 +46,10 @@ export class Minimap {
 
   update(dt: number) {
     this.acc += dt;
-    if (this.acc < 0.1) return;
+    // (every frame while an alert pings, so its rings move smoothly; else ten times a second)
+    const now = performance.now() / 1000, pingTime = Number(devChoice('pingTime') || 3);
+    const pinging = !!this.ctx.alerts?.madeAt.some((t) => now - t < pingTime);
+    if (this.acc < 0.1 && !pinging) return;
     this.acc = 0;
     const { world, fog } = this.ctx;
     if (this.ctx.minimap && this.ctx.minimap !== this.baseFrom) {
@@ -87,6 +91,7 @@ export class Minimap {
       g.fillStyle = this.ctx.sel.has(sq) ? hex(SELECTED_COLOR) : hex(TEAM_COLORS[sq.team] ?? TEAM_COLORS[0]);
       g.fillRect(X(sq.x) - 1.5, Y(sq.y) - 1.5, 3, 3);
     }
+    if (pinging) this.drawPings(g, X, Y, now, pingTime);
     const v = this.getView();
     if (v) {
       const c = v.viewCorners();
@@ -98,9 +103,32 @@ export class Minimap {
       g.stroke();
     }
   }
+  /** Alert pings (owner, 2026-12-23): red, the look chosen in Dev Mode (rings closing in as in StarCraft II, rings
+   *  opening out, or a flashing dot), fading over the ping time. */
+  private drawPings(g: CanvasRenderingContext2D, X: (x: number) => number, Y: (y: number) => number, now: number, pingTime: number) {
+    const al = this.ctx.alerts;
+    if (!al) return;
+    const style = devChoice('pingStyle') || 'ringsIn', size = Number(devChoice('pingSize') || 10);
+    al.list.forEach((a, k) => {
+      const age = (now - al.madeAt[k]) / pingTime;
+      if (age < 0 || age >= 1) return;
+      const x = X(a.x), y = Y(a.y), fade = 1 - age;
+      g.strokeStyle = g.fillStyle = `rgba(240, 72, 72, ${fade.toFixed(3)})`;
+      g.lineWidth = 1.5;
+      if (style === 'dot') {
+        // (a dot that flashes three times a second)
+        if (Math.floor(age * pingTime * 6) % 2 === 0) { g.beginPath(); g.arc(x, y, size * 0.4, 0, Math.PI * 2); g.fill(); }
+        return;
+      }
+      // (two rings a little apart, each repeating every half of the ping time)
+      for (const off of [0, 0.5]) {
+        const p = (age * 2 + off) % 1, r = style === 'ringsIn' ? size * (1 - p) + 1 : size * p + 1;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      }
+    });
+  }
 }
 
-/** The whole map with no fog, every building, and the start positions: the lobby's map preview. */
 export function drawMapPreview(canvas: HTMLCanvasElement, ctx: ViewCtx): boolean {
   if (!ctx.minimap) return false;
   const map = ctx.world.map, n = map.n, p = map.play, pw = p.x1 - p.x0;

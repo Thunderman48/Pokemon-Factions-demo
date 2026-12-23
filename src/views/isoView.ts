@@ -14,6 +14,7 @@ import { CHUNK, type BakeResult } from '../render/bake';
 import { DATA } from '../data';
 import { ChunkStream, type Anim, type Sway } from './chunkStream';
 import { CombatFx } from '../vfx/combatFx';
+import { drawQueueLines } from './queueLines';
 import { drawDebug } from './debugOverlay';
 import { solidTex } from '../vfx/solid';
 import { TUNE } from '../vfx/tuning';
@@ -100,6 +101,8 @@ export class IsoView implements View {
   /** Team-coloured footprint outline under the selected building (drawn under the buildings, like StarCraft's circle). */
   private footSel = new Graphics();
   private debugG = new Graphics();
+  /** Queued orders while Shift is held (owner, 2026-12-23). */
+  private queueG = new Graphics();
   /** Buildings for click picking: the drawn object, its depth key, and (baked art) its RGBA pixels for an alpha test. */
   private pickList: { obj: Sprite | Mesh; key: number; id: number; data?: Uint8Array | Uint8ClampedArray; tw?: number; th?: number }[] = [];
   private portraits = new Map<number, string>();
@@ -136,7 +139,7 @@ export class IsoView implements View {
   constructor(private app: Application, private ctx: ViewCtx) {
     this.canvas = app.canvas;
     this.objects.sortableChildren = true;
-    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer, this.debugG);
+    this.worldLayer.addChild(this.waterLayer, this.groundLayer, this.footSel, this.ambient.low, this.objects, this.xray.layer, this.ambient.high, this.vfx.layer, this.combat.layer, this.debugG, this.queueG);
     this.root.addChild(this.worldLayer);
     this.top.addChild(this.root);
     for (const f of this.tilt) f.resolution = 'inherit';
@@ -466,6 +469,7 @@ export class IsoView implements View {
     this.syncFog();
     this.syncFootSel();
     drawDebug(this.debugG, this.ctx, this.proj, z);
+    drawQueueLines(this.queueG, this.ctx, this.proj, z);
     this.syncBars(ox, oy);
   }
 
@@ -715,12 +719,16 @@ export class IsoView implements View {
       },
     };
     // (the attack animation is drawn from the previous tick, like the units, so a hit shown now matches its hit frame)
+    const now = performance.now() / 1000;
     for (const e of w.events) {
+      this.ctx.alerts?.see(e, w, now);
       if (e.t === 'faint') this.addCorpse(e);
       else if (e.t === 'recallFar') this.addCorpse({ ...e, t: 'faint' }, true);
       else this.combat.handle(e, this.time, helpers, this.ctx.dmgNumbers);
     }
     w.events.length = 0;
+    // (after the events: a faint names a Pokémon already gone from its squad, so the alerts keep this frame's squads)
+    this.ctx.alerts?.update(w, now);
     const z = this.zoom, ox = this.sw / 2 - this.cam.x * z, oy = this.sh / 2 - this.cam.y * z;
     const r = this.viewRect();
     this.combat.draw(this.time, {

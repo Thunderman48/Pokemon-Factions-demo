@@ -1,5 +1,63 @@
 # View style comparison
 
+## Mouse and keyboard: Attack + drag, Shift to queue, Space to the last alert (2026-12-23)
+
+The owner couldn't box-attack with the mouse: they pressed Attack and then dragged. That fired the order on the button
+going down, so no box was drawn. Box attack worked only as a right-drag.
+
+**How other RTS games do it:**
+- **StarCraft II / Warcraft III:** left selects, right gives the smart order, A + left click attack-moves, Shift
+  queues orders.
+- **Age of Empires IV:** right-drag sets the facing on arrival; Ctrl+number saves a group; Shift queues.
+- **Dawn of War 4:** right-drag over enemies is "Group Attack", the same as our right-drag box attack.
+- **Beyond All Reason:** A, then a drag, for area and line attacks.
+
+**What changed** (the owner's answers):
+- **Attack (A or the button), then a left drag = box attack.**
+  - A plain Attack + left click still attack-moves, or attacks the squad under the cursor.
+  - Right-drag box attack stays.
+  - A command chosen now acts when the button comes up.
+  - Touch already had Attack, then drag, and is unchanged.
+- **Shift queues orders** (StarCraft II):
+  - **What queues:** Move, Move only, attack-move, Attack, box attack and Patrol; Shift+H holds at the end.
+  - **Order:** each squad starts its next order as soon as its own step is done.
+  - **Limit:** at most 8 wait (`engine.json` `orderQueueMax`).
+  - **Clearing:** a plain order or Stop clears the queue.
+  - **Patrol:** queued patrol points loop through all of them.
+  - **Groups:** a small group keeps its spacing at queued points (the magic box), measured from where each squad
+    will be by then.
+  - **Shift held:** the command stays chosen for more points, and the selected squads' queued orders show as lines
+    (green move, blue move only, red attack, yellow patrol).
+  - **Lockstep:** the queue is part of the game state, and of the hash, so every browser stays in step.
+- **Alerts and Space:**
+  - **Alerts:** "your squad is attacked" (not again within 10 game seconds and 10 tiles of a recent one) and "a squad
+    faints" (its last Pokémon fainted).
+  - **Shown as** a minimap ping only.
+  - **Space** jumps the camera to the newest; pressed again, to the ones before (the last 3); then the newest again.
+  - **Numbers** in `engine.json` `alerts`.
+- **The ping's look is a Dev Mode choice** (DEV tab, session only):
+  - Alert ping: rings closing in (StarCraft II), rings opening out, or a flashing dot;
+  - Ping size: small / medium / large;
+  - Ping time: 1.5 s / 3 s / 5 s.
+
+**Tests:**
+- New `tests/queue.test.ts`:
+  - queued moves wait their turn;
+  - a squad with nothing to do acts at once;
+  - each squad goes on by itself;
+  - the cap of 8;
+  - a plain order and Stop clear;
+  - patrol points loop;
+  - a queued Hold ends the queue;
+  - an attack on a squad already gone is skipped;
+  - same commands, same hash;
+  - alerts: repeat window and radius, faint, Space stepping through 3.
+- Browser check `scripts/checks/orders.mjs`:
+  - Attack + left drag gives a box attack;
+  - Attack + click attack-moves;
+  - two Shift + right-clicks queue 2 orders;
+  - Space jumps to an alert.
+
 ## Line rush redone: two columns end to end (2026-12-23)
 
 The owner: the long line they meant was the other way. The answers:

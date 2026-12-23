@@ -3,6 +3,9 @@
 // double-click or Ctrl+click = select all of that Pokémon on screen, edge / arrows / middle-drag pan, wheel zoom.
 // Keys: M move, A attack (ground: attack-move), P patrol, S stop, H hold; Ctrl+1–9 save a group, 1–9 select,
 // Shift+1–9 add, the same number twice quickly jumps the camera. Reinforce: once = one heal, twice quickly = toggle.
+// (owner, 2026-12-23) Attack (A or the button) then a left drag = box attack too (Beyond All Reason); orders given with
+// Shift held are queued after the ones before (StarCraft II), and with Shift held a command stays chosen for more
+// points; Space jumps the camera to the newest alert, again and again to the older ones.
 // Touch: drag pan, pinch zoom, hold-then-drag box select, tap select / order; Attack then drag = box attack.
 import { CONFIG } from '../config';
 import { DATA } from '../data';
@@ -17,6 +20,9 @@ export class Controls {
   private keys = new Set<string>();
   private mouse = { x: -1, y: -1, inside: false };
   private leftDown: { x: number; y: number; shift: boolean; ctrl: boolean } | null = null;
+  /** A left press with a command chosen (Attack, Move…): it acts on release; after Attack a drag is a box attack. */
+  private targetDown: { x: number; y: number; kind: Targeting } | null = null;
+  private targetBoxing = false;
   private rightDown: { x: number; y: number } | null = null;
   private boxing = false;
   private rightBoxing = false;
@@ -59,11 +65,12 @@ export class Controls {
     host.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
     document.addEventListener('mouseenter', () => { this.mouse.inside = true; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.ctx.showAllBars = false; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.ctx.showAllBars = false; this.ctx.shiftHeld = false; });
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.key);
       if (e.key === 'Alt') this.ctx.showAllBars = false;
+      if (e.key === 'Shift') this.ctx.shiftHeld = false;
     });
   }
 
@@ -72,6 +79,9 @@ export class Controls {
     if (e.key.startsWith('Arrow')) { this.keys.add(e.key); e.preventDefault(); }
     if (e.key === 'Alt') { this.ctx.showAllBars = true; e.preventDefault(); } // hold Alt: every HP bar (WC3)
     if (e.key === 'Escape') { this.setTargeting(null); this.endTool(); }
+    if (e.key === 'Shift') this.ctx.shiftHeld = true;
+    // Space: the camera to the newest alert, again to the older ones (owner, 2026-12-23, StarCraft II)
+    if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jumpToAlert(); return; }
     // control groups (StarCraft)
     if (/^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code)) {
       const g = Number(e.code.startsWith('Digit') ? e.code.slice(5) : e.key);
@@ -87,7 +97,7 @@ export class Controls {
       else if (k === 'a') this.setTargeting('attack');
       else if (k === 'p') this.setTargeting('patrol');
       else if (k === 's') this.stopSelected();
-      else if (k === 'h') this.holdSelected();
+      else if (k === 'h') this.holdSelected(e.shiftKey);
     }
   };
 
@@ -136,11 +146,21 @@ export class Controls {
     if (ids.length) this.ctx.issue({ t: 'stop', squads: ids });
   }
 
-  holdSelected() {
+  /** Hold position; with Shift, after the orders queued before it (owner, 2026-12-23). */
+  holdSelected(queue = false) {
     this.setTargeting(null);
     const ids = this.ids();
-    if (ids.length) this.ctx.issue({ t: 'hold', squads: ids });
+    if (ids.length) this.ctx.issue(queue ? { t: 'hold', squads: ids, queue: true } : { t: 'hold', squads: ids });
   }
+
+  /** Space (owner, 2026-12-23): the camera to the newest alert; pressed again soon after, to the one before. */
+  private jumpToAlert() {
+    const a = this.alerts?.next();
+    if (a) this.getView()?.setCenter(a.x, a.y);
+  }
+
+  /** The alerts Space jumps to (set by main). */
+  alerts: { next(): { x: number; y: number } | null } | null = null;
 
   /** Reinforce: one press = one heal after 5 s; two presses within 0.4 s = the toggle (owner, 2026-12-07). */
   reinforceSelected() {
@@ -184,7 +204,8 @@ export class Controls {
     this.mouse = { x: e.clientX, y: e.clientY, inside: true };
     if (e.button === 0 && this.tool) { this.tool(e.clientX, e.clientY); return; }
     if (e.button === 2 && this.tool) { this.endTool(); return; }
-    if (e.button === 0 && this.targeting) { this.command(e.clientX, e.clientY, this.targeting); this.setTargeting(null); return; }
+    // a command chosen: it acts when the button comes up (after Attack, a drag draws the box of enemies to attack)
+    if (e.button === 0 && this.targeting) { this.targetDown = { x: e.clientX, y: e.clientY, kind: this.targeting }; this.targetBoxing = false; return; }
     if (e.button === 0) this.leftDown = { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
     else if (e.button === 1) { this.midDrag = { x: e.clientX, y: e.clientY }; e.preventDefault(); }
     else if (e.button === 2) { if (this.targeting) this.setTargeting(null); else this.rightDown = { x: e.clientX, y: e.clientY }; }
@@ -196,6 +217,11 @@ export class Controls {
     if (this.midDrag) {
       this.getView()?.panBy(this.midDrag.x - e.clientX, this.midDrag.y - e.clientY);
       this.midDrag = { x: e.clientX, y: e.clientY };
+    }
+    if (this.targetDown?.kind === 'attack') {
+      const d = Math.hypot(e.clientX - this.targetDown.x, e.clientY - this.targetDown.y);
+      if (d > CONFIG.input.dragThresholdPx) this.targetBoxing = true;
+      if (this.targetBoxing) this.showBox(this.targetDown.x, this.targetDown.y, e.clientX, e.clientY, true);
     }
     if (this.leftDown) {
       const d = Math.hypot(e.clientX - this.leftDown.x, e.clientY - this.leftDown.y);
@@ -212,6 +238,14 @@ export class Controls {
   private onUp = (e: PointerEvent) => {
     if (e.pointerType === 'touch') { this.touchUp(e); return; }
     if (e.button === 1) this.midDrag = null;
+    if (e.button === 0 && this.targetDown) {
+      const start = this.targetDown;
+      this.targetDown = null;
+      if (this.targetBoxing) { this.targetBoxing = false; this.hideBox(); this.attackBox(start.x, start.y, e.clientX, e.clientY, e.shiftKey); }
+      else this.command(e.clientX, e.clientY, start.kind, e.shiftKey);
+      // (Shift held: the command stays chosen for more points, StarCraft II)
+      if (!e.shiftKey) this.setTargeting(null);
+    }
     if (e.button === 0 && this.leftDown) {
       const start = this.leftDown;
       this.leftDown = null;
@@ -227,8 +261,8 @@ export class Controls {
       if (this.rightBoxing) {
         this.rightBoxing = false;
         this.hideBox();
-        this.attackBox(start.x, start.y, e.clientX, e.clientY);
-      } else this.command(e.clientX, e.clientY);
+        this.attackBox(start.x, start.y, e.clientX, e.clientY, e.shiftKey);
+      } else this.command(e.clientX, e.clientY, 'smart', e.shiftKey);
     }
   };
 
@@ -357,8 +391,9 @@ export class Controls {
     for (const s of found) sel.add(s);
   }
 
-  /** Right drag (or Attack, then drag on touch): attack every enemy squad in the box, nearest first. */
-  private attackBox(x0: number, y0: number, x1: number, y1: number) {
+  /** Right drag, or Attack then a drag (mouse or touch): attack every enemy squad in the box, nearest first; with
+   *  Shift, after the orders queued before it. */
+  private attackBox(x0: number, y0: number, x1: number, y1: number, queue = false) {
     const v = this.getView();
     if (!v) return;
     const ids = this.ids();
@@ -366,13 +401,14 @@ export class Controls {
     const enemies = this.ctx.world.squads.filter((s) => s.team !== this.ctx.localTeam);
     const boxed = enemies.length ? [1 - this.ctx.localTeam].flatMap((team) => v.squadsInRect(x0, y0, x1, y1, team)) : [];
     if (!boxed.length) return;
-    this.ctx.issue({ t: 'attackList', squads: ids, targets: boxed.map((s) => s.id) });
+    this.ctx.issue({ t: 'attackList', squads: ids, targets: boxed.map((s) => s.id), ...(queue ? { queue: true as const } : {}) });
     for (const s of boxed) this.ctx.markers.push({ x: s.x, y: s.y, age: 0, color: 0xf04848 });
   }
 
   /** Right click (PC), tap (touch) or a command card order. 'move' ignores enemies under the cursor;
    *  'attack' on an enemy attacks it and on open ground attack-moves; 'patrol' patrols to the point. */
-  private command(sx: number, sy: number, kind: 'smart' | Targeting = 'smart') {
+  private command(sx: number, sy: number, kind: 'smart' | Targeting = 'smart', queue = false) {
+    const q = queue ? { queue: true as const } : {};
     const v = this.getView();
     if (!v) return;
     const sel = this.selection();
@@ -380,7 +416,7 @@ export class Controls {
     const target = kind === 'move' || kind === 'moveOnly' || kind === 'patrol' ? null : v.pickSquad(sx, sy);
     const ids = sel.map((s) => s.id);
     if (target && target.team !== this.ctx.localTeam) {
-      this.ctx.issue({ t: 'attack', squads: ids, target: target.id });
+      this.ctx.issue({ t: 'attack', squads: ids, target: target.id, ...q });
       this.ctx.markers.push({ x: target.x, y: target.y, age: 0, color: 0xf04848 });
       return;
     }
@@ -388,17 +424,17 @@ export class Controls {
     if (!g) return;
     const x = quant(g.x), y = quant(g.y);
     if (kind === 'attack') {
-      this.ctx.issue({ t: 'attackMove', squads: ids, x, y });
+      this.ctx.issue({ t: 'attackMove', squads: ids, x, y, ...q });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0xf04848 });
     } else if (kind === 'moveOnly') {
-      this.ctx.issue({ t: 'moveOnly', squads: ids, x, y });
+      this.ctx.issue({ t: 'moveOnly', squads: ids, x, y, ...q });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0x58a0f8 });
       return;
     } else if (kind === 'patrol') {
-      this.ctx.issue({ t: 'patrol', squads: ids, x, y });
+      this.ctx.issue({ t: 'patrol', squads: ids, x, y, ...q });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0xf8e060 });
     } else {
-      this.ctx.issue({ t: 'move', squads: ids, x, y });
+      this.ctx.issue({ t: 'move', squads: ids, x, y, ...q });
       this.ctx.markers.push({ x: g.x, y: g.y, age: 0, color: 0x78f858 });
     }
   }

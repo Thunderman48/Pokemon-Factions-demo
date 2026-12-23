@@ -2,16 +2,17 @@
 // network all go through here, so a match can be replayed (and checked) from its command list alone.
 // Coordinates are rounded to 1/256 tile when a command is made, so they survive any serialization exactly.
 import { DATA } from '../data';
-import type { DevKey, World } from './world';
+import type { DevKey, Queued, World } from './world';
 
 export type Cmd =
-  | { t: 'move'; squads: number[]; x: number; y: number }
-  | { t: 'moveOnly'; squads: number[]; x: number; y: number }
-  | { t: 'attack'; squads: number[]; target: number }
-  | { t: 'attackMove'; squads: number[]; x: number; y: number }
-  | { t: 'patrol'; squads: number[]; x: number; y: number }
-  | { t: 'hold'; squads: number[] }
-  | { t: 'attackList'; squads: number[]; targets: number[] }
+  // (queue: given with Shift, the order waits until the ones before it are done; owner, 2026-12-23)
+  | { t: 'move'; squads: number[]; x: number; y: number; queue?: true }
+  | { t: 'moveOnly'; squads: number[]; x: number; y: number; queue?: true }
+  | { t: 'attack'; squads: number[]; target: number; queue?: true }
+  | { t: 'attackMove'; squads: number[]; x: number; y: number; queue?: true }
+  | { t: 'patrol'; squads: number[]; x: number; y: number; queue?: true }
+  | { t: 'hold'; squads: number[]; queue?: true }
+  | { t: 'attackList'; squads: number[]; targets: number[]; queue?: true }
   | { t: 'stop'; squads: number[] }
   | { t: 'reinforce'; squads: number[] }
   | { t: 'reinforceToggle'; squads: number[] }
@@ -45,11 +46,30 @@ export const quant = (v: number) => Math.round(v * 256) / 256;
 /** Fixed order for commands on the same tick: by player, then by the player's own order. */
 export const byOrder = (a: Command, b: Command) => a.player - b.player || a.seq - b.seq;
 
+/** The queue entry a unit order makes (null for commands that don't queue). */
+function queuedOf(c: Cmd): Queued | null {
+  switch (c.t) {
+    case 'move': case 'moveOnly': case 'attackMove': return { t: c.t, x: c.x, y: c.y };
+    case 'patrol': return { t: 'patrol', pts: [{ x: c.x, y: c.y }] };
+    case 'attack': return { t: 'attack', target: c.target };
+    case 'attackList': return { t: 'attackList', targets: [...c.targets] };
+    case 'hold': return { t: 'hold' };
+    default: return null;
+  }
+}
+
 /** Applies one command. Unit commands only touch the giving player's own, living squads. */
 export function applyCommand(world: World, cmd: Command) {
   const c = cmd.c;
   const own = (ids: number[]) => ids.map((id) => world.squadById.get(id)).filter((s) => s && s.team === cmd.player) as NonNullable<ReturnType<World['squadById']['get']>>[];
   const sq = (id: number) => world.squadById.get(id);
+  // Shift-queue: a queued order waits behind the squad's own; any other unit order drops what was queued
+  const queued = queuedOf(c);
+  if (queued && 'squads' in c) {
+    if ('queue' in c && c.queue === true) { world.queueOrder(own(c.squads), queued); return; }
+    world.clearQueue(own(c.squads));
+  }
+  if (c.t === 'stop') world.clearQueue(own(c.squads));
   switch (c.t) {
     case 'move': world.orderMove(own(c.squads), c.x, c.y); break;
     case 'moveOnly': world.orderMoveOnly(own(c.squads), c.x, c.y); break;

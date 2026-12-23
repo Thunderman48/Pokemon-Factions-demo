@@ -1,5 +1,6 @@
 // What a view provides. The input, HUD and minimap only talk to the view through this,
 // so a different renderer (e.g. a future 3D one) could be swapped in.
+import type { Alerts } from '../ui/alerts';
 import type { PackId } from '../packs/types';
 import type { DebugView } from './debugOverlay';
 import type { Fog } from '../sim/fog';
@@ -50,6 +51,10 @@ export interface ViewCtx {
   /** Squad under the mouse (shows its HP bar), and whether Alt is held (shows every HP bar). */
   hover: Squad | null;
   showAllBars: boolean;
+  /** Shift is held: the selected squads' queued orders show as lines (owner, 2026-12-23, StarCraft II). */
+  shiftHeld: boolean;
+  /** Alerts (owner, 2026-12-23): fed by the view from the simulation's events; pinged on the minimap; Space jumps. */
+  alerts?: Alerts;
   /** Damage numbers (Settings): off, merged per squad, or one per hit. */
   dmgNumbers: 'off' | 'merged' | 'perHit';
   /** 'dev' in Dev Mode (the sandbox plus the DEV tab), 'sandbox', 'solo' or 'multi'. */

@@ -4,6 +4,7 @@ import './fonts.css';
 import './style.css';
 import { CONFIG } from './config';
 import { DATA, validateData } from './data';
+import { Alerts } from './ui/alerts';
 import { Controls } from './input/controls';
 import { Fog } from './sim/fog';
 import { buildGallery, buildLab, buildScene, PLAYER, type SceneDef, type SceneId } from './sim/scene';
@@ -116,7 +117,7 @@ async function main() {
   const issue = (c: Cmd) => match.schedule({ tick: match.tick, player: ctx.localTeam, seq: seq++, c });
   const ctx: ViewCtx = {
     world: first.match.world, fog: first.fog, sel: new Selection(), localTeam: PLAYER, issue, alpha: 1, sprites, scene: 'map', packId: 'classic', tier: 1, construction: false, damaged: false, viewInsetBottom: 0, season: 'summer', tiltShift: loadTiltShift(),
-    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false, dmgNumbers: loadDmgNumbers(), mode: 'solo', debug: newDebugView(),
+    tileSize: CONFIG.tileSize, markers: [], minimap: null, hover: null, showAllBars: false, shiftHeld: false, dmgNumbers: loadDmgNumbers(), mode: 'solo', debug: newDebugView(),
   };
   gameCtx = ctx;
   if (artParam && hasPack(artParam)) ctx.packId = artParam;
@@ -160,6 +161,9 @@ async function main() {
   const view = new IsoView(app, ctx);
   const loop = new FixedLoop();
   const controls = new Controls(host, ctx, () => view);
+  // alerts (owner, 2026-12-23): minimap pings and Space
+  ctx.alerts = new Alerts(() => ctx.localTeam);
+  controls.alerts = ctx.alerts;
 
   // art rebuilds run one at a time; clicks during a bake queue one more rebuild
   let running = false, again = false;

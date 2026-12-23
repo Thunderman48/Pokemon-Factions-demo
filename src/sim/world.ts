@@ -98,9 +98,20 @@ export type Order =
   | { type: 'moveOnly'; x: number; y: number }
   | { type: 'attack'; target: number }
   | { type: 'attackMove'; x: number; y: number }
-  | { type: 'patrol'; ax: number; ay: number; bx: number; by: number; leg: 0 | 1 }
+  /** Patrol through its points in a loop (owner, 2026-12-23: Shift-queued patrol points loop, StarCraft II); `leg` is the
+   *  point it is walking to. A plain patrol is from where the squad stood to the clicked point and back. */
+  | { type: 'patrol'; pts: { x: number; y: number }[]; leg: number }
   | { type: 'hold' }
   | { type: 'attackList'; targets: number[] };
+
+/** An order waiting in a squad's queue (owner, 2026-12-23: Shift queues orders, StarCraft II). Points are the squad's
+ *  own: a small group keeps its spacing (the magic box), worked out when the order was queued. */
+export type Queued =
+  | { t: 'move' | 'moveOnly' | 'attackMove'; x: number; y: number }
+  | { t: 'patrol'; pts: { x: number; y: number }[] }
+  | { t: 'attack'; target: number }
+  | { t: 'attackList'; targets: number[] }
+  | { t: 'hold' };
 
 export interface Squad {
   id: number;
@@ -110,6 +121,8 @@ export interface Squad {
   y: number;
   path: { x: number; y: number }[];
   order: Order | null;
+  /** Orders queued after the current one, first next (at most orderQueueMax). */
+  queue: Queued[];
   members: Member[];
   /** Formation offsets from the centre, one per member slot. */
   slots: { ox: number; oy: number }[];
@@ -315,7 +328,7 @@ export class World {
   addSquad(species: string, team: number, x: number, y: number): Squad {
     const count = squadSize(species, this.dev.squadSet);
     const sq: Squad = {
-      id: this.nextId++, species, team, x, y, path: [], order: null, members: [], slots: [],
+      id: this.nextId++, species, team, x, y, path: [], order: null, queue: [], members: [], slots: [],
       speed: C.moveTilesPerSecond, hp: count * C.memberHp, maxHp: count * C.memberHp,
       engaged: 0, repathAt: 0, healUntil: -1, reinforceToggle: false, reinforceNext: 0, reviveReadyTick: 0, away: [], gx: x, gy: y, group: 0, pace: 0, flow: 0,
     };
@@ -825,8 +838,84 @@ export class World {
   orderPatrol(squads: Squad[], x: number, y: number) {
     for (const sq of squads) this.clearFight(sq);
     const from = new Map(squads.map((s) => [s.id, { x: s.x, y: s.y }]));
-    this.pathTo(squads, x, y, (sq, d) => { const a = from.get(sq.id)!; sq.order = { type: 'patrol', ax: a.x, ay: a.y, bx: d.x, by: d.y, leg: 1 }; });
+    this.pathTo(squads, x, y, (sq, d) => { const a = from.get(sq.id)!; sq.order = { type: 'patrol', pts: [{ x: a.x, y: a.y }, { x: d.x, y: d.y }], leg: 1 }; });
   }
+
+  /**
+   * Shift-queue (owner, 2026-12-23, StarCraft II): squads with an order (or orders queued) take `q` after the rest; the
+   * others act on it at once, as without Shift. At most orderQueueMax wait in a squad's queue; more are left out.
+   * Points: a small group whose box the point is outside of keeps its spacing (the magic box, as keepFormation), each
+   * squad's offset measured from where it will be when the step starts (its last point); else they all go to the point.
+   * Patrol points join the patrol before them, so they loop.
+   */
+  queueOrder(squads: Squad[], q: Queued) {
+    const busy = squads.filter((sq) => sq.order || sq.queue.length), idle = squads.filter((sq) => !sq.order && !sq.queue.length);
+    if (idle.length) this.startNow(idle, q);
+    if (!busy.length) return;
+    const pointed = q.t === 'move' || q.t === 'moveOnly' || q.t === 'attackMove' || q.t === 'patrol';
+    const click = q.t === 'patrol' ? q.pts[0] : 'x' in q ? { x: q.x, y: q.y } : null;
+    let offset: Map<Squad, { x: number; y: number }> | null = null;
+    if (pointed && click) {
+      // where each squad will be when this step starts: its last point
+      const at = new Map(busy.map((sq) => [sq, this.lastPoint(sq)] as const));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, cx = 0, cy = 0;
+      for (const p of at.values()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); cx += p.x; cy += p.y; }
+      cx /= busy.length; cy /= busy.length;
+      const inside = click.x >= x0 && click.x <= x1 && click.y >= y0 && click.y <= y1;
+      if (busy.length > 1 && !inside && x1 - x0 <= this.dev.sc2Box && y1 - y0 <= this.dev.sc2Box) {
+        offset = new Map();
+        for (const [sq, p] of at) {
+          const px = click.x + p.x - cx, py = click.y + p.y - cy, [i, j] = this.map.tileAt(px, py);
+          // (a point it can't stand on: the clicked point itself)
+          offset.set(sq, this.map.inside(i, j) && this.map.walkable(i, j) ? { x: px, y: py } : click);
+        }
+      }
+    }
+    for (const sq of busy) {
+      const own = offset?.get(sq) ?? click;
+      const item: Queued = q.t === 'patrol' ? { t: 'patrol', pts: [own!] } : 'x' in q ? { ...q, x: own!.x, y: own!.y } : JSON.parse(JSON.stringify(q));
+      // (patrol points join the patrol before them, queued or under way)
+      const last = sq.queue[sq.queue.length - 1];
+      if (item.t === 'patrol' && last?.t === 'patrol') { if (last.pts.length < E.orderQueueMax) last.pts.push(item.pts[0]); continue; }
+      if (item.t === 'patrol' && !sq.queue.length && sq.order?.type === 'patrol') { if (sq.order.pts.length < E.orderQueueMax + 1) sq.order.pts.push(item.pts[0]); continue; }
+      if (sq.queue.length < E.orderQueueMax) sq.queue.push(item);
+    }
+  }
+
+  /** Where a squad will be once its current order and queue are done (for queued points). */
+  private lastPoint(sq: Squad): { x: number; y: number } {
+    for (let k = sq.queue.length - 1; k >= 0; k--) {
+      const q = sq.queue[k];
+      if (q.t === 'patrol') return q.pts[q.pts.length - 1];
+      if ('x' in q) return { x: q.x, y: q.y };
+    }
+    const o = sq.order;
+    if (o && 'x' in o) return { x: o.x, y: o.y };
+    if (o?.type === 'patrol') return o.pts[o.pts.length - 1];
+    return { x: sq.x, y: sq.y };
+  }
+
+  /** Gives `q` to squads at once (a queued order with nothing before it, or the next one coming up). */
+  private startNow(squads: Squad[], q: Queued) {
+    if (q.t === 'move') this.orderMove(squads, q.x, q.y);
+    else if (q.t === 'moveOnly') this.orderMoveOnly(squads, q.x, q.y);
+    else if (q.t === 'attackMove') this.orderAttackMove(squads, q.x, q.y);
+    else if (q.t === 'attack') this.orderAttack(squads, q.target);
+    else if (q.t === 'attackList') this.orderAttackList(squads, q.targets);
+    else if (q.t === 'hold') this.orderHold(squads);
+    else if (q.t === 'patrol') {
+      this.orderPatrol(squads, q.pts[0].x, q.pts[0].y);
+      for (const sq of squads) if (sq.order?.type === 'patrol') sq.order.pts.push(...q.pts.slice(1));
+    }
+  }
+
+  /** The squad's order is done: the next queued one that can still be done starts (a target gone is skipped). */
+  private nextQueued(sq: Squad) {
+    while (!sq.order && sq.queue.length) this.startNow([sq], sq.queue.shift()!);
+  }
+
+  /** A plain order (no Shift) or Stop: whatever was queued is dropped. */
+  clearQueue(squads: Squad[]) { for (const sq of squads) sq.queue = []; }
 
   /** Hold position: never moves, attacks what comes in reach. */
   orderHold(squads: Squad[]) {
@@ -1355,7 +1444,7 @@ export class World {
         if (!g) this.resume.set(key, (g = []));
         g.push(sq);
       } else if (o?.type === 'attackMove' || o?.type === 'move') this.pathTo([sq], o.x, o.y, () => {}, o.type === 'move');
-      else if (o?.type === 'patrol') this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
+      else if (o?.type === 'patrol') this.pathTo([sq], o.pts[o.leg].x, o.pts[o.leg].y, () => {});
       else { sq.path = []; if (this.sc2Family) this.goalsHere(sq); }
     }
     // LAB2: the squad's centre follows its members, and its walk ends when they have all stopped
@@ -1365,10 +1454,12 @@ export class World {
     if (!sq.path.length && !target) {
       if (o?.type === 'move' || o?.type === 'moveOnly' || o?.type === 'attackMove') sq.order = null;
       else if (o?.type === 'patrol') {
-        o.leg = o.leg ? 0 : 1;
-        this.pathTo([sq], o.leg ? o.bx : o.ax, o.leg ? o.by : o.ay, () => {});
+        o.leg = (o.leg + 1) % o.pts.length;
+        this.pathTo([sq], o.pts[o.leg].x, o.pts[o.leg].y, () => {});
       }
     }
+    // (Shift-queue: its order is done, the next one starts, each squad on its own as in StarCraft II)
+    if (!sq.order && sq.queue.length) this.nextQueued(sq);
   }
 
   /** A* cost of a step into a tree tile (they are slow; owner, 2026-12-12). */
